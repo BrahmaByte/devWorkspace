@@ -74,6 +74,8 @@ not scan for or terminate unrelated system processes.
 
 The Jira page presents work in **To Do**, **In Progress**, and **Done** columns.
 
+- With no saved JQL, the board shows issues assigned to your connected Jira
+  account in active sprints, including completed issues in those sprints.
 - Enter JQL in the filter field and apply it with the check icon. The last
   successful filter is restored automatically.
 - Load **Saved filters** with its refresh icon, then select one to place its JQL

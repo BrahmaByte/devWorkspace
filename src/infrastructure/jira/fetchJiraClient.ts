@@ -22,7 +22,7 @@ import { sanitizeConfluenceHtml } from "../confluence/fetchConfluenceClient";
 
 type JsonRecord = Record<string, unknown>;
 const assignedJql =
-  "assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC";
+  "assignee = currentUser() AND sprint in openSprints() ORDER BY updated DESC";
 
 export class FetchJiraClientFactory implements JiraClientFactory {
   public constructor(

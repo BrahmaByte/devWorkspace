@@ -336,6 +336,15 @@ void describe("Jira REST provider", () => {
       new Headers(requests[0]?.init?.headers).get("authorization"),
       "Bearer fake-token",
     );
+    const jql = (request: RequestInit | undefined): unknown => {
+      assert.ok(typeof request?.body === "string");
+      return (JSON.parse(request.body) as { jql: unknown }).jql;
+    };
+    assert.equal(
+      jql(requests[1]?.init),
+      "assignee = currentUser() AND sprint in openSprints() ORDER BY updated DESC",
+    );
+    assert.equal(jql(requests[2]?.init), "workflow");
     assert.match(String(requests[3]?.url), /issue\/DEV-1/u);
   });
 
