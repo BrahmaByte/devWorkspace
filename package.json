@@ -140,6 +140,6 @@
   },
   "dependencies": {
     "sql.js": "^1.14.2",
-    "undici": "^7.30.0"
+    "undici": "^7.30.5"
   }
 }

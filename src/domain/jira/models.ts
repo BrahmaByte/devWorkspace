@@ -86,6 +86,8 @@ export interface JiraState {
   readonly status: "disconnected" | "connected" | "expired" | "error";
   readonly message?: string;
   readonly filter: string;
+  readonly hasMore?: boolean;
+  readonly resultLimitReached?: boolean;
 }
 export interface JiraSavedFilter {
   readonly id: string;

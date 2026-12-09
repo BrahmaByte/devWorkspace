@@ -146,7 +146,7 @@ export type WebviewRequest =
       readonly displayName: string;
       readonly baseUrl: string;
     }
-  | { readonly type: "jira.refresh" | "jira.disconnect" }
+  | { readonly type: "jira.refresh" | "jira.disconnect" | "jira.more" }
   | { readonly type: "jira.issue"; readonly issueKey: string }
   | { readonly type: "jira.actions"; readonly issueKey: string }
   | {
@@ -279,6 +279,10 @@ export type ExtensionResponse =
       readonly state: HomeState;
     }
   | { readonly type: "jira.state"; readonly state: JiraState }
+  | {
+      readonly type: "jira.local.state";
+      readonly state: JiraState;
+    }
   | {
       readonly type: "jira.filters";
       readonly filters: readonly JiraSavedFilter[];

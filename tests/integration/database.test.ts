@@ -55,6 +55,34 @@ void afterEach(async () => {
 });
 
 void describe("Local SQLite database", () => {
+  void it("rejects stale writers across database instances and after a restore", async () => {
+    const { database, filePath } = await createDatabase();
+    const peer = await LocalDatabase.open(filePath);
+    const snapshot = await database.createSnapshot();
+    await new LocalStateRepository(database).createNote({
+      id: "winner",
+      title: "Winner",
+      content: "Saved",
+    });
+    await assert.rejects(
+      new LocalStateRepository(peer).createNote({
+        id: "stale",
+        title: "Stale",
+        content: "Unsaved",
+      }),
+      /changed in another window/u,
+    );
+    await assert.rejects(peer.createSnapshot(), /changed in another window/u);
+    peer.close();
+    const beforeRestore = await LocalDatabase.open(filePath);
+    assert.equal(new LocalStateRepository(beforeRestore).count("notes"), 1);
+    await database.restoreSnapshot(snapshot);
+    await assert.rejects(beforeRestore.persist(), /changed in another window/u);
+    const restored = await LocalDatabase.open(filePath);
+    assert.equal(new LocalStateRepository(restored).count("notes"), 0);
+    for (const db of [database, beforeRestore, restored]) db.close();
+  });
+
   void it("restores a manual snapshot, backs up replaced data and blocks stale writes", async () => {
     const { database, filePath } = await createDatabase();
     const repository = new LocalStateRepository(database);

@@ -415,7 +415,11 @@ export function parseWebviewRequest(value: unknown): ParseResult {
         }
       : { ok: false, error: "jira.connect is invalid." };
   }
-  if (value.type === "jira.refresh" || value.type === "jira.disconnect") {
+  if (
+    value.type === "jira.refresh" ||
+    value.type === "jira.disconnect" ||
+    value.type === "jira.more"
+  ) {
     return hasOnlyKeys(value, ["type"])
       ? { ok: true, value: { type: value.type } }
       : { ok: false, error: `${value.type} is invalid.` };

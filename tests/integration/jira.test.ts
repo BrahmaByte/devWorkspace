@@ -6,6 +6,7 @@ import { afterEach, describe, it } from "node:test";
 
 import {
   JiraService,
+  JiraBoardRequestSuperseded,
   type JiraClient,
   type JiraClientFactory,
   type SecretStore,
@@ -66,7 +67,7 @@ class FakeClient implements JiraClient {
       ? Promise.reject(new Error("offline"))
       : Promise.resolve([issue]);
   }
-  public searchIssues(query: string) {
+  public searchIssues(query: string): Promise<readonly JiraIssue[]> {
     this.queries.push(query);
     return this.getAssignedIssues();
   }
@@ -147,6 +148,91 @@ void afterEach(async () => {
 });
 
 void describe("Jira integration", () => {
+  void it("keeps the current board and cache when an earlier sync finishes late", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "dashboard-jira-race-"));
+    directories.push(directory);
+    const database = await LocalDatabase.open(getDatabasePath(directory));
+    try {
+      const repository = new JiraRepository(database);
+      const client = new FakeClient();
+      const service = new JiraService(repository, new MemorySecrets(), {
+        create: () => client,
+      });
+      await service.connect("Jira", "https://jira.example.test", "fake-token");
+      await service.search("old");
+      let finish!: (issues: readonly JiraIssue[]) => void;
+      const delayed = new Promise<readonly JiraIssue[]>((resolve) => {
+        finish = resolve;
+      });
+      let entered!: () => void;
+      const started = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      client.searchIssues = (query) => {
+        if (query !== "old") return Promise.resolve([{ ...issue, id: "2" }]);
+        entered();
+        return delayed;
+      };
+      const sync = service.refresh();
+      await started;
+      await service.search("new");
+      finish([issue]);
+      await assert.rejects(sync, JiraBoardRequestSuperseded);
+      const result = service.boardState();
+      assert.equal(result.filter, "new");
+      assert.equal(repository.getFilter(), "new");
+      assert.deepEqual(
+        repository.listIssues(result.connection!.id).map((item) => item.id),
+        ["2"],
+      );
+      await service.createLocalCard("Offline card", "todo");
+      assert.equal(service.boardState().localCards[0]?.summary, "Offline card");
+      await assert.rejects(
+        repository.replaceIssues(result.connection!.id, [issue, issue], "bad"),
+      );
+      assert.equal(repository.getFilter(), "new");
+      assert.deepEqual(
+        repository.listIssues(result.connection!.id).map((item) => item.id),
+        ["2"],
+      );
+    } finally {
+      database.close();
+    }
+  });
+
+  void it("does not expose the old site's issues if the new site's board is unavailable", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "dashboard-jira-site-"));
+    directories.push(directory);
+    const database = await LocalDatabase.open(getDatabasePath(directory));
+    try {
+      const secrets = new MemorySecrets();
+      const factory = new FakeFactory();
+      const repository = new JiraRepository(database);
+      const service = new JiraService(repository, secrets, factory);
+      const before = await service.connect(
+        "Old",
+        "https://old.example.test",
+        "fake-old",
+      );
+      await service.search("project = PRIVATE");
+      factory.issueFailure = new Error("offline");
+      const after = await service.connect(
+        "New",
+        "https://new.example.test",
+        "fake-new",
+      );
+      assert.notEqual(before.connection?.id, after.connection?.id);
+      assert.deepEqual(after.issues, []);
+      assert.equal(after.filter, "");
+      assert.equal(repository.getFilter(), "");
+      assert.deepEqual(factory.queries, ["project = PRIVATE"]);
+      assert.deepEqual(repository.listIssues(before.connection!.id), []);
+      assert.equal(secrets.values.size, 1);
+    } finally {
+      database.close();
+    }
+  });
+
   void it("rejects saved filters returned after the connection is removed", async () => {
     const directory = await mkdtemp(join(tmpdir(), "dashboard-stale-filters-"));
     directories.push(directory);

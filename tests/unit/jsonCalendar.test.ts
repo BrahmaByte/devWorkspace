@@ -146,12 +146,53 @@ void it("deduplicates periodic saved-calendar reloads and disposes the dashboard
   const first = service.loadSaved();
   const second = service.loadSaved();
   assert.equal(first, second);
+  await Promise.resolve();
   assert.equal(reads, 1);
   finish(Buffer.from(JSON.stringify([meeting])));
   await first;
   const extension = readFileSync("src/extension/extension.ts", "utf8");
   assert.match(extension, /5 \* 60_000/u);
   assert.match(extension, /clearInterval\(calendarRefreshTimer\)/u);
+});
+
+void it("serializes concurrent imports and removes events after an in-flight refresh", async () => {
+  const state = new Map<string, unknown>();
+  let pauseReads = false;
+  let finish!: (bytes: Uint8Array) => void;
+  const pendingRead = new Promise<Uint8Array>((resolve) => {
+    finish = resolve;
+  });
+  const bytes = Buffer.from(JSON.stringify([meeting]));
+  const service = new JsonCalendarService(
+    {
+      get<T>(key: string, fallback: T): T {
+        return (state.get(key) as T) ?? fallback;
+      },
+      update(key, value) {
+        state.set(key, value);
+        return Promise.resolve();
+      },
+    },
+    () => (pauseReads ? pendingRead : Promise.resolve(bytes)),
+  );
+  await Promise.all([
+    service.add("file:///first.json", "First", "#3278e6", false),
+    service.add("file:///second.json", "Second", "#3278e6", false),
+  ]);
+  assert.equal(service.sources().length, 2);
+  const [source] = service.sources();
+  const event = service
+    .entries(2026)
+    .find((entry) => entry.sourceId === source!.id)!;
+  pauseReads = true;
+  const refresh = service.refresh(source!.id);
+  await Promise.resolve();
+  const removal = service.remove(source!.id);
+  finish(bytes);
+  await Promise.all([refresh, removal]);
+  assert.equal(service.sources().length, 1);
+  assert.equal(service.event(event.id), undefined);
+  assert.equal(service.link(event.id), undefined);
 });
 
 void it("persists only picked file metadata, refreshes atomically and keeps links in the host", async () => {

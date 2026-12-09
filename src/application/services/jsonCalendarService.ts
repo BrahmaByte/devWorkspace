@@ -195,6 +195,13 @@ export class JsonCalendarService {
   private readonly meetingLinks = new Map<string, string>();
   private readonly errors = new Map<string, string>();
   private loadingSaved: Promise<void> | undefined;
+  private operations: Promise<void> = Promise.resolve();
+
+  private enqueue(operation: () => Promise<void>): Promise<void> {
+    const result = this.operations.then(operation);
+    this.operations = result.catch(() => undefined);
+    return result;
+  }
   public constructor(
     private readonly store: Store,
     private readonly read: (uri: string) => Promise<Uint8Array>,
@@ -321,9 +328,11 @@ export class JsonCalendarService {
     }
   }
   public loadSaved(): Promise<void> {
-    this.loadingSaved ??= this.loadAllSaved().finally(() => {
-      this.loadingSaved = undefined;
-    });
+    this.loadingSaved ??= this.enqueue(() => this.loadAllSaved()).finally(
+      () => {
+        this.loadingSaved = undefined;
+      },
+    );
     return this.loadingSaved;
   }
   public async add(
@@ -332,50 +341,68 @@ export class JsonCalendarService {
     color: `#${string}`,
     holidays: boolean,
   ): Promise<void> {
-    const sources = this.saved();
-    if (sources.length >= 5)
-      throw new Error(
-        "Remove a JSON calendar before adding another (five-source limit).",
-      );
-    if (sources.some((source) => source.uri === uri))
-      throw new Error("This JSON file is already connected.");
-    if (
-      !uri.startsWith("file:") ||
-      uri.length > 4000 ||
-      !name.trim() ||
-      name.length > 100 ||
-      !/^#[a-f0-9]{6}$/iu.test(color)
-    )
-      throw new Error("Invalid JSON calendar settings.");
-    const source: SavedSource = {
-      id: randomUUID(),
-      name: name.trim(),
-      color,
-      holidays,
-      format: "json",
-      uri,
-    };
-    await this.load(source);
-    await this.store.update(key, [...sources, source]);
+    await this.enqueue(async () => {
+      const sources = this.saved();
+      if (sources.length >= 5)
+        throw new Error(
+          "Remove a JSON calendar before adding another (five-source limit).",
+        );
+      if (sources.some((source) => source.uri === uri))
+        throw new Error("This JSON file is already connected.");
+      if (
+        !uri.startsWith("file:") ||
+        uri.length > 4000 ||
+        !name.trim() ||
+        name.length > 100 ||
+        !/^#[a-f0-9]{6}$/iu.test(color)
+      )
+        throw new Error("Invalid JSON calendar settings.");
+      const source: SavedSource = {
+        id: randomUUID(),
+        name: name.trim(),
+        color,
+        holidays,
+        format: "json",
+        uri,
+      };
+      await this.load(source);
+      try {
+        await this.store.update(key, [...sources, source]);
+      } catch (error) {
+        this.clear(source.id);
+        throw error;
+      }
+    });
   }
   public async refresh(id: string): Promise<void> {
-    const source = this.saved().find((item) => item.id === id);
-    if (!source) throw new Error("JSON calendar not found.");
-    try {
-      await this.load(source);
-    } catch (error) {
-      this.errors.set(id, "File unavailable or invalid. Refresh this source.");
-      throw error;
-    }
+    await this.enqueue(async () => {
+      const source = this.saved().find((item) => item.id === id);
+      if (!source) throw new Error("JSON calendar not found.");
+      try {
+        await this.load(source);
+      } catch (error) {
+        this.errors.set(
+          id,
+          "File unavailable or invalid. Refresh this source.",
+        );
+        throw error;
+      }
+    });
   }
   public async remove(id: string): Promise<void> {
-    const sources = this.saved();
-    if (!sources.some((source) => source.id === id))
-      throw new Error("JSON calendar not found.");
-    await this.store.update(
-      key,
-      sources.filter((source) => source.id !== id),
-    );
+    await this.enqueue(async () => {
+      const sources = this.saved();
+      if (!sources.some((source) => source.id === id))
+        throw new Error("JSON calendar not found.");
+      await this.store.update(
+        key,
+        sources.filter((source) => source.id !== id),
+      );
+      this.clear(id);
+    });
+  }
+
+  private clear(id: string): void {
     for (const entry of this.cache.get(id) ?? []) {
       this.links.delete(entry.id);
       this.meetingLinks.delete(entry.id);

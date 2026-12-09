@@ -13,6 +13,52 @@ void afterEach(() => {
 });
 
 void describe("Jira REST provider", () => {
+  void it("follows Cloud cursors and Data Center offsets with a bounded page count", async () => {
+    for (const cloud of [true, false]) {
+      const bodies: Record<string, unknown>[] = [];
+      globalThis.fetch = (_input, init) => {
+        assert.equal(typeof init?.body, "string");
+        bodies.push(
+          JSON.parse(init!.body as string) as Record<string, unknown>,
+        );
+        const index = bodies.length;
+        const issue = (id: number) => ({
+          id: String(id),
+          key: `DEV-${id}`,
+          fields: {
+            summary: "Demo",
+            updated: "2026-01-01T00:00:00Z",
+            status: { name: "Open" },
+          },
+        });
+        return Promise.resolve(
+          Response.json({
+            issues: index === 1 ? [issue(1)] : [issue(1), issue(2)],
+            ...(cloud ? { nextPageToken: `cursor-${index}` } : { total: 4 }),
+          }),
+        );
+      };
+      const client = new FetchJiraClient(
+        cloud ? "https://demo.atlassian.net" : "https://jira.example.test",
+        cloud
+          ? { type: "basic", email: "fake@example.test", token: "fake-token" }
+          : { type: "bearer", token: "fake-token" },
+      );
+      const result = await client.searchBoard("project = DEV", 2);
+      assert.equal(bodies.length, 2);
+      assert.deepEqual(
+        result.issues.map((issue) => issue.id),
+        ["1", "2"],
+      );
+      assert.equal(result.hasMore, true);
+      assert.equal(
+        bodies[1]?.[cloud ? "nextPageToken" : "startAt"],
+        cloud ? "cursor-1" : 1,
+      );
+      assert.equal(bodies[1]?.jql, "project = DEV");
+    }
+  });
+
   void it("loads paginated Cloud saved filters, deduplicates and rejects unsafe IDs", async () => {
     const urls: string[] = [];
     globalThis.fetch = (input) => {

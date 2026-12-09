@@ -49,22 +49,24 @@ export class ConfluenceRepository {
     connectionId: string,
     pages: readonly ConfluencePage[],
   ): Promise<void> {
-    this.database.run(
-      "DELETE FROM confluence_page_cache WHERE connection_id=?;",
-      [connectionId],
-    );
-    for (const page of pages)
+    this.database.transaction(() => {
       this.database.run(
-        "INSERT INTO confluence_page_cache(id,connection_id,external_id,title,web_url,updated_at) VALUES(?,?,?,?,?,?);",
-        [
-          `${connectionId}:${page.id}`,
-          connectionId,
-          page.id,
-          page.title,
-          page.webUrl,
-          page.updatedAt,
-        ],
+        "DELETE FROM confluence_page_cache WHERE connection_id=?;",
+        [connectionId],
       );
+      for (const page of pages)
+        this.database.run(
+          "INSERT INTO confluence_page_cache(id,connection_id,external_id,title,web_url,updated_at) VALUES(?,?,?,?,?,?);",
+          [
+            `${connectionId}:${page.id}`,
+            connectionId,
+            page.id,
+            page.title,
+            page.webUrl,
+            page.updatedAt,
+          ],
+        );
+    });
     await this.database.persist();
   }
 

@@ -21,6 +21,8 @@ import { formatJiraDescription } from "../http/richText";
 import { sanitizeConfluenceHtml } from "../confluence/fetchConfluenceClient";
 
 type JsonRecord = Record<string, unknown>;
+const assignedJql =
+  "assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC";
 
 export class FetchJiraClientFactory implements JiraClientFactory {
   public constructor(
@@ -107,42 +109,70 @@ export class FetchJiraClient implements JiraClient {
   }
 
   public async getAssignedIssues(): Promise<readonly JiraIssue[]> {
-    return this.searchByJql(
-      "assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC",
-    );
+    return this.searchIssues(assignedJql);
   }
 
   public async searchIssues(query: string): Promise<readonly JiraIssue[]> {
-    return this.searchByJql(query);
+    return (await this.searchBoard(query, 1)).issues;
   }
 
-  private async searchByJql(jql: string): Promise<readonly JiraIssue[]> {
-    const searchPath =
-      this.credential.type === "basic"
-        ? "/rest/api/3/search/jql"
-        : "/rest/api/2/search";
-    const data = await this.request(searchPath, {
-      method: "POST",
-      body: JSON.stringify({
-        jql,
-        maxResults: 50,
-        fields: [
-          "summary",
-          "status",
-          "updated",
-          "description",
-          "issuetype",
-          "priority",
-          "assignee",
-          "reporter",
-          "parent",
-          "labels",
-          "created",
-        ],
-      }),
-    });
-    if (!Array.isArray(data.issues)) throw new Error("Invalid Jira response.");
-    return data.issues.map(toIssue);
+  public async searchBoard(query: string | undefined, pages: number) {
+    const cloud = this.credential.type === "basic";
+    const searchPath = cloud ? "/rest/api/3/search/jql" : "/rest/api/2/search";
+    const issues = new Map<string, JiraIssue>();
+    const seenTokens = new Set<string>();
+    let nextPageToken: string | undefined;
+    let startAt = 0;
+    let hasMore = false;
+    for (let page = 0; page < Math.min(pages, 10); page++) {
+      const data = await this.request(searchPath, {
+        method: "POST",
+        body: JSON.stringify({
+          jql: query ?? assignedJql,
+          ...(cloud
+            ? nextPageToken
+              ? { nextPageToken }
+              : {}
+            : startAt
+              ? { startAt }
+              : {}),
+          maxResults: 50,
+          fields: [
+            "summary",
+            "status",
+            "updated",
+            "description",
+            "issuetype",
+            "priority",
+            "assignee",
+            "reporter",
+            "parent",
+            "labels",
+            "created",
+          ],
+        }),
+      });
+      if (!Array.isArray(data.issues))
+        throw new Error("Invalid Jira response.");
+      for (const item of data.issues.map(toIssue)) issues.set(item.id, item);
+      startAt += data.issues.length;
+      nextPageToken =
+        typeof data.nextPageToken === "string" && data.nextPageToken
+          ? data.nextPageToken
+          : undefined;
+      hasMore = cloud
+        ? !!nextPageToken && data.isLast !== true
+        : data.issues.length > 0 &&
+          typeof data.total === "number" &&
+          startAt < data.total;
+      if (!hasMore) break;
+      if (nextPageToken) {
+        if (seenTokens.has(nextPageToken))
+          throw new Error("Jira repeated a page token.");
+        seenTokens.add(nextPageToken);
+      }
+    }
+    return { issues: [...issues.values()], hasMore };
   }
 
   public async getIssue(issueKey: string): Promise<JiraIssue> {

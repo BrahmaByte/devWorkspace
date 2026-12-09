@@ -4,6 +4,8 @@
 .gitattributes
 .prettierignore
 artifacts/**
+graphify-out/**
+.graphifyignore
 docs/**
 scripts/**
 releases/**

@@ -84,6 +84,8 @@ The Jira page presents work in **To Do**, **In Progress**, and **Done** columns.
   Parent, Assignee, Status, Work type or Labels; **Clear all** resets these
   board filters without changing your saved JQL.
 - Use the sync icon to refresh Jira on demand while retaining the saved filter.
+- Use **Load more issues** when Jira has another page. If the board limit is
+  reached, refine the JQL to find other issues.
 - Select an issue for a full-screen viewer with formatted details and comments.
   Assign it to an available user, choose a valid workflow transition, load more
   comments, refresh the thread, or open it in your default browser. Mutations
@@ -260,6 +262,11 @@ changed save, an automatic snapshot preserves the previous database at most once
 per hour; migrations and restores also save a copy first. The latest **10
 snapshots total** are retained alongside `workspace.sqlite` in the generic
 `brahmabyte.localdata/snapshots` folder under VS Code's global storage.
+
+If another VS Code window saved a newer copy, DevHarbor blocks the stale save.
+Copy any unsaved text before reloading the affected window. If a crash leaves a
+`workspace.sqlite.lock` directory, close all DevHarbor windows before removing
+that empty directory. Keep `workspace.sqlite` and the snapshots folder.
 
 - Run **DevHarbor: Create database snapshot** before important changes.
 - Run **DevHarbor: Restore database snapshot**, choose a copy and confirm.

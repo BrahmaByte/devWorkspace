@@ -12,6 +12,7 @@ import type {
   JiraSavedFilter,
 } from "../../domain/jira/models";
 import type { JiraRepository } from "../../infrastructure/database/jiraRepository";
+import { DatabaseWriteConflict } from "../../infrastructure/database/localDatabase";
 import {
   createAtlassianCredential,
   deserializeCredential,
@@ -20,6 +21,13 @@ import {
 } from "./atlassianAuth";
 
 export interface JiraClient {
+  searchBoard?(
+    query: string | undefined,
+    pages: number,
+  ): Promise<{
+    issues: readonly JiraIssue[];
+    hasMore: boolean;
+  }>;
   getSavedFilters?(): Promise<readonly JiraSavedFilter[]>;
   getCurrentUser(): Promise<JiraUser>;
   getAssignedIssues(): Promise<readonly JiraIssue[]>;
@@ -43,11 +51,51 @@ export interface SecretStore {
 }
 
 export const jiraLimits = { name: 100, url: 2_000 } as const;
+export class JiraBoardRequestSuperseded extends Error {}
 export const jiraBoardLimits = { filter: 500, localSummary: 200 } as const;
 const secretKey = (connectionId: string) =>
   `devworkspace.jira.${connectionId}.pat`;
 
 export class JiraService {
+  private boardGeneration = 0;
+  private boardPages = 1;
+  private board: JiraState | undefined;
+  private changingConnection = false;
+
+  public boardState(): JiraState {
+    const connection = this.repository.getConnection();
+    const filter = this.repository.getFilter();
+    const localCards = this.repository.listLocalCards();
+    if (
+      this.board &&
+      this.board.filter === filter &&
+      this.board.connection?.id === connection?.id &&
+      this.board.connection?.updatedAt === connection?.updatedAt
+    )
+      return { ...this.board, localCards };
+    return {
+      connection,
+      filter,
+      localCards,
+      issues: connection ? this.repository.listIssues(connection.id) : [],
+      status: connection ? "error" : "disconnected",
+    };
+  }
+
+  private async boardResults(
+    client: JiraClient,
+    filter: string,
+    pages: number,
+  ) {
+    if (client.searchBoard)
+      return client.searchBoard(filter || undefined, pages);
+    return {
+      issues: filter
+        ? await client.searchIssues(filter)
+        : await client.getAssignedIssues(),
+      hasMore: false,
+    };
+  }
   public async getSavedFilters(): Promise<readonly JiraSavedFilter[]> {
     const generation = this.recentGeneration;
     const connection = this.repository.getConnection();
@@ -167,6 +215,23 @@ export class JiraService {
     token: string,
     email?: string,
   ): Promise<JiraState> {
+    if (this.changingConnection)
+      throw new Error("A Jira connection change is already running.");
+    this.changingConnection = true;
+    try {
+      return await this.connectOnce(displayName, baseUrl, token, email);
+    } finally {
+      this.changingConnection = false;
+    }
+  }
+
+  private async connectOnce(
+    displayName: string,
+    baseUrl: string,
+    token: string,
+    email?: string,
+  ): Promise<JiraState> {
+    this.boardGeneration++;
     this.recentGeneration++;
     this.recentIssues = [];
     this.recentMessage = undefined;
@@ -177,15 +242,17 @@ export class JiraService {
     const client = this.clients.create(normalizedUrl, credential);
     const currentUser = await client.getCurrentUser();
     const existing = this.repository.getConnection();
-    const filter = this.repository.getFilter();
-    let issues = existing
-      ? this.repository.listIssues(existing.id)
-      : ([] as readonly JiraIssue[]);
+    const sameSite = existing?.baseUrl === normalizedUrl;
+    const switchingSite = !!existing && !sameSite;
+    const filter = switchingSite ? "" : this.repository.getFilter();
+    let issues =
+      existing && sameSite
+        ? this.repository.listIssues(existing.id)
+        : ([] as readonly JiraIssue[]);
     let issueWarning: string | undefined;
+    let hasMore = false;
     try {
-      issues = filter
-        ? await client.searchIssues(filter)
-        : await client.getAssignedIssues();
+      ({ issues, hasMore } = await this.boardResults(client, filter, 1));
     } catch (error) {
       const denied = hasStatus(error, 401, 403);
       issueWarning = denied
@@ -194,10 +261,10 @@ export class JiraService {
     }
     const now = new Date().toISOString();
     const connection: JiraConnection = {
-      id: existing?.id ?? randomUUID(),
+      id: sameSite && existing ? existing.id : randomUUID(),
       displayName: displayName.trim(),
       baseUrl: normalizedUrl,
-      createdAt: existing?.createdAt ?? now,
+      createdAt: sameSite && existing ? existing.createdAt : now,
       updatedAt: now,
     };
     const previousCredential = await this.secrets.get(secretKey(connection.id));
@@ -206,7 +273,7 @@ export class JiraService {
       serializeCredential(credential),
     );
     try {
-      await this.repository.saveConnection(connection);
+      await this.repository.saveConnection(connection, switchingSite);
     } catch (error) {
       if (previousCredential === undefined)
         await this.secrets.delete(secretKey(connection.id));
@@ -214,9 +281,12 @@ export class JiraService {
         await this.secrets.store(secretKey(connection.id), previousCredential);
       throw error;
     }
+    if (existing && existing.id !== connection.id)
+      await this.secrets.delete(secretKey(existing.id));
     if (!issueWarning)
       await this.repository.replaceIssues(connection.id, issues);
-    return {
+    this.boardPages = 1;
+    return (this.board = {
       connection,
       currentUser,
       issues,
@@ -224,16 +294,21 @@ export class JiraService {
       status: "connected",
       ...(issueWarning ? { message: issueWarning } : {}),
       filter,
-    };
+      hasMore,
+    });
   }
 
-  public async refresh(): Promise<JiraState> {
+  public async refresh(loadMore = false): Promise<JiraState> {
+    if (this.changingConnection) throw new JiraBoardRequestSuperseded();
+    const generation = ++this.boardGeneration;
     const connection = this.repository.getConnection();
     const localCards = this.repository.listLocalCards();
     const filter = this.repository.getFilter();
     if (!connection)
       return { issues: [], localCards, status: "disconnected", filter };
     const storedCredential = await this.secrets.get(secretKey(connection.id));
+    if (generation !== this.boardGeneration)
+      throw new JiraBoardRequestSuperseded();
     if (!storedCredential)
       return {
         connection,
@@ -248,20 +323,33 @@ export class JiraService {
         connection.baseUrl,
         deserializeCredential(storedCredential),
       );
-      const [currentUser, issues] = await Promise.all([
+      const pages = loadMore
+        ? Math.min(this.boardPages + 1, 10)
+        : this.boardPages;
+      const [currentUser, { issues, hasMore }] = await Promise.all([
         client.getCurrentUser(),
-        filter ? client.searchIssues(filter) : client.getAssignedIssues(),
+        this.boardResults(client, filter, pages),
       ]);
+      if (generation !== this.boardGeneration)
+        throw new JiraBoardRequestSuperseded();
       await this.repository.replaceIssues(connection.id, issues);
-      return {
+      if (generation !== this.boardGeneration)
+        throw new JiraBoardRequestSuperseded();
+      this.boardPages = pages;
+      return (this.board = {
         connection,
         currentUser,
         issues,
-        localCards,
+        localCards: this.repository.listLocalCards(),
         status: "connected",
         filter,
-      };
+        hasMore,
+        resultLimitReached: hasMore && pages === 10,
+      });
     } catch (error) {
+      if (generation !== this.boardGeneration)
+        throw new JiraBoardRequestSuperseded();
+      if (error instanceof DatabaseWriteConflict) throw error;
       const authenticationFailed =
         typeof error === "object" &&
         error !== null &&
@@ -330,6 +418,8 @@ export class JiraService {
   }
 
   public async search(query: string): Promise<JiraState> {
+    if (this.changingConnection)
+      throw new Error("Wait for the Jira connection change to finish.");
     const normalized = query.trim();
     if (
       normalized.length === 0 ||
@@ -337,6 +427,7 @@ export class JiraService {
       /[\r\n\0]/u.test(normalized)
     )
       throw new Error("Jira filter is invalid.");
+    const generation = ++this.boardGeneration;
     const connection = this.repository.getConnection();
     if (!connection) throw new Error("Jira is not connected.");
     const storedCredential = await this.secrets.get(secretKey(connection.id));
@@ -345,20 +436,29 @@ export class JiraService {
       connection.baseUrl,
       deserializeCredential(storedCredential),
     );
-    const [currentUser, issues] = await Promise.all([
+    const [currentUser, { issues, hasMore }] = await Promise.all([
       client.getCurrentUser(),
-      client.searchIssues(normalized),
-    ]);
-    await this.repository.saveFilter(normalized);
-    await this.repository.replaceIssues(connection.id, issues);
-    return {
+      this.boardResults(client, normalized, 1),
+    ]).catch((error: unknown) => {
+      if (generation !== this.boardGeneration)
+        throw new JiraBoardRequestSuperseded();
+      throw error;
+    });
+    if (generation !== this.boardGeneration)
+      throw new JiraBoardRequestSuperseded();
+    await this.repository.replaceIssues(connection.id, issues, normalized);
+    if (generation !== this.boardGeneration)
+      throw new JiraBoardRequestSuperseded();
+    this.boardPages = 1;
+    return (this.board = {
       connection,
       currentUser,
       issues,
       localCards: this.repository.listLocalCards(),
       status: "connected",
       filter: normalized,
-    };
+      hasMore,
+    });
   }
 
   public async createLocalCard(
@@ -396,13 +496,23 @@ export class JiraService {
   }
 
   public async disconnect(): Promise<void> {
-    this.recentGeneration++;
-    this.recentIssues = [];
-    this.recentMessage = undefined;
-    const connection = this.repository.getConnection();
-    if (!connection) return;
-    await this.secrets.delete(secretKey(connection.id));
-    await this.repository.deleteConnection(connection.id);
+    if (this.changingConnection)
+      throw new Error("A Jira connection change is already running.");
+    this.changingConnection = true;
+    try {
+      this.boardGeneration++;
+      this.board = undefined;
+      this.boardPages = 1;
+      this.recentGeneration++;
+      this.recentIssues = [];
+      this.recentMessage = undefined;
+      const connection = this.repository.getConnection();
+      if (!connection) return;
+      await this.secrets.delete(secretKey(connection.id));
+      await this.repository.deleteConnection(connection.id);
+    } finally {
+      this.changingConnection = false;
+    }
   }
 
   private validateUrl(value: string): string {

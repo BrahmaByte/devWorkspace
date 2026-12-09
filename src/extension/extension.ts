@@ -34,14 +34,20 @@ import {
   connectionErrorMessage,
   shouldOfferProxySettings,
 } from "../application/services/integrationError";
-import { JiraService } from "../application/services/jiraService";
+import {
+  JiraBoardRequestSuperseded,
+  JiraService,
+} from "../application/services/jiraService";
 import { jiraQuickFilters } from "../domain/jira/models";
 import { isAtlassianCloud } from "../application/services/atlassianAuth";
 import { WorkspaceService } from "../application/services/workspaceService";
 import { UrlGroupService } from "../application/services/urlGroupService";
 import { DeveloperApplicationService } from "../application/services/developerApplicationService";
 import { prepareDatabasePath } from "../infrastructure/database/location";
-import { LocalDatabase } from "../infrastructure/database/localDatabase";
+import {
+  DatabaseWriteConflict,
+  LocalDatabase,
+} from "../infrastructure/database/localDatabase";
 import {
   UserEnvironment,
   UserEnvironmentError,
@@ -506,6 +512,11 @@ export async function activate(
       panel.webview.postMessage({
         type: "jira.state",
         state: await jiraService.refresh(),
+      } satisfies ExtensionResponse);
+    const sendLocalJira = () =>
+      panel.webview.postMessage({
+        type: "jira.local.state",
+        state: jiraService.boardState(),
       } satisfies ExtensionResponse);
     const sendConfluence = async (): Promise<boolean> =>
       panel.webview.postMessage({
@@ -1128,6 +1139,12 @@ export async function activate(
               await sendJira();
               await sendHome(true);
               return;
+            case "jira.more":
+              await panel.webview.postMessage({
+                type: "jira.state",
+                state: await jiraService.refresh(true),
+              } satisfies ExtensionResponse);
+              return;
             case "jira.disconnect":
               await jiraService.disconnect();
               await sendJira();
@@ -1378,15 +1395,15 @@ export async function activate(
                 request.summary,
                 request.status,
               );
-              await sendJira();
+              await sendLocalJira();
               return;
             case "jira.local.move":
               await jiraService.moveLocalCard(request.id, request.status);
-              await sendJira();
+              await sendLocalJira();
               return;
             case "jira.local.delete":
               await jiraService.deleteLocalCard(request.id);
-              await sendJira();
+              await sendLocalJira();
               return;
             case "navigation.select":
               activePage = request.page;
@@ -1660,6 +1677,16 @@ export async function activate(
           else await sendWorkspace();
           await sendHome();
         } catch (error) {
+          if (error instanceof JiraBoardRequestSuperseded) return;
+          if (error instanceof DatabaseWriteConflict) {
+            await panel.webview.postMessage({
+              type: "protocol.error",
+              code: "operation_failed",
+              message: error.message,
+            } satisfies ExtensionResponse);
+            await vscode.window.showErrorMessage(error.message);
+            return;
+          }
           if (request.type.startsWith("reminders.")) {
             await vscode.window.showErrorMessage(
               error instanceof Error

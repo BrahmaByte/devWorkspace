@@ -72,7 +72,25 @@ export class ConfluenceService {
     private readonly now: () => number = Date.now,
   ) {}
 
+  private changingConnection = false;
+
   public async connect(
+    displayName: string,
+    baseUrl: string,
+    token: string,
+    email?: string,
+  ): Promise<ConfluenceState> {
+    if (this.changingConnection)
+      throw new Error("A Confluence connection change is already running.");
+    this.changingConnection = true;
+    try {
+      return await this.connectOnce(displayName, baseUrl, token, email);
+    } finally {
+      this.changingConnection = false;
+    }
+  }
+
+  private async connectOnce(
     displayName: string,
     baseUrl: string,
     token: string,
@@ -85,12 +103,13 @@ export class ConfluenceService {
     this.clearReaderCache();
     await this.clients.create(normalizedUrl, credential).testConnection();
     const existing = this.repository.getConnection();
+    const sameSite = existing?.baseUrl === normalizedUrl;
     const now = new Date().toISOString();
     const connection: ConfluenceConnection = {
-      id: existing?.id ?? randomUUID(),
+      id: sameSite && existing ? existing.id : randomUUID(),
       displayName: displayName.trim(),
       baseUrl: normalizedUrl,
-      createdAt: existing?.createdAt ?? now,
+      createdAt: sameSite && existing ? existing.createdAt : now,
       updatedAt: now,
     };
     const previousCredential = await this.secrets.get(secretKey(connection.id));
@@ -107,6 +126,8 @@ export class ConfluenceService {
         await this.secrets.store(secretKey(connection.id), previousCredential);
       throw error;
     }
+    if (existing && existing.id !== connection.id)
+      await this.secrets.delete(secretKey(existing.id));
     this.clearReaderCache();
     return {
       connection,
@@ -362,12 +383,19 @@ export class ConfluenceService {
   }
 
   public async disconnect(): Promise<void> {
-    this.clearReaderCache();
-    const connection = this.repository.getConnection();
-    if (!connection) return;
-    await this.secrets.delete(secretKey(connection.id));
-    await this.repository.deleteConnection(connection.id);
-    this.clearReaderCache();
+    if (this.changingConnection)
+      throw new Error("A Confluence connection change is already running.");
+    this.changingConnection = true;
+    try {
+      this.clearReaderCache();
+      const connection = this.repository.getConnection();
+      if (!connection) return;
+      await this.secrets.delete(secretKey(connection.id));
+      await this.repository.deleteConnection(connection.id);
+      this.clearReaderCache();
+    } finally {
+      this.changingConnection = false;
+    }
   }
 
   private validateUrl(value: string): string {

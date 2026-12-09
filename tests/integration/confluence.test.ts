@@ -71,6 +71,49 @@ class FakeFactory implements ConfluenceClientFactory {
   }
 }
 
+void it("rolls back partial metadata writes and clears the old site on reconnect", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "dashboard-confluence-site-"));
+  directories.push(directory);
+  const database = await LocalDatabase.open(getDatabasePath(directory));
+  try {
+    const repository = new ConfluenceRepository(database);
+    const secrets = new MemorySecrets();
+    const service = new ConfluenceService(
+      repository,
+      secrets,
+      new FakeFactory(),
+    );
+    const before = await service.connect(
+      "Old",
+      "https://old.example.test",
+      "fake-old",
+    );
+    await service.search("Runbook");
+    const replacement = { ...page, id: "replacement" };
+    await assert.rejects(
+      repository.replacePages(before.connection!.id, [
+        replacement,
+        replacement,
+      ]),
+    );
+    assert.deepEqual(
+      repository.listPages(before.connection!.id).map((item) => item.id),
+      [page.id],
+    );
+    const after = await service.connect(
+      "New",
+      "https://new.example.test",
+      "fake-new",
+    );
+    assert.notEqual(before.connection?.id, after.connection?.id);
+    assert.deepEqual(after.pages, []);
+    assert.deepEqual(repository.listPages(before.connection!.id), []);
+    assert.equal(secrets.values.size, 1);
+  } finally {
+    database.close();
+  }
+});
+
 void it("keeps the previous Confluence credential when a connection update cannot be saved", async () => {
   const directory = await mkdtemp(
     join(tmpdir(), "dashboard-confluence-rollback-"),

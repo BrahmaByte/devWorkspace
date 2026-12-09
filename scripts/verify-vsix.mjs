@@ -66,7 +66,8 @@ for (const name of required)
 
 const forbidden = [...entries.keys()].filter(
   (name) =>
-    /^extension\/(?:tests?|docs?|scripts?|src)\//u.test(name) ||
+    /^extension\/(?:tests?|docs?|scripts?|src|graphify-out)\//u.test(name) ||
+    name === "extension/.graphifyignore" ||
     /\.(?:map|ts|sqlite|db|env)$/u.test(name) ||
     (/\.md$/iu.test(name) && name !== "extension/readme.md"),
 );

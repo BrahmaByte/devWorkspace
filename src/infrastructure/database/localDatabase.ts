@@ -6,6 +6,7 @@ import {
   unlink,
   readdir,
   lstat,
+  rmdir,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -29,6 +30,30 @@ const MIGRATION_TABLE = `CREATE TABLE IF NOT EXISTS schema_migrations (
 );`;
 const digest = (bytes: Uint8Array) =>
   createHash("sha256").update(bytes).digest("hex");
+
+export class DatabaseWriteConflict extends Error {}
+
+async function withWriteLock<T>(
+  path: string,
+  operation: () => Promise<T>,
+): Promise<T> {
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  const lock = path + ".lock";
+  try {
+    await mkdir(lock, { mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST")
+      throw new DatabaseWriteConflict(
+        "DevHarbor database is locked. Close other windows and retry.",
+      );
+    throw error;
+  }
+  try {
+    return await operation();
+  } finally {
+    await rmdir(lock);
+  }
+}
 
 async function atomicWrite(path: string, bytes: Uint8Array): Promise<void> {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
@@ -98,9 +123,10 @@ export class DatabaseInitializationError extends Error {
 }
 
 export class LocalDatabase {
-  // ponytail: writes are serialized within one host; close other VS Code windows before restore.
   private writes: Promise<void> = Promise.resolve();
   private restoring = false;
+  private revision: string | undefined;
+  private stale = false;
   private lastAutomaticSnapshot = 0;
   private constructor(
     private readonly filePath: string,
@@ -116,6 +142,7 @@ export class LocalDatabase {
         filePath,
         bytes === undefined ? new SQL.Database() : await this.validate(bytes),
       );
+      localDatabase.revision = bytes && digest(bytes);
       localDatabase.database.run("PRAGMA foreign_keys = ON;");
       const snapshots = await this.listSnapshots(filePath);
       localDatabase.lastAutomaticSnapshot =
@@ -141,6 +168,17 @@ export class LocalDatabase {
   public run(sql: string, parameters: readonly SqlParameter[] = []): void {
     this.ensureWritable();
     this.database.run(sql, [...parameters]);
+  }
+
+  public transaction(operation: () => void): void {
+    this.run("BEGIN;");
+    try {
+      operation();
+      this.run("COMMIT;");
+    } catch (error) {
+      this.run("ROLLBACK;");
+      throw error;
+    }
   }
 
   public getScalar(
@@ -195,18 +233,28 @@ export class LocalDatabase {
     this.database.run("PRAGMA foreign_keys = ON;");
     if (bytes.byteLength > MAX_DATABASE_BYTES)
       throw new Error("Database exceeds the supported size limit.");
-    await this.enqueue(async () => {
-      const previous = await readDatabaseFile(this.filePath);
-      if (
-        previous &&
-        Date.now() - this.lastAutomaticSnapshot >= 3_600_000 &&
-        digest(previous) !== digest(bytes)
-      ) {
-        await LocalDatabase.saveSnapshot(this.filePath, previous, "automatic");
-        this.lastAutomaticSnapshot = Date.now();
-      }
-      await atomicWrite(this.filePath, bytes);
-    });
+    await this.enqueue(() =>
+      withWriteLock(this.filePath, async () => {
+        const previous = await readDatabaseFile(this.filePath);
+        const revision = previous && digest(previous);
+        if (revision !== this.revision) {
+          this.stale = true;
+          this.ensureWritable();
+        }
+        const nextRevision = digest(bytes);
+        if (revision === nextRevision) return;
+        if (previous && Date.now() - this.lastAutomaticSnapshot >= 3_600_000) {
+          await LocalDatabase.saveSnapshot(
+            this.filePath,
+            previous,
+            "automatic",
+          );
+          this.lastAutomaticSnapshot = Date.now();
+        }
+        await atomicWrite(this.filePath, bytes);
+        this.revision = nextRevision;
+      }),
+    );
   }
 
   public async createSnapshot(): Promise<string> {
@@ -214,7 +262,14 @@ export class LocalDatabase {
     const bytes = this.database.export();
     this.database.run("PRAGMA foreign_keys = ON;");
     return this.enqueue(() =>
-      LocalDatabase.saveSnapshot(this.filePath, bytes, "manual"),
+      withWriteLock(this.filePath, async () => {
+        const previous = await readDatabaseFile(this.filePath);
+        if ((previous && digest(previous)) !== this.revision) {
+          this.stale = true;
+          this.ensureWritable();
+        }
+        return LocalDatabase.saveSnapshot(this.filePath, bytes, "manual");
+      }),
     );
   }
 
@@ -302,16 +357,22 @@ export class LocalDatabase {
       database.run("PRAGMA foreign_keys = ON;");
       await candidate.applyMigrations(false);
       const restored = database.export();
-      const previous = await readDatabaseFile(filePath);
-      if (previous)
-        await this.saveSnapshot(filePath, previous, "before-restore");
-      await atomicWrite(filePath, restored);
+      await withWriteLock(filePath, async () => {
+        const previous = await readDatabaseFile(filePath);
+        if (previous)
+          await this.saveSnapshot(filePath, previous, "before-restore");
+        await atomicWrite(filePath, restored);
+      });
     } finally {
       database.close();
     }
   }
 
   private ensureWritable(): void {
+    if (this.stale)
+      throw new DatabaseWriteConflict(
+        "The DevHarbor database changed in another window. Reload VS Code before saving again.",
+      );
     if (this.restoring)
       throw new Error(
         "Database restore is in progress or complete. Reload VS Code before making changes.",
@@ -448,6 +509,6 @@ export class LocalDatabase {
         throw error;
       }
     }
-    if (persist) await this.persist();
+    if (persist && currentVersion < migrations.length) await this.persist();
   }
 }
