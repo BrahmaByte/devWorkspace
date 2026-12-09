@@ -78,6 +78,7 @@ The Jira page presents work in **To Do**, **In Progress**, and **Done** columns.
   account in active sprints, including completed issues in those sprints.
 - Enter JQL in the filter field and apply it with the check icon. The last
   successful filter is restored automatically.
+- Clear the field and click Apply to return to the default active-sprint filter.
 - Load **Saved filters** with its refresh icon, then select one to place its JQL
   in the filter field and apply it. Edit that JQL before applying again when you
   need a variation; this does not overwrite the saved filter in Jira. Cloud lists

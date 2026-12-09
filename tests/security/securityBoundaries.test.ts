@@ -28,6 +28,14 @@ void describe("security boundaries", () => {
     for (const payload of payloads)
       assert.equal(parseWebviewRequest(payload).ok, false);
     assert.equal(parseWebviewRequest({ type: "jira.more" }).ok, true);
+    assert.equal(
+      parseWebviewRequest({ type: "jira.search", query: "" }).ok,
+      true,
+    );
+    assert.equal(
+      parseWebviewRequest({ type: "jira.search", query: "\n" }).ok,
+      false,
+    );
   });
 
   void it("keeps XSS payloads inert and enforces a restrictive CSP", () => {

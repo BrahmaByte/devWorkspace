@@ -148,6 +148,50 @@ void afterEach(async () => {
 });
 
 void describe("Jira integration", () => {
+  void it("keeps the saved query on a failed reset and clears it after a successful reset", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "dashboard-jira-reset-"));
+    directories.push(directory);
+    const database = await LocalDatabase.open(getDatabasePath(directory));
+    try {
+      const factory = new FakeFactory();
+      const repository = new JiraRepository(database);
+      const service = new JiraService(repository, new MemorySecrets(), factory);
+      factory.issueFailure = Object.assign(
+        new Error("Sprint field unavailable"),
+        { status: 400 },
+      );
+      const connected = await service.connect(
+        "Jira",
+        "https://jira.example.test",
+        "fake-token",
+      );
+      assert.match(
+        connected.message ?? "",
+        /rejected the default active-sprint filter/u,
+      );
+      assert.match(
+        (await service.refresh()).message ?? "",
+        /Enter custom JQL/u,
+      );
+      factory.issueFailure = undefined;
+      await service.search("project = DEV");
+      factory.issueFailure = Object.assign(
+        new Error("Sprint field unavailable"),
+        { status: 400 },
+      );
+      const rejected = await service.search("");
+      assert.match(rejected.message ?? "", /Enter custom JQL/u);
+      assert.equal(rejected.filter, "project = DEV");
+      assert.equal(repository.getFilter(), "project = DEV");
+      factory.issueFailure = undefined;
+      assert.equal((await service.search("  ")).filter, "");
+      assert.equal(repository.getFilter(), "");
+      assert.equal((await service.refresh()).filter, "");
+    } finally {
+      database.close();
+    }
+  });
+
   void it("keeps the current board and cache when an earlier sync finishes late", async () => {
     const directory = await mkdtemp(join(tmpdir(), "dashboard-jira-race-"));
     directories.push(directory);

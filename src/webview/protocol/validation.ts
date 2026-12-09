@@ -517,7 +517,6 @@ export function parseWebviewRequest(value: unknown): ParseResult {
   if (value.type === "jira.search") {
     return hasOnlyKeys(value, ["type", "query"]) &&
       typeof value.query === "string" &&
-      value.query.trim().length > 0 &&
       value.query.length <= jiraBoardLimits.filter &&
       !/[\r\n\0]/u.test(value.query)
       ? { ok: true, value: { type: "jira.search", query: value.query } }

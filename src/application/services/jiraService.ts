@@ -55,6 +55,8 @@ export class JiraBoardRequestSuperseded extends Error {}
 export const jiraBoardLimits = { filter: 500, localSummary: 200 } as const;
 const secretKey = (connectionId: string) =>
   `devworkspace.jira.${connectionId}.pat`;
+const defaultFilterRejected =
+  "Jira rejected the default active-sprint filter. Enter custom JQL supported by your Jira site.";
 
 export class JiraService {
   private boardGeneration = 0;
@@ -257,7 +259,9 @@ export class JiraService {
       const denied = hasStatus(error, 401, 403);
       issueWarning = denied
         ? "Connected to Jira, but this account cannot load assigned issues. Check Browse Projects and issue permissions."
-        : "Connected to Jira, but assigned issues could not be loaded. Check the network and Jira availability.";
+        : !filter && hasStatus(error, 400)
+          ? defaultFilterRejected
+          : "Connected to Jira, but assigned issues could not be loaded. Check the network and Jira availability.";
     }
     const now = new Date().toISOString();
     const connection: JiraConnection = {
@@ -362,7 +366,9 @@ export class JiraService {
         status: authenticationFailed ? "expired" : "error",
         message: authenticationFailed
           ? "The Jira credential was rejected or has expired."
-          : "Jira could not be reached. Showing locally cached issues.",
+          : !filter && hasStatus(error, 400)
+            ? defaultFilterRejected
+            : "Jira could not be reached. Showing locally cached issues.",
         filter,
       };
     }
@@ -421,11 +427,7 @@ export class JiraService {
     if (this.changingConnection)
       throw new Error("Wait for the Jira connection change to finish.");
     const normalized = query.trim();
-    if (
-      normalized.length === 0 ||
-      normalized.length > jiraBoardLimits.filter ||
-      /[\r\n\0]/u.test(normalized)
-    )
+    if (query.length > jiraBoardLimits.filter || /[\r\n\0]/u.test(query))
       throw new Error("Jira filter is invalid.");
     const generation = ++this.boardGeneration;
     const connection = this.repository.getConnection();
@@ -436,29 +438,33 @@ export class JiraService {
       connection.baseUrl,
       deserializeCredential(storedCredential),
     );
-    const [currentUser, { issues, hasMore }] = await Promise.all([
-      client.getCurrentUser(),
-      this.boardResults(client, normalized, 1),
-    ]).catch((error: unknown) => {
+    try {
+      const [currentUser, { issues, hasMore }] = await Promise.all([
+        client.getCurrentUser(),
+        this.boardResults(client, normalized, 1),
+      ]);
       if (generation !== this.boardGeneration)
         throw new JiraBoardRequestSuperseded();
+      await this.repository.replaceIssues(connection.id, issues, normalized);
+      if (generation !== this.boardGeneration)
+        throw new JiraBoardRequestSuperseded();
+      this.boardPages = 1;
+      return (this.board = {
+        connection,
+        currentUser,
+        issues,
+        localCards: this.repository.listLocalCards(),
+        status: "connected",
+        filter: normalized,
+        hasMore,
+      });
+    } catch (error) {
+      if (generation !== this.boardGeneration)
+        throw new JiraBoardRequestSuperseded();
+      if (!normalized && hasStatus(error, 400))
+        return { ...this.boardState(), message: defaultFilterRejected };
       throw error;
-    });
-    if (generation !== this.boardGeneration)
-      throw new JiraBoardRequestSuperseded();
-    await this.repository.replaceIssues(connection.id, issues, normalized);
-    if (generation !== this.boardGeneration)
-      throw new JiraBoardRequestSuperseded();
-    this.boardPages = 1;
-    return (this.board = {
-      connection,
-      currentUser,
-      issues,
-      localCards: this.repository.listLocalCards(),
-      status: "connected",
-      filter: normalized,
-      hasMore,
-    });
+    }
   }
 
   public async createLocalCard(
