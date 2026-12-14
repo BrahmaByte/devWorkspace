@@ -90,6 +90,7 @@ The Jira page presents work in **To Do**, **In Progress**, and **Done** columns.
 - Use **Load more issues** when Jira has another page. If the board limit is
   reached, refine the JQL to find other issues.
 - Select an issue for a full-screen viewer with formatted details and comments.
+  Select **Back** in the top left to return to the work board.
   Assign it to an available user, choose a valid workflow transition, load more
   comments, refresh the thread, or open it in your default browser. Mutations
   require native VS Code confirmation and the corresponding Jira permission.

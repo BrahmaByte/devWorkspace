@@ -513,6 +513,15 @@ void describe("Webview shell", () => {
 
     assert.match(html, /id="jira-search"/);
     assert.match(html, /id="jira-reader" class="reader-dialog/u);
+    assert.match(
+      html,
+      /id="jira-reader-back"[^>]+aria-label="Back to Work board"[^>]*><svg[^>]*><use href="#i-back"\/><\/svg>Back<\/button><h2 id="jira-reader-title"/u,
+    );
+    assert.match(
+      html,
+      /querySelector\("#jira-reader-back"\).addEventListener\("click"/u,
+    );
+    assert.doesNotMatch(html, /id="jira-reader-close"/u);
     assert.match(html, /id="jira-comment-form"/u);
     assert.match(html, /type:"jira.comment.add"/u);
     assert.match(html, /jira-assignee/u);
