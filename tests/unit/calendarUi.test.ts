@@ -74,6 +74,10 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
       child.className === "calendar-event" ? [child] : calendarEvents(child),
     );
   assert.doesNotMatch(calendarHtml, /calendar-agenda/u);
+  assert.match(
+    calendarHtml,
+    /<details id="calendar-filter-menu"[\s\S]*?id="calendar-source-select"[\s\S]*?<\/details>/u,
+  );
   const fields = new Map<string, Element>();
   const field = (name: string) => {
     if (!fields.has(name)) fields.set(name, new Element());
@@ -124,6 +128,7 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
         (onMessage = handler),
     },
   });
+  assert.equal(get("#calendar-filter-panel").children[0]?.children.length, 4);
   onMessage({ data: { type: "shell.state", page: "calendar" } });
   const year = requests.find(
     (request) => request.type === "calendar.refresh",
