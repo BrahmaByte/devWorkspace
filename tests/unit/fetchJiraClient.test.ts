@@ -16,7 +16,17 @@ void describe("Jira REST provider", () => {
   void it("follows Cloud cursors and Data Center offsets with a bounded page count", async () => {
     for (const cloud of [true, false]) {
       const bodies: Record<string, unknown>[] = [];
-      globalThis.fetch = (_input, init) => {
+      globalThis.fetch = (input, init) => {
+        if (typeof input === "string" && input.endsWith("/field"))
+          return Promise.resolve(
+            Response.json([
+              {
+                id: "customfield_123",
+                name: "Renamed sprint field",
+                schema: { custom: "com.pyxis.greenhopper.jira:gh-sprint" },
+              },
+            ]),
+          );
         assert.equal(typeof init?.body, "string");
         bodies.push(
           JSON.parse(init!.body as string) as Record<string, unknown>,
@@ -29,6 +39,17 @@ void describe("Jira REST provider", () => {
             summary: "Demo",
             updated: "2026-01-01T00:00:00Z",
             status: { name: "Open" },
+            project: { key: "DEV", name: "Developer tools" },
+            customfield_123: cloud
+              ? [
+                  { state: "active", name: "Current sprint" },
+                  { state: "closed", name: "Past sprint" },
+                  { state: "future", name: "Next sprint" },
+                ]
+              : [
+                  "com.atlassian.greenhopper.service.sprint.Sprint@1[id=1,state=ACTIVE,name=Current sprint,goal=Demo]",
+                  "com.atlassian.greenhopper.service.sprint.Sprint@2[id=2,state=CLOSED,name=Past sprint,goal=Demo]",
+                ],
           },
         });
         return Promise.resolve(
@@ -56,6 +77,9 @@ void describe("Jira REST provider", () => {
         cloud ? "cursor-1" : 1,
       );
       assert.equal(bodies[1]?.jql, "project = DEV");
+      assert.ok((bodies[0]?.fields as string[]).includes("customfield_123"));
+      assert.equal(result.issues[0]?.project, "Developer tools");
+      assert.deepEqual(result.issues[0]?.openSprints, ["Current sprint"]);
     }
   });
 

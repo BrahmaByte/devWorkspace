@@ -113,10 +113,37 @@ export class FetchJiraClient implements JiraClient {
   }
 
   public async searchIssues(query: string): Promise<readonly JiraIssue[]> {
-    return (await this.searchBoard(query, 1)).issues;
+    return (await this.search(query, 1)).issues;
   }
 
   public async searchBoard(query: string | undefined, pages: number) {
+    const sprintFields = await this.request(
+      `/rest/api/${this.apiVersion}/field`,
+      {},
+      true,
+    )
+      .then(({ values }) =>
+        Array.isArray(values)
+          ? values.flatMap((field) =>
+              isRecord(field) &&
+              isRecord(field.schema) &&
+              field.schema.custom === "com.pyxis.greenhopper.jira:gh-sprint" &&
+              typeof field.id === "string" &&
+              /^customfield_\d{1,20}$/u.test(field.id)
+                ? [field.id]
+                : [],
+            )
+          : [],
+      )
+      .catch(() => []);
+    return this.search(query, pages, [...new Set(sprintFields)].slice(0, 10));
+  }
+
+  private async search(
+    query: string | undefined,
+    pages: number,
+    sprintFields: readonly string[] = [],
+  ) {
     const cloud = this.credential.type === "basic";
     const searchPath = cloud ? "/rest/api/3/search/jql" : "/rest/api/2/search";
     const issues = new Map<string, JiraIssue>();
@@ -149,12 +176,17 @@ export class FetchJiraClient implements JiraClient {
             "parent",
             "labels",
             "created",
+            "project",
+            ...sprintFields,
           ],
         }),
       });
       if (!Array.isArray(data.issues))
         throw new Error("Invalid Jira response.");
-      for (const item of data.issues.map(toIssue)) issues.set(item.id, item);
+      for (const value of data.issues) {
+        const issue = toIssue(value, sprintFields);
+        issues.set(issue.id, issue);
+      }
       startAt += data.issues.length;
       nextPageToken =
         typeof data.nextPageToken === "string" && data.nextPageToken
@@ -357,7 +389,10 @@ function toComment(value: unknown): JiraComment {
   };
 }
 
-function toIssue(value: unknown): JiraIssue {
+function toIssue(
+  value: unknown,
+  sprintFields: readonly string[] = [],
+): JiraIssue {
   if (!isRecord(value) || !isRecord(value.fields))
     throw new Error("Invalid Jira issue.");
   const status = value.fields.status;
@@ -370,6 +405,30 @@ function toIssue(value: unknown): JiraIssue {
   const reporter = value.fields.reporter;
   const parent = value.fields.parent;
   const labels = value.fields.labels;
+  const project = value.fields.project;
+  const fields = value.fields;
+  const openSprints = sprintFields
+    .flatMap((field) => {
+      const sprints: unknown = fields[field];
+      if (!Array.isArray(sprints)) return [];
+      return sprints.flatMap((sprint: unknown) => {
+        if (
+          isRecord(sprint) &&
+          sprint.state === "active" &&
+          typeof sprint.name === "string"
+        )
+          return [sprint.name];
+        if (
+          typeof sprint !== "string" ||
+          !sprint.startsWith("com.atlassian.greenhopper.service.sprint.Sprint@")
+        )
+          return [];
+        const active = /[,[]state=ACTIVE,name=([^,\]\r\n]+)/u.exec(sprint);
+        return active?.[1] ? [active[1]] : [];
+      });
+    })
+    .map((name) => name.trim())
+    .filter((name) => name && name.length <= 200);
   const statusCategory =
     isRecord(status) && isRecord(status.statusCategory)
       ? status.statusCategory.key
@@ -387,6 +446,13 @@ function toIssue(value: unknown): JiraIssue {
     key: requiredString(value.key),
     summary: requiredString(value.fields.summary),
     status: isRecord(status) ? requiredString(status.name) : "Unknown",
+    ...(isRecord(project) &&
+    typeof project.name === "string" &&
+    project.name.trim() &&
+    project.name.length <= 200
+      ? { project: project.name.trim() }
+      : {}),
+    ...(openSprints.length ? { openSprints: [...new Set(openSprints)] } : {}),
     ...(statusCategory === "new" ||
     statusCategory === "indeterminate" ||
     statusCategory === "done"

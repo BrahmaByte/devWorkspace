@@ -98,8 +98,8 @@ void describe("dashboard interactions", () => {
     runInContext(
       `
       const issues=[
-        {key:"DEV-1",summary:"Alpha",assignee:"Ada",status:"To Do",issueType:"Task",parentKey:"DEV-9",labels:["api","urgent"]},
-        {key:"DEV-2",summary:"Beta",status:"Done",issueType:"Story",labels:[]}
+        {key:"DEV-1",summary:"Alpha",assignee:"Ada",status:"To Do",issueType:"Task",parentKey:"DEV-9",labels:["api","urgent"],project:"Developer tools",openSprints:["Current sprint"]},
+        {key:"DEV-2",summary:"Beta",status:"Done",issueType:"Story",labels:[],project:"Developer tools"}
       ];
       jiraBoardSelections={assignee:["Ada"],labels:["api","urgent"]};
     `,
@@ -126,6 +126,15 @@ void describe("dashboard interactions", () => {
       "DEV-2",
     );
     runInContext('jiraBoardSearch=""', context);
+    assert.equal(
+      runInContext(
+        'jiraBoardSelections={project:["Developer tools"],openSprints:["Current sprint"],status:["To Do"]};jiraFilteredIssues(issues)[0].key',
+        context,
+      ),
+      "DEV-1",
+    );
+    assert.equal(runInContext("jiraFilteredIssues(issues).length", context), 1);
+    runInContext("jiraBoardSelections={}", context);
     const renderLine = createWebviewHtml("vscode-webview://test")
       .split("\n")
       .find((line) => line.startsWith("function renderJira("))!;
@@ -170,7 +179,7 @@ void describe("dashboard interactions", () => {
       runInContext("latestJiraState.filter", context),
       "project = OTHER",
     );
-    assert.equal(querySelector("#jira-filter-fields").children.length, 5);
+    assert.equal(querySelector("#jira-filter-fields").children.length, 7);
     selected.listeners.click!();
     assert.deepEqual(opened, ["DEV-7"]);
     runInContext("renderJira(state)", context);
@@ -208,7 +217,9 @@ void describe("dashboard interactions", () => {
       "latestJiraState={...state,issues};renderJira(latestJiraState)",
       context,
     );
-    querySelector("#jira-filter-fields").children[1]!.listeners.click!();
+    querySelector("#jira-filter-fields").children.find(
+      (field) => field.textContent === "Assignee",
+    )!.listeners.click!();
     const assignee = querySelector("#jira-filter-options").children[1]!;
     assert.equal(assignee.children[1]!.textContent, "Ada");
     assignee.children[0]!.checked = true;

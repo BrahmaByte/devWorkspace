@@ -84,9 +84,10 @@ The Jira page presents work in **To Do**, **In Progress**, and **Done** columns.
   in the filter field and apply it. Edit that JQL before applying again when you
   need a variation; this does not overwrite the saved filter in Jira. Cloud lists
   up to 500 accessible filters; Data Center lists favourites.
-- Search the loaded board by issue key or summary. Open **Filter** to select
-  Parent, Assignee, Status, Work type or Labels; **Clear all** resets these
-  board filters without changing your saved JQL.
+- Search the loaded board by issue key or summary. Open **Filter** to narrow
+  results by open sprint, project name, status, parent, assignee, work type or
+  labels. Sprint and project choices are available after a connected sync.
+  **Clear all** resets board filters and keeps your saved JQL.
 - Use the sync icon to refresh Jira on demand while retaining the saved filter.
 - Use **Load more issues** when Jira has another page. If the board limit is
   reached, refine the JQL to find other issues.
