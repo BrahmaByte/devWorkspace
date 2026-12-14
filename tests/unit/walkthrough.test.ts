@@ -187,7 +187,7 @@ void describe("Dashboard walkthrough", () => {
     send("update");
     assert.match(panel.children[0]!.textContent, /What's new.*1 of 2/u);
     assert.equal(page, "jira");
-    assert.match(panel.children[2]!.textContent, /actual JQL/u);
+    assert.match(panel.children[2]!.textContent, /put its JQL/u);
     next!.click();
     assert.equal(page, "settings");
     assert.equal(next!.textContent, "Finish");

@@ -5,20 +5,20 @@ export const walkthroughStyles = String.raw`
 
 export const walkthroughScript = String.raw`
 const tourSteps=[
- {page:"home",title:"Start with today's work",text:"Review the next meeting and today's timeline, join a Teams or Zoom meeting, open an issue from Recent Jira tasks, or add a sticky note. Configured JSON calendars refresh periodically while the dashboard is open."},
- {page:"settings",title:"Connect your services",text:"Connect Jira, Confluence or GitHub with credentials entered in VS Code prompts. Network proxy applies the same system or VS Code route to all three services."},
- {page:"jira",title:"Filter and update work",text:"Load Saved filters to view and edit their JQL. Use Load more issues when Jira has another page, or use Filter to add open sprint, project, or status conditions to the JQL field, then select Apply. Open an issue to update its assignee or status or read and add comments. Use Back to return to the board."},
- {page:"calendar",title:"Plan your time",text:"Click a Planner date or time slot, or choose New entry. In the popup choose Plan, Holiday or Leave and save. Open Filters to choose which calendars and entry types to show."},
- {page:"settings",title:"Add a JSON calendar",text:"In Local JSON Calendars, choose Events or Holidays and select a file. The file is read-only; refresh it from Calendar after external changes."},
- {page:"workspace",title:"Open projects and repositories",text:"Choose a project folder, or refresh GitHub and select an owner. If more organizations are available, use the plus icon to load the next group. Open projects in VS Code or an IDE added in Settings."},
+ {page:"home",title:"Review today's work",text:"Open a Recent Jira tasks item to highlight it on the board. Use the plus button in Sticky notes to jot something down."},
+ {page:"settings",title:"Connect your services",text:"Enter the Jira or Confluence site URL in Connections, or configure GitHub there. Enter credentials in the native VS Code prompts."},
+ {page:"jira",title:"Filter the work board",text:"Use Filter to add project, open sprint, or status conditions to the JQL field, then select Apply. Select an issue to view details or update it, and use Back to return."},
+ {page:"calendar",title:"Plan your time and leave",text:"Select a date, time slot, or New entry to add a plan, holiday, or leave. Set allowances in Leave manager and check what's left in Leave balances."},
+ {page:"settings",title:"Import a JSON calendar",text:"In Local JSON calendars, choose Meetings and events or Yearly holidays and select a file. On Calendar, open Filters to choose a source or refresh it."},
+ {page:"workspace",title:"Open projects and repositories",text:"Add a folder in Project launcher and choose an IDE when opening it. In GitHub repositories, refresh, select an owner, and clone a repository into a local folder."},
  {page:"notes",title:"Write a note",text:"Use the new-note icon and start typing. Notes save automatically. Select an existing note to edit it."},
- {page:"knowledge",title:"Read a Confluence page",text:"Search for a page and select a result. Use Focus Reader for a full-screen view, or Bookmark to save a reference in Notes."},
- {page:"search",title:"Find saved work",text:"Search notes, projects, commands and cached Jira or Confluence entries. Use the theme, full-screen focus and bottom-right zoom controls to adjust the view."}
+ {page:"knowledge",title:"Read and bookmark Confluence pages",text:"Search for a page and select a result to read it. Use Focus Reader for a full-screen view or the bookmark icon to save a reference in Notes."},
+ {page:"search",title:"Find saved work",text:"Use Search to find notes, projects, commands, and cached Jira or Confluence entries. Adjust the view with the zoom controls in the bottom right."}
 ];
-// Update these highlights alongside release notes when shipping new features.
+// Keep these highlights aligned with the published version's release notes.
 const updateSteps=[
- {page:"jira",title:"Edit saved-filter JQL",text:"Load Saved filters and select one to place its actual JQL in the filter field. Modify and apply that query without changing the saved filter in Jira."},
- {page:"settings",title:"Use the full editor width",text:"Full-screen focus now expands the dashboard across the available editor area instead of retaining a narrow layout."}
+ {page:"jira",title:"Edit saved-filter JQL",text:"Load Saved filters and select one to put its JQL in the filter field. Make your changes and select Apply. The original filter remains saved in Jira."},
+ {page:"settings",title:"Use the full editor width",text:"Use the full-screen focus button in the header to expand the dashboard. Select it again to return."}
 ];
 const walkthroughPanel=document.createElement("section"),walkthroughProgress=document.createElement("div"),walkthroughTitle=document.createElement("h2"),walkthroughText=document.createElement("p"),walkthroughActions=document.createElement("div");
 walkthroughPanel.className="walkthrough";walkthroughPanel.hidden=true;walkthroughPanel.tabIndex=-1;walkthroughPanel.setAttribute("role","region");walkthroughPanel.setAttribute("aria-labelledby","walkthrough-title");walkthroughTitle.id="walkthrough-title";walkthroughProgress.className="walkthrough-progress";walkthroughProgress.setAttribute("aria-live","polite");walkthroughActions.className="walkthrough-actions";

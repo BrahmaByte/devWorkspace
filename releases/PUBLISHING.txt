@@ -2,9 +2,9 @@ Marketplace publishing: GitHub OIDC + Microsoft Entra ID
 ======================================================
 
 Publisher: BrahmaByte; repository: BrahmaByte/devWorkspace.
-Release now uses vsce publish --azure-credential with short-lived credentials,
-not VSCE_PAT. CI/packaging cannot request OIDC tokens. The tested, checksum-
-verified VSIX is reused unchanged; Marketplace publication remains opt-in.
+The repository’s current workflow uses vsce publish --azure-credential with
+short-lived Microsoft Entra credentials. The Marketplace job uses the verified
+release VSIX. Marketplace publication remains opt-in.
 
 ONE-TIME SETUP
 
@@ -59,10 +59,10 @@ ONE-TIME SETUP
 RELEASE AND DEBUGGING
 
 Prepare a new stable version in package.json/both root lockfile versions and
-releases/VERSION.txt; commit/push, then push its matching vVERSION tag.
-Tags must include the new workflows: old tags keep the old PAT workflow.
-Never move a published tag or reuse a Marketplace version. No extension version
-bump is needed for this pipeline-only migration itself.
+releases/VERSION.txt. Update the README and the version’s in-app update tour
+with shipped changes. Run npm run validate, commit and push the release, then
+push its matching vVERSION tag. A tag runs the workflows from its own commit.
+Use a fresh version for changes to a published release.
 Release validates Windows/Linux/Intel Mac/Apple Silicon, audits dependencies,
 packages a universal VSIX with tag-pinned image links, verifies it, creates a
 GitHub release and optionally publishes. Environment approval still applies.
@@ -76,9 +76,11 @@ GitHub release and optionally publishes. Environment approval still applies.
 - Duplicate version: retry skips the existing version; ship changes as a new one.
 Never enable shell tracing or print bearer tokens into logs.
 
-POLICY (checked 2026-10-07)
-Microsoft documents global Azure DevOps PAT retirement on December 1, 2026;
-this does not mean every PAT has already stopped working.
+MARKETPLACE GUIDANCE (checked 2026-12-14)
+Microsoft lists December 1, 2026 as the retirement date for global Azure DevOps
+PATs. It now recommends Marketplace Trusted Publishing for GitHub Actions.
+The steps above describe this repository’s existing Entra-based workflow.
+Trusted Publishing requires its own Marketplace policy and workflow change.
 https://code.visualstudio.com/api/working-with-extensions/publishing-extension#secure-automated-publishing-to-visual-studio-marketplace
 https://github.com/Azure/login
 https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect

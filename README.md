@@ -16,13 +16,6 @@ A short tour appears on first use. Reopen it with the header's question-mark
 button. After an update, **What's new** highlights the changes once; use Skip
 or Escape to dismiss it.
 
-## Version 0.1.27
-
-- Jira saved filters now place their actual JQL in the board filter field for
-  review, modification, and reapplication without overwriting the Jira filter.
-- Full-screen focus uses the available editor width instead of retaining a
-  narrow portrait layout.
-
 ## Screenshots
 
 ![Dashboard screenshot carousel: Home light and dark, Notes, Jira, Confluence and Settings](assets/screenshots/carousel.gif)
@@ -33,8 +26,6 @@ Still images: [Home light](assets/screenshots/home-light.png) ·
 [Settings](assets/screenshots/settings.png).
 
 ## Home
-
-Home contains:
 
 - **Sticky notes:** create a note with the plus icon, then click a sticky to view,
   edit, recolor, or delete it.
@@ -150,9 +141,9 @@ For a yearly holiday file, choose **Holidays** and use:
 
 `date` and `title` are required; `description` is optional. Every date must use `YYYY-MM-DD` and match the root `year`. The root may also be a holiday array when no year check is needed. JSON sources are read-only, limited to five files, 20 MB and 5,000 entries per file. Imported all-day events use the export’s date range. Overnight meetings appear on each day they span. Select an imported event to see its source. File paths stay in extension-host storage; no file content is sent to a service. The last loaded entries remain visible if refresh fails.
 
-Use Calendar’s **Plans**, **Meetings**, **Holidays** and **Leave** toggles to filter the view. Home shows the next meeting with its organizer, attendees and join action, plus today’s schedule as a compact timeline. Configured JSON files are re-read when the dashboard opens and every five minutes while it remains open; the last valid data stays visible if a refresh fails.
+Open **Filters** on the Planner to toggle **Plans**, **Meetings**, **Holidays** or **Leave**. Home shows the next meeting with its organizer, attendees and join action, plus today’s schedule as a compact timeline. Configured JSON files are re-read when the dashboard opens and every five minutes while it remains open; the last valid data stays visible if a refresh fails.
 
-The source dropdown starts on **All sources**. Select one JSON calendar to show only its entries, or refresh that file after it changes.
+In **Filters**, select one JSON calendar to show its entries. Use the refresh icon beside the selected source to reload it.
 
 ## Workspace
 
@@ -173,7 +164,7 @@ Use Workspace to manage local development tools:
   private clones; organization SSO/admin policies may restrict results. Credentials
   remain in VS Code SecretStorage. Native Git uses its own proxy/credential settings.
 - **Command shortcuts:** save a command with an optional terminal folder. Running
-  it opens a visible VS Code terminal and requires confirmation when appropriate.
+  a newly saved shortcut prompts for confirmation before opening the integrated terminal.
 - **User environment:** search by variable name (up to 50 matches; values stay
   hidden). Use plus or edit, then enter a non-secret name and masked value in
   native VS Code prompts. Choose overwrite or append and confirm persistence.
@@ -204,8 +195,6 @@ Command text is preserved exactly, including repeated spaces.
 
 Notes are stored locally and save automatically while you type.
 
-Updating the extension preserves your saved notes, bookmarks, and project folders.
-
 - Use the plus icon above the notes list to create a note.
 - Search notes from the left column.
 - Select a note to view or edit it.
@@ -218,8 +207,6 @@ Configure the bookmark's original Confluence site in Settings; Focus Reader need
 its API credential, while opening the saved browser link does not.
 
 ## Knowledge
-
-Knowledge provides a two-column Confluence browser:
 
 Previously opened pages load from a five-minute session cache (up to five pages,
 24 MB). Refresh Confluence in Settings to discard it and retrieve fresh content.
@@ -243,8 +230,7 @@ tables and expandable sections when provided by Confluence. Interactive app
 macros requiring scripts or frames must be viewed in the original browser page.
 Images and static diagrams appear in both reading views. Unavailable or blocked
 media is clearly identified; use the external-open icon for active macros or
-unsupported embeds. Page bodies and images are loaded on selection and are not
-cached on disk. Focus Reader includes the same metadata and a table of contents.
+unsupported embeds. Focus Reader includes the same metadata and a table of contents.
 
 ## Global search
 
@@ -292,8 +278,7 @@ arranged as one vertical, categorized list. Under **Development**, add installed
 IDE applications with the native picker; executable paths stay in the Extension
 Host and are never sent to the Webview. VS Code is always available.
 
-Enter the Jira
-or Confluence product root URL, not a board, project, space, or page URL.
+Enter the Jira or Confluence product root URL, including any installation path.
 
 For Atlassian Cloud:
 
@@ -340,8 +325,7 @@ request, and never falls back to a direct connection. Select **Use VS Code proxy
   the dashboard has focus. VS Code may handle its own global zoom shortcuts.
 - Use the header theme icon to switch between light and dark mode.
 - Use the header full-screen icon to toggle distraction-free VS Code Zen Mode.
-  DevHarbor hides editor tabs and the title bar, uses the full display width,
-  and restores your previous settings when focus mode closes.
+  Select it again to exit and restore your prior layout.
 - Resize cards from their lower-right edge.
 - Home cards grow vertically when their content needs more room. A manually saved
   height remains the card's minimum height.
@@ -354,6 +338,9 @@ request, and never falls back to a direct connection. Select **Use VS Code proxy
 
 ## Troubleshooting
 
+- **Database fails to open after switching builds:** open DevHarbor with the
+  latest build before choosing a snapshot. A snapshot restore replaces your
+  current data with the selected copy.
 - **Open command is missing:** confirm the extension is installed, then reload VS Code.
 - **Jira or Confluence authentication fails:** confirm the product root URL,
   token type, and browse/view permissions.
