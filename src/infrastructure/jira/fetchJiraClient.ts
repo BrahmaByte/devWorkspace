@@ -2,6 +2,7 @@ import type {
   JiraClient,
   JiraClientFactory,
 } from "../../application/services/jiraService";
+import { defaultJiraBoardJql } from "../../domain/jira/models";
 import type {
   JiraIssue,
   JiraIssueActions,
@@ -21,8 +22,6 @@ import { formatJiraDescription } from "../http/richText";
 import { sanitizeConfluenceHtml } from "../confluence/fetchConfluenceClient";
 
 type JsonRecord = Record<string, unknown>;
-const assignedJql =
-  "assignee = currentUser() AND sprint in openSprints() ORDER BY updated DESC";
 
 export class FetchJiraClientFactory implements JiraClientFactory {
   public constructor(
@@ -109,7 +108,7 @@ export class FetchJiraClient implements JiraClient {
   }
 
   public async getAssignedIssues(): Promise<readonly JiraIssue[]> {
-    return this.searchIssues(assignedJql);
+    return this.searchIssues(defaultJiraBoardJql);
   }
 
   public async searchIssues(query: string): Promise<readonly JiraIssue[]> {
@@ -155,7 +154,7 @@ export class FetchJiraClient implements JiraClient {
       const data = await this.request(searchPath, {
         method: "POST",
         body: JSON.stringify({
-          jql: query ?? assignedJql,
+          jql: query ?? defaultJiraBoardJql,
           ...(cloud
             ? nextPageToken
               ? { nextPageToken }

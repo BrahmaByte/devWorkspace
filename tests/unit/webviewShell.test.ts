@@ -9,13 +9,23 @@ void describe("Webview shell", () => {
   void it("runs saved-filter loading, text-only labels, selection, failure recovery and connection clearing", () => {
     const harness = String.raw`
       const controls=new Map(),messages=[],handlers={};
-      const element=()=>({value:"",textContent:"",children:[],disabled:false,listeners:{},addEventListener(name,fn){this.listeners[name]=fn},append(child){this.children.push(child)},replaceChildren(){this.children=[]}});
+      const element=()=>({value:"",maxLength:500,textContent:"",children:[],disabled:false,listeners:{},addEventListener(name,fn){this.listeners[name]=fn},append(child){this.children.push(child)},replaceChildren(){this.children=[]}});
       const document={querySelector(id){if(!controls.has(id))controls.set(id,element());return controls.get(id)},createElement:element};
       const window={addEventListener(name,fn){handlers[name]=fn}},vscode={postMessage(message){messages.push(message)}};
+      let jiraFilterBase,jiraBoardSelections,jiraQueryDraft,jiraSubmittedQuery,latestJiraState;
+      const jiraQueryInput=document.querySelector("#jira-search-query");
+      const refreshJiraBoardFilters=()=>{},renderJiraFieldOptions=()=>{};
     `;
-    const source = dashboardInteractionsScript.slice(
-      dashboardInteractionsScript.indexOf("const savedFilters ="),
-    );
+    const source =
+      dashboardInteractionsScript.slice(
+        dashboardInteractionsScript.indexOf(
+          "function resetJiraFieldSelections",
+        ),
+        dashboardInteractionsScript.indexOf("function receiveJiraQuery"),
+      ) +
+      dashboardInteractionsScript.slice(
+        dashboardInteractionsScript.indexOf("const savedFilters ="),
+      );
     new Script(
       harness +
         source +
@@ -548,7 +558,7 @@ void describe("Webview shell", () => {
     assert.match(html, /issue\.descriptionHtml/);
     assert.match(html, /renderRichContent/);
     assert.match(html, /jira-detail-description/);
-    assert.match(html, /message\.state\?\.filter/);
+    assert.match(html, /receiveJiraQuery\(message\.state\)/);
     assert.doesNotMatch(html, /type:"jira\.(?:associate|startWork)"/);
     assert.doesNotMatch(
       html,

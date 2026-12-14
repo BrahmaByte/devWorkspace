@@ -12,6 +12,9 @@ export interface JiraUser {
   readonly emailAddress?: string;
 }
 
+export const defaultJiraBoardJql =
+  "assignee = currentUser() AND sprint in openSprints() ORDER BY updated DESC";
+
 export const jiraQuickFilters = {
   mine: "assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC",
   reported: "reporter = currentUser() ORDER BY updated DESC",

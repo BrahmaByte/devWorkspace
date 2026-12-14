@@ -16,6 +16,7 @@ class Element {
   };
   public listeners: Record<string, (event?: unknown) => void> = {};
   public value = "";
+  public maxLength = 500;
   public checked = false;
   public hidden = false;
   public textContent = "";
@@ -134,6 +135,20 @@ void describe("dashboard interactions", () => {
       "DEV-1",
     );
     assert.equal(runInContext("jiraFilteredIssues(issues).length", context), 1);
+    assert.equal(
+      runInContext(
+        `buildJiraFilterQuery('summary ~ "order by" OR project = DEV ORDER BY Rank ASC',jiraBoardSelections,issues)`,
+        context,
+      ),
+      '(summary ~ "order by" OR project = DEV) AND project in ("Developer tools") AND sprint in openSprints() AND sprint in ("Current sprint") AND status in ("To Do") ORDER BY Rank ASC',
+    );
+    assert.equal(
+      runInContext(
+        `buildJiraFilterQuery("",{assignee:["Ada","Unassigned"],status:['Needs "review"']},[{assignee:"Ada",assigneeId:"account-1"}])`,
+        context,
+      ),
+      '(assignee = currentUser() AND sprint in openSprints()) AND (assignee in ("account-1") OR assignee IS EMPTY) AND status in ("Needs \\"review\\"") ORDER BY updated DESC',
+    );
     runInContext("jiraBoardSelections={}", context);
     const renderLine = createWebviewHtml("vscode-webview://test")
       .split("\n")
@@ -222,8 +237,18 @@ void describe("dashboard interactions", () => {
     )!.listeners.click!();
     const assignee = querySelector("#jira-filter-options").children[1]!;
     assert.equal(assignee.children[1]!.textContent, "Ada");
+    const queryInput = querySelector("#jira-search-query");
+    queryInput.value = "project = OTHER";
     assignee.children[0]!.checked = true;
     assignee.children[0]!.listeners.change!();
+    assert.equal(queryInput.value, '(project = OTHER) AND assignee in ("Ada")');
+    runInContext("receiveJiraQuery(state)", context);
+    assert.equal(queryInput.value, '(project = OTHER) AND assignee in ("Ada")');
+    runInContext("submitJiraQuery()", context);
+    assert.equal(
+      JSON.stringify(messages.at(-1)),
+      JSON.stringify({ type: "jira.search", query: queryInput.value }),
+    );
     assert.equal(runInContext("jiraFilteredIssues(issues).length", context), 1);
     assert.equal(querySelector("#jira-filter-count").textContent, "1 active");
     assert.equal(
@@ -233,6 +258,7 @@ void describe("dashboard interactions", () => {
     runInContext("jiraSyncPending=true;refreshJiraBoardFilters()", context);
     assert.equal(runInContext("jiraSyncPending", context), true);
     querySelector("#jira-filter-clear").listeners.click!();
+    assert.equal(queryInput.value, "project = OTHER");
     assert.equal(runInContext("jiraFilteredIssues(issues).length", context), 2);
     assert.equal(querySelector("#jira-filter-count").textContent, "");
     assert.equal(
