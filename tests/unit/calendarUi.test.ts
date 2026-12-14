@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { runInNewContext } from "node:vm";
-import { calendarScript } from "../../src/webview/app/calendarScript";
+import {
+  calendarHtml,
+  calendarScript,
+} from "../../src/webview/app/calendarScript";
 
 void it("navigates calendar views, retains failed drafts and keeps leave units separate", () => {
   class Element {
@@ -66,6 +69,11 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
     if (!elements.has(key)) elements.set(key, new Element());
     return elements.get(key)!;
   };
+  const calendarEvents = (element = get("#calendar-body")): Element[] =>
+    element.children.flatMap((child) =>
+      child.className === "calendar-event" ? [child] : calendarEvents(child),
+    );
+  assert.doesNotMatch(calendarHtml, /calendar-agenda/u);
   const fields = new Map<string, Element>();
   const field = (name: string) => {
     if (!fields.has(name)) fields.set(name, new Element());
@@ -210,13 +218,13 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
     get("#calendar-source-select").children[0]?.textContent,
     "All sources",
   );
-  assert.equal(get("#calendar-agenda-list").children.length, 3);
+  assert.equal(calendarEvents().length, 3);
   get("#calendar-source-select").value = "00000000-0000-4000-8000-000000000003";
   get("#calendar-source-select").fire("change");
-  assert.equal(get("#calendar-agenda-list").children.length, 1);
+  assert.equal(calendarEvents().length, 1);
   get("#calendar-source-select").value = "";
   get("#calendar-source-select").fire("change");
-  assert.equal(get("#calendar-agenda-list").children.length, 3);
+  assert.equal(calendarEvents().length, 3);
   get("#calendar-add").fire("click");
   assert.equal(get("#calendar-entry-dialog").open, true);
   assert.equal(field("startDate").value, date);
@@ -377,18 +385,9 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
     get("#calendar-totals").children[0]?.children[3]?.textContent,
     "18",
   );
-  assert.equal(
-    get("#calendar-agenda-list").children[0]?.dataset.color,
-    "#824acb",
-  );
-  assert.equal(
-    get("#calendar-agenda-list").children[0]?.style["--event-color"],
-    "#824acb",
-  );
-  assert.equal(
-    get("#calendar-agenda-list").children[0]?.textContent,
-    "Edited leave",
-  );
+  assert.equal(calendarEvents()[0]?.dataset.color, "#824acb");
+  assert.equal(calendarEvents()[0]?.style["--event-color"], "#824acb");
+  assert.equal(calendarEvents()[0]?.textContent, "Edited leave");
   onMessage({
     data: {
       type: "calendar.state",
@@ -430,7 +429,7 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
       },
     },
   });
-  const holidayButton = get("#calendar-agenda-list").children.find(
+  const holidayButton = calendarEvents().find(
     (child) => child.dataset.kind === "holiday",
   )!;
   assert.equal(holidayButton.style["--event-color"], "#e29b30");
