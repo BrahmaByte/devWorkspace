@@ -222,3 +222,47 @@ export const migrations: readonly Migration[] = [
     sql: `CREATE TABLE reminders (id TEXT PRIMARY KEY, title TEXT NOT NULL, scheduled_at TEXT NOT NULL, created_at TEXT NOT NULL);`,
   },
 ];
+
+// Validate databases from earlier development builds without applying retired migrations.
+export const knownMigrations: readonly Migration[] = [
+  ...migrations,
+  {
+    version: 12,
+    name: "workspace_script_shortcuts",
+    sql: `
+      CREATE TABLE workspace_scripts (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('python', 'shell')),
+        script_path TEXT NOT NULL,
+        python_path TEXT,
+        requirements_path TEXT,
+        CHECK ((kind = 'python' AND python_path IS NOT NULL) OR
+          (kind = 'shell' AND python_path IS NULL AND requirements_path IS NULL))
+      );
+    `,
+  },
+  {
+    version: 13,
+    name: "shared_script_python_interpreter",
+    sql: `
+      CREATE TABLE workspace_script_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        python_path TEXT NOT NULL
+      );
+      INSERT INTO workspace_script_settings(id, python_path)
+        SELECT 1, MIN(python_path) FROM workspace_scripts WHERE kind = 'python'
+        HAVING COUNT(DISTINCT python_path) = 1;
+      CREATE TABLE workspace_scripts_v13 (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('python', 'shell')),
+        script_path TEXT NOT NULL,
+        requirements_path TEXT CHECK (kind = 'python' OR requirements_path IS NULL)
+      );
+      INSERT INTO workspace_scripts_v13 SELECT id,name,kind,script_path,requirements_path FROM workspace_scripts;
+      DROP TABLE workspace_scripts;
+      ALTER TABLE workspace_scripts_v13 RENAME TO workspace_scripts;
+    `,
+  },
+];

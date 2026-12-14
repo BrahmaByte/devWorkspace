@@ -274,7 +274,8 @@ that empty directory. Keep `workspace.sqlite` and the snapshots folder.
   **Close other VS Code windows using the extension first.** Restore checks the
   checksum, SQLite integrity, relationships and schema before replacing data,
   saves a pre-restore copy, then reloads VS Code. If startup fails, a recovery
-  prompt offers the same validated restore. Newer unsupported schemas are rejected.
+  prompt offers the same validated restore. This build can open databases from
+  earlier script-shortcut development builds. Unknown schemas are rejected.
 
 Snapshots contain private local data, including notes and cached provider metadata;
 they are **not encrypted**. SecretStorage credentials and VS Code settings/layout

@@ -23,6 +23,7 @@ import {
 } from "../../src/infrastructure/database/localDatabase";
 import { LocalStateRepository } from "../../src/infrastructure/database/localStateRepository";
 import { NoteRepository } from "../../src/infrastructure/database/noteRepository";
+import { knownMigrations } from "../../src/infrastructure/database/migrations";
 
 const temporaryDirectories: string[] = [];
 
@@ -308,6 +309,41 @@ void describe("Local SQLite database", () => {
     const restored = await LocalDatabase.open(filePath);
     assert.equal(new LocalStateRepository(restored).getSchemaVersion(), 11);
     restored.close();
+  });
+
+  void it("opens retired development schemas without dropping data or applying later retired migrations", async () => {
+    for (const version of [12, 13]) {
+      const { database, filePath } = await createDatabase();
+      database.close();
+      for (const migration of knownMigrations.filter(
+        (item) => item.version > 11 && item.version <= version,
+      ))
+        await rewriteDatabase(
+          filePath,
+          migration.sql +
+            `
+          INSERT INTO schema_migrations(version,name,applied_at)
+          VALUES (${migration.version},'${migration.name}','2026-12-01');
+        `,
+        );
+      const bytes = await readFile(filePath);
+      const reopened = await LocalDatabase.open(filePath);
+      assert.deepEqual(await readFile(filePath), bytes);
+      assert.equal(
+        new LocalStateRepository(reopened).getSchemaVersion(),
+        version,
+      );
+      await new LocalStateRepository(reopened).createNote({
+        id: "note",
+        title: "Retained",
+        content: "",
+      });
+      reopened.close();
+      const saved = await LocalDatabase.open(filePath);
+      assert.equal(new LocalStateRepository(saved).count("notes"), 1);
+      assert.equal(new LocalStateRepository(saved).getSchemaVersion(), version);
+      saved.close();
+    }
   });
 
   void it("uses a generic filename and migrates legacy extension storage", async () => {

@@ -13,7 +13,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import initSqlJs, { type Database, type SqlJsStatic } from "sql.js";
 
-import { migrations } from "./migrations";
+import { knownMigrations, migrations } from "./migrations";
 
 export type SqlParameter = string | number | Uint8Array | null;
 export type SqlValue = string | number | Uint8Array | null;
@@ -474,16 +474,16 @@ export class LocalDatabase {
           "SELECT version, name FROM schema_migrations ORDER BY version;",
         )[0]?.values ?? [];
       if (
-        history.length > migrations.length ||
+        history.length > knownMigrations.length ||
         history.some(
           (row, index) =>
-            row[0] !== migrations[index]?.version ||
-            row[1] !== migrations[index]?.name,
+            row[0] !== knownMigrations[index]?.version ||
+            row[1] !== knownMigrations[index]?.name,
         )
       )
         throw new Error("Unsupported database schema version.");
       reference.run(MIGRATION_TABLE);
-      for (const migration of migrations.slice(0, history.length))
+      for (const migration of knownMigrations.slice(0, history.length))
         reference.run(migration.sql);
       const schema =
         "SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name;";
