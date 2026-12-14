@@ -48,22 +48,24 @@ export class DeveloperApplicationRepository {
   }
 
   public async save(application: DeveloperApplication): Promise<void> {
-    this.database.run(
-      "INSERT INTO developer_applications(id,name,executable_path,last_launched_at,created_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,executable_path=excluded.executable_path,last_launched_at=excluded.last_launched_at,updated_at=excluded.updated_at;",
-      [
-        application.id,
-        application.name,
-        application.executablePath,
-        application.lastLaunchedAt ?? null,
-        application.createdAt,
-        application.updatedAt,
-      ],
-    );
-    await this.database.persist();
+    await this.database.write(() => {
+      this.database.run(
+        "INSERT INTO developer_applications(id,name,executable_path,last_launched_at,created_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,executable_path=excluded.executable_path,last_launched_at=excluded.last_launched_at,updated_at=excluded.updated_at;",
+        [
+          application.id,
+          application.name,
+          application.executablePath,
+          application.lastLaunchedAt ?? null,
+          application.createdAt,
+          application.updatedAt,
+        ],
+      );
+    });
   }
 
   public async delete(id: string): Promise<void> {
-    this.database.run("DELETE FROM developer_applications WHERE id=?;", [id]);
-    await this.database.persist();
+    await this.database.write(() => {
+      this.database.run("DELETE FROM developer_applications WHERE id=?;", [id]);
+    });
   }
 }

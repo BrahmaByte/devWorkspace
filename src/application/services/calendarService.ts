@@ -15,6 +15,14 @@ import {
 import type { CalendarRepository } from "../../infrastructure/database/calendarRepository";
 
 export class CalendarService {
+  private writes = Promise.resolve();
+
+  private enqueue(operation: () => Promise<void>): Promise<void> {
+    const result = this.writes.then(operation);
+    this.writes = result.catch(() => undefined);
+    return result;
+  }
+
   public constructor(
     private readonly repository: CalendarRepository,
     private readonly imported: (
@@ -32,7 +40,11 @@ export class CalendarService {
       sources: this.sources(),
     };
   }
-  public async save(input: CalendarInput | CalendarEntry): Promise<void> {
+  public save(input: CalendarInput | CalendarEntry): Promise<void> {
+    return this.enqueue(() => this.saveEntry(input));
+  }
+
+  private async saveEntry(input: CalendarInput | CalendarEntry): Promise<void> {
     if (!validCalendarInput(input))
       throw new Error(
         "Check dates, times and leave quantity. Plans need an end time after their start; split leave across calendar years.",
@@ -123,12 +135,22 @@ export class CalendarService {
       title: input.title.trim(),
     });
   }
-  public async delete(id: string): Promise<void> {
+  public delete(id: string): Promise<void> {
+    return this.enqueue(() => this.deleteEntry(id));
+  }
+
+  private async deleteEntry(id: string): Promise<void> {
     if (!calendarId(id) || !this.repository.exists(id))
       throw new Error("Calendar entry not found.");
     await this.repository.delete(id);
   }
-  public async saveType(
+  public saveType(
+    input: Omit<LeaveType, "id"> & { id?: string },
+  ): Promise<void> {
+    return this.enqueue(() => this.saveTypeOnce(input));
+  }
+
+  private async saveTypeOnce(
     input: Omit<LeaveType, "id"> & { id?: string },
   ): Promise<void> {
     if (!validLeaveType(input))
@@ -184,7 +206,11 @@ export class CalendarService {
       color: input.color,
     });
   }
-  public async deleteType(id: string): Promise<void> {
+  public deleteType(id: string): Promise<void> {
+    return this.enqueue(() => this.deleteTypeOnce(id));
+  }
+
+  private async deleteTypeOnce(id: string): Promise<void> {
     if (!calendarId(id)) throw new Error("Leave type not found.");
     if (this.repository.usedType(id))
       throw new Error(

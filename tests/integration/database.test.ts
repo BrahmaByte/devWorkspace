@@ -22,6 +22,7 @@ import {
   LocalDatabase,
 } from "../../src/infrastructure/database/localDatabase";
 import { LocalStateRepository } from "../../src/infrastructure/database/localStateRepository";
+import { NoteRepository } from "../../src/infrastructure/database/noteRepository";
 
 const temporaryDirectories: string[] = [];
 
@@ -153,6 +154,28 @@ void describe("Local SQLite database", () => {
     database.close();
     const reopened = await LocalDatabase.open(filePath);
     assert.equal(new LocalStateRepository(reopened).count("notes"), 8);
+    reopened.close();
+  });
+
+  void it("discards a rejected repository deletion before an unrelated save", async () => {
+    const { database, filePath } = await createDatabase();
+    const notes = new NoteRepository(database);
+    const now = new Date().toISOString();
+    await notes.create({ id: "first", title: "First", content: "", now });
+    await mkdir(filePath + ".lock");
+    await assert.rejects(notes.delete("first"), /locked/u);
+    assert.equal(notes.get("first").title, "First");
+    await rm(filePath + ".lock", { recursive: true });
+    await notes.create({ id: "second", title: "Second", content: "", now });
+    database.close();
+    const reopened = await LocalDatabase.open(filePath);
+    assert.deepEqual(
+      new NoteRepository(reopened)
+        .list()
+        .map((note) => note.title)
+        .sort(),
+      ["First", "Second"],
+    );
     reopened.close();
   });
 

@@ -130,7 +130,7 @@ export class LocalDatabase {
   private lastAutomaticSnapshot = 0;
   private constructor(
     private readonly filePath: string,
-    private readonly database: Database,
+    private database: Database,
   ) {}
 
   public static async open(filePath: string): Promise<LocalDatabase> {
@@ -231,36 +231,62 @@ export class LocalDatabase {
     this.ensureWritable();
     const bytes = this.database.export();
     this.database.run("PRAGMA foreign_keys = ON;");
+    await this.enqueue(() => this.persistBytes(bytes));
+  }
+
+  public write(mutate: () => void): Promise<void> {
+    return this.enqueue(async () => {
+      this.ensureWritable();
+      const SQL = await loadSqlite();
+      const previous = this.database;
+      const snapshot = previous.export();
+      previous.run("PRAGMA foreign_keys = ON;");
+      const candidate = new SQL.Database(snapshot);
+      // Readers keep the previous copy until the candidate reaches disk.
+      try {
+        candidate.run("PRAGMA foreign_keys = ON;");
+        this.database = candidate;
+        let bytes: Uint8Array;
+        try {
+          mutate();
+          bytes = candidate.export();
+          candidate.run("PRAGMA foreign_keys = ON;");
+        } finally {
+          this.database = previous;
+        }
+        await this.persistBytes(bytes);
+      } catch (error) {
+        candidate.close();
+        throw error;
+      }
+      this.database = candidate;
+      previous.close();
+    });
+  }
+
+  private async persistBytes(bytes: Uint8Array): Promise<void> {
     if (bytes.byteLength > MAX_DATABASE_BYTES)
       throw new Error("Database exceeds the supported size limit.");
-    await this.enqueue(() =>
-      withWriteLock(this.filePath, async () => {
-        const previous = await readDatabaseFile(this.filePath);
-        const revision = previous && digest(previous);
-        if (revision !== this.revision) {
-          this.stale = true;
-          this.ensureWritable();
-        }
-        const nextRevision = digest(bytes);
-        if (revision === nextRevision) return;
-        if (previous && Date.now() - this.lastAutomaticSnapshot >= 3_600_000) {
-          await LocalDatabase.saveSnapshot(
-            this.filePath,
-            previous,
-            "automatic",
-          );
-          this.lastAutomaticSnapshot = Date.now();
-        }
-        await atomicWrite(this.filePath, bytes);
-        this.revision = nextRevision;
-      }),
-    );
+    await withWriteLock(this.filePath, async () => {
+      const previous = await readDatabaseFile(this.filePath);
+      const revision = previous && digest(previous);
+      if (revision !== this.revision) {
+        this.stale = true;
+        this.ensureWritable();
+      }
+      const nextRevision = digest(bytes);
+      if (revision === nextRevision) return;
+      if (previous && Date.now() - this.lastAutomaticSnapshot >= 3_600_000) {
+        await LocalDatabase.saveSnapshot(this.filePath, previous, "automatic");
+        this.lastAutomaticSnapshot = Date.now();
+      }
+      await atomicWrite(this.filePath, bytes);
+      this.revision = nextRevision;
+    });
   }
 
   public async createSnapshot(): Promise<string> {
     this.ensureWritable();
-    const bytes = this.database.export();
-    this.database.run("PRAGMA foreign_keys = ON;");
     return this.enqueue(() =>
       withWriteLock(this.filePath, async () => {
         const previous = await readDatabaseFile(this.filePath);
@@ -268,6 +294,8 @@ export class LocalDatabase {
           this.stale = true;
           this.ensureWritable();
         }
+        const bytes = this.database.export();
+        this.database.run("PRAGMA foreign_keys = ON;");
         return LocalDatabase.saveSnapshot(this.filePath, bytes, "manual");
       }),
     );

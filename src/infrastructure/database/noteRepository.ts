@@ -83,11 +83,12 @@ export class NoteRepository {
   }
 
   public async create(note: NoteWrite): Promise<void> {
-    this.database.run(
-      "INSERT INTO notes(id, title, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?);",
-      [note.id, note.title, note.content, note.now, note.now],
-    );
-    await this.database.persist();
+    await this.database.write(() => {
+      this.database.run(
+        "INSERT INTO notes(id, title, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?);",
+        [note.id, note.title, note.content, note.now, note.now],
+      );
+    });
   }
 
   public async update(
@@ -96,18 +97,20 @@ export class NoteRepository {
     content: string,
     now: string,
   ): Promise<void> {
-    this.requireNote(id);
-    this.database.run(
-      "UPDATE notes SET title = ?, content = ?, updated_at = ? WHERE id = ?;",
-      [title, content, now, id],
-    );
-    await this.database.persist();
+    await this.database.write(() => {
+      this.requireNote(id);
+      this.database.run(
+        "UPDATE notes SET title = ?, content = ?, updated_at = ? WHERE id = ?;",
+        [title, content, now, id],
+      );
+    });
   }
 
   public async delete(id: string): Promise<void> {
-    this.requireNote(id);
-    this.database.run("DELETE FROM notes WHERE id = ?;", [id]);
-    await this.database.persist();
+    await this.database.write(() => {
+      this.requireNote(id);
+      this.database.run("DELETE FROM notes WHERE id = ?;", [id]);
+    });
   }
 
   public listStickyNotes(): readonly StickyNote[] {
@@ -117,11 +120,12 @@ export class NoteRepository {
   }
 
   public async createStickyNote(note: StickyNoteWrite): Promise<void> {
-    this.database.run(
-      "INSERT INTO sticky_notes(id, content, color, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?);",
-      [note.id, note.content, note.color, note.sortOrder, note.now, note.now],
-    );
-    await this.database.persist();
+    await this.database.write(() => {
+      this.database.run(
+        "INSERT INTO sticky_notes(id, content, color, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?);",
+        [note.id, note.content, note.color, note.sortOrder, note.now, note.now],
+      );
+    });
   }
 
   public async updateStickyNote(
@@ -131,18 +135,20 @@ export class NoteRepository {
     sortOrder: number,
     now: string,
   ): Promise<void> {
-    this.requireStickyNote(id);
-    this.database.run(
-      "UPDATE sticky_notes SET content = ?, color = ?, sort_order = ?, updated_at = ? WHERE id = ?;",
-      [content, color, sortOrder, now, id],
-    );
-    await this.database.persist();
+    await this.database.write(() => {
+      this.requireStickyNote(id);
+      this.database.run(
+        "UPDATE sticky_notes SET content = ?, color = ?, sort_order = ?, updated_at = ? WHERE id = ?;",
+        [content, color, sortOrder, now, id],
+      );
+    });
   }
 
   public async deleteStickyNote(id: string): Promise<void> {
-    this.requireStickyNote(id);
-    this.database.run("DELETE FROM sticky_notes WHERE id = ?;", [id]);
-    await this.database.persist();
+    await this.database.write(() => {
+      this.requireStickyNote(id);
+      this.database.run("DELETE FROM sticky_notes WHERE id = ?;", [id]);
+    });
   }
 
   private requireNote(id: string): void {

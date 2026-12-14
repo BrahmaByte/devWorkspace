@@ -29,45 +29,47 @@ export class ConfluenceRepository {
   }
 
   public async saveConnection(connection: ConfluenceConnection): Promise<void> {
-    this.database.run("DELETE FROM confluence_connections WHERE id <> ?;", [
-      connection.id,
-    ]);
-    this.database.run(
-      "INSERT INTO confluence_connections(id,base_url,display_name,created_at,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url,display_name=excluded.display_name,updated_at=excluded.updated_at;",
-      [
+    await this.database.write(() => {
+      this.database.run("DELETE FROM confluence_connections WHERE id <> ?;", [
         connection.id,
-        connection.baseUrl,
-        connection.displayName,
-        connection.createdAt,
-        connection.updatedAt,
-      ],
-    );
-    await this.database.persist();
+      ]);
+      this.database.run(
+        "INSERT INTO confluence_connections(id,base_url,display_name,created_at,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url,display_name=excluded.display_name,updated_at=excluded.updated_at;",
+        [
+          connection.id,
+          connection.baseUrl,
+          connection.displayName,
+          connection.createdAt,
+          connection.updatedAt,
+        ],
+      );
+    });
   }
 
   public async replacePages(
     connectionId: string,
     pages: readonly ConfluencePage[],
   ): Promise<void> {
-    this.database.transaction(() => {
-      this.database.run(
-        "DELETE FROM confluence_page_cache WHERE connection_id=?;",
-        [connectionId],
-      );
-      for (const page of pages)
+    await this.database.write(() => {
+      this.database.transaction(() => {
         this.database.run(
-          "INSERT INTO confluence_page_cache(id,connection_id,external_id,title,web_url,updated_at) VALUES(?,?,?,?,?,?);",
-          [
-            `${connectionId}:${page.id}`,
-            connectionId,
-            page.id,
-            page.title,
-            page.webUrl,
-            page.updatedAt,
-          ],
+          "DELETE FROM confluence_page_cache WHERE connection_id=?;",
+          [connectionId],
         );
+        for (const page of pages)
+          this.database.run(
+            "INSERT INTO confluence_page_cache(id,connection_id,external_id,title,web_url,updated_at) VALUES(?,?,?,?,?,?);",
+            [
+              `${connectionId}:${page.id}`,
+              connectionId,
+              page.id,
+              page.title,
+              page.webUrl,
+              page.updatedAt,
+            ],
+          );
+      });
     });
-    await this.database.persist();
   }
 
   public listPages(connectionId: string): readonly ConfluencePage[] {
@@ -85,7 +87,8 @@ export class ConfluenceRepository {
   }
 
   public async deleteConnection(id: string): Promise<void> {
-    this.database.run("DELETE FROM confluence_connections WHERE id=?;", [id]);
-    await this.database.persist();
+    await this.database.write(() => {
+      this.database.run("DELETE FROM confluence_connections WHERE id=?;", [id]);
+    });
   }
 }

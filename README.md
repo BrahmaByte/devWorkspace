@@ -20,8 +20,6 @@ or Escape to dismiss it.
 
 - Jira saved filters now place their actual JQL in the board filter field for
   review, modification, and reapplication without overwriting the Jira filter.
-- Home reminders persist locally until their selected time, then appear as a
-  native VS Code notification.
 - Full-screen focus uses the available editor width instead of retaining a
   narrow portrait layout.
 
@@ -47,9 +45,6 @@ Home contains:
 - **Developer apps:** add an application with the native picker, launch it, see
   whether a dashboard-started instance is running, and close that instance after
   confirmation. Apps appear in a grid with their installed icon when available.
-- **Reminders:** enter a title and a future time today. The reminder stays local
-  and appears as a native VS Code warning at that time; notification sound follows
-  your VS Code and operating-system notification settings.
 
 On macOS, apps open through the system application launcher. An app already
 running is brought forward; its close action stays disabled to protect sessions
@@ -153,7 +148,7 @@ For a yearly holiday file, choose **Holidays** and use:
 }
 ```
 
-`date` and `title` are required; `description` is optional. Every date must use `YYYY-MM-DD` and match the root `year`. The root may also be a holiday array when no year check is needed. JSON sources are read-only, limited to five files, 20 MB and 5,000 entries per file. File paths stay in extension-host storage; no file content is sent to a service. The last loaded entries remain visible if refresh fails.
+`date` and `title` are required; `description` is optional. Every date must use `YYYY-MM-DD` and match the root `year`. The root may also be a holiday array when no year check is needed. JSON sources are read-only, limited to five files, 20 MB and 5,000 entries per file. Imported all-day events use the export’s date range. Overnight meetings appear on each day they span. Select an imported event to see its source. File paths stay in extension-host storage; no file content is sent to a service. The last loaded entries remain visible if refresh fails.
 
 Use Calendar’s **Plans**, **Meetings**, **Holidays** and **Leave** toggles to filter the view. Home shows the next meeting with its organizer, attendees and join action, plus today’s schedule as a compact timeline. Configured JSON files are re-read when the dashboard opens and every five minutes while it remains open; the last valid data stays visible if a refresh fails.
 
@@ -263,7 +258,7 @@ cached Confluence page metadata.
 
 ## Data safety
 
-Database saves use flushed temporary files and atomic replacement. Before a
+Database saves use flushed temporary files and atomic replacement. Rejected saves leave the previous data intact. Before a
 changed save, an automatic snapshot preserves the previous database at most once
 per hour; migrations and restores also save a copy first. The latest **10
 snapshots total** are retained alongside `workspace.sqlite` in the generic

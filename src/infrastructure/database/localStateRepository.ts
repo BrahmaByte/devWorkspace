@@ -24,21 +24,23 @@ export class LocalStateRepository {
   }
 
   public async createProject(project: NewProject): Promise<void> {
-    const now = new Date().toISOString();
-    this.database.run(
-      "INSERT INTO projects(id, name, local_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?);",
-      [project.id, project.name, project.localPath, now, now],
-    );
-    await this.database.persist();
+    await this.database.write(() => {
+      const now = new Date().toISOString();
+      this.database.run(
+        "INSERT INTO projects(id, name, local_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?);",
+        [project.id, project.name, project.localPath, now, now],
+      );
+    });
   }
 
   public async createNote(note: NewNote): Promise<void> {
-    const now = new Date().toISOString();
-    this.database.run(
-      "INSERT INTO notes(id, title, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?);",
-      [note.id, note.title, note.content, now, now],
-    );
-    await this.database.persist();
+    await this.database.write(() => {
+      const now = new Date().toISOString();
+      this.database.run(
+        "INSERT INTO notes(id, title, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?);",
+        [note.id, note.title, note.content, now, now],
+      );
+    });
   }
 
   public async createRelationship(
@@ -48,18 +50,19 @@ export class LocalStateRepository {
     targetType: string,
     targetId: string,
   ): Promise<void> {
-    this.database.run(
-      "INSERT INTO relationships(id, source_type, source_id, target_type, target_id, created_at) VALUES (?, ?, ?, ?, ?, ?);",
-      [
-        id,
-        sourceType,
-        sourceId,
-        targetType,
-        targetId,
-        new Date().toISOString(),
-      ],
-    );
-    await this.database.persist();
+    await this.database.write(() => {
+      this.database.run(
+        "INSERT INTO relationships(id, source_type, source_id, target_type, target_id, created_at) VALUES (?, ?, ?, ?, ?, ?);",
+        [
+          id,
+          sourceType,
+          sourceId,
+          targetType,
+          targetId,
+          new Date().toISOString(),
+        ],
+      );
+    });
   }
 
   public count(table: "notes" | "projects" | "relationships"): number {

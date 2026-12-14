@@ -22,7 +22,6 @@ import { ConfluenceService } from "../application/services/confluenceService";
 import { CommandExecutionService } from "../application/services/commandExecutionService";
 import { GitBranchService } from "../application/services/gitBranchService";
 import { HomeService } from "../application/services/homeService";
-import { ReminderService } from "../application/services/reminderService";
 import {
   ConfluenceCacheSearchProvider,
   JiraCacheSearchProvider,
@@ -59,7 +58,6 @@ import { JiraRepository } from "../infrastructure/database/jiraRepository";
 import { WorkspaceRepository } from "../infrastructure/database/workspaceRepository";
 import { UrlGroupRepository } from "../infrastructure/database/urlGroupRepository";
 import { DeveloperApplicationRepository } from "../infrastructure/database/developerApplicationRepository";
-import { ReminderRepository } from "../infrastructure/database/reminderRepository";
 import { NodeGitRunner } from "../infrastructure/git/nodeGitRunner";
 import { FetchJiraClientFactory } from "../infrastructure/jira/fetchJiraClient";
 import { FetchConfluenceClientFactory } from "../infrastructure/confluence/fetchConfluenceClient";
@@ -176,16 +174,10 @@ export async function activate(
   const developerApplicationIcons = new DeveloperApplicationIconProvider(
     platform.operatingSystem,
   );
-  const reminderRepository = new ReminderRepository(database);
-  const reminderService = new ReminderService(reminderRepository, (title) =>
-    vscode.window.showWarningMessage(`Reminder · ${title}`, { modal: true }),
-  );
-  reminderService.start();
   const homeService = new HomeService(
     noteRepository,
     urlGroupRepository,
     developerApplicationService,
-    reminderRepository,
   );
   const jiraRepository = new JiraRepository(database);
   const confluenceRepository = new ConfluenceRepository(database);
@@ -264,7 +256,6 @@ export async function activate(
   context.subscriptions.push({
     dispose: () => {
       developerApplicationService.dispose();
-      reminderService.dispose();
       database.close();
     },
   });
@@ -435,12 +426,12 @@ export async function activate(
       const now = new Date();
       const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
       const entries = [
-        ...calendarService.getState(now.getFullYear()).entries,
-        ...calendarService.getState(now.getFullYear() + 1).entries,
-      ].filter(
-        (entry, index, all) =>
-          all.findIndex((item) => item.id === entry.id) === index,
-      );
+        ...new Map(
+          [now.getFullYear(), now.getFullYear() + 1]
+            .flatMap((year) => calendarService.getState(year).entries)
+            .map((entry) => [entry.id, entry]),
+        ).values(),
+      ];
       const schedule = entries
         .filter((entry) => entry.startDate <= today && entry.endDate >= today)
         .sort((a, b) => a.startTime.localeCompare(b.startTime))
@@ -659,18 +650,23 @@ export async function activate(
                 } satisfies ExtensionResponse);
                 return;
               }
+              const link = jsonCalendars.link(entry.id);
               const choice = await vscode.window.showInformationMessage(
                 entry.title,
                 {
                   modal: true,
-                  detail: `${entry.sourceName} · Read-only\n${entry.startDate} ${entry.startTime} – ${entry.endDate} ${entry.endTime}\n\n${entry.agenda}`,
+                  detail: `Source: ${entry.sourceName} · Read-only\n${entry.startDate}${entry.startTime ? " " + entry.startTime + " – " + entry.endDate + " " + entry.endTime : (entry.endDate === entry.startDate ? "" : " – " + entry.endDate) + " · All day"}\n\n${entry.agenda}`,
                 },
-                ...(jsonCalendars.link(entry.id) ? ["Open meeting link"] : []),
+                ...(link ? ["Open meeting link"] : []),
               );
-              if (choice === "Open meeting link")
-                await vscode.env.openExternal(
-                  vscode.Uri.parse(jsonCalendars.link(entry.id)!),
-                );
+              if (choice === "Open meeting link" && link) {
+                if (jsonCalendars.link(entry.id) === link)
+                  await vscode.env.openExternal(vscode.Uri.parse(link));
+                else
+                  await vscode.window.showWarningMessage(
+                    "This event changed. Open it again from the calendar.",
+                  );
+              }
               return;
             }
             case "calendar.json.open": {
@@ -856,17 +852,6 @@ export async function activate(
               return;
             case "home.refresh":
               await sendHome(true);
-              return;
-            case "reminders.create":
-              await reminderService.create(request.title, request.time);
-              await panel.webview.postMessage({
-                type: "reminders.saved",
-              } satisfies ExtensionResponse);
-              await sendHome();
-              return;
-            case "reminders.delete":
-              await reminderService.delete(request.id);
-              await sendHome();
               return;
             case "home.search":
               activePage = "notes";
@@ -1685,14 +1670,6 @@ export async function activate(
               message: error.message,
             } satisfies ExtensionResponse);
             await vscode.window.showErrorMessage(error.message);
-            return;
-          }
-          if (request.type.startsWith("reminders.")) {
-            await vscode.window.showErrorMessage(
-              error instanceof Error
-                ? error.message
-                : "The reminder could not be saved.",
-            );
             return;
           }
           if (

@@ -68,17 +68,18 @@ export class WorkspaceRepository {
   }
 
   public async createProject(project: Project): Promise<void> {
-    this.database.run(
-      "INSERT INTO projects(id,name,local_path,created_at,updated_at) VALUES(?,?,?,?,?);",
-      [
-        project.id,
-        project.name,
-        project.localPath,
-        project.createdAt,
-        project.updatedAt,
-      ],
-    );
-    await this.database.persist();
+    await this.database.write(() => {
+      this.database.run(
+        "INSERT INTO projects(id,name,local_path,created_at,updated_at) VALUES(?,?,?,?,?);",
+        [
+          project.id,
+          project.name,
+          project.localPath,
+          project.createdAt,
+          project.updatedAt,
+        ],
+      );
+    });
   }
 
   public async updateProject(
@@ -87,18 +88,20 @@ export class WorkspaceRepository {
     localPath: string,
     now: string,
   ): Promise<void> {
-    this.requireProject(id);
-    this.database.run(
-      "UPDATE projects SET name=?,local_path=?,updated_at=? WHERE id=?;",
-      [name, localPath, now, id],
-    );
-    await this.database.persist();
+    await this.database.write(() => {
+      this.requireProject(id);
+      this.database.run(
+        "UPDATE projects SET name=?,local_path=?,updated_at=? WHERE id=?;",
+        [name, localPath, now, id],
+      );
+    });
   }
 
   public async deleteProject(id: string): Promise<void> {
-    this.requireProject(id);
-    this.database.run("DELETE FROM projects WHERE id=?;", [id]);
-    await this.database.persist();
+    await this.database.write(() => {
+      this.requireProject(id);
+      this.database.run("DELETE FROM projects WHERE id=?;", [id]);
+    });
   }
 
   public getProject(id: string): Project | undefined {
@@ -109,45 +112,49 @@ export class WorkspaceRepository {
   }
 
   public async createCommand(command: ProjectCommand): Promise<void> {
-    if (command.projectId) this.requireProject(command.projectId);
-    this.database.run(
-      "INSERT INTO project_commands(id,project_id,name,command,platform,shell,working_directory,confirmation_policy) VALUES(?,?,?,?,?,?,?,?);",
-      [
-        command.id,
-        command.projectId ?? null,
-        command.name,
-        command.command,
-        command.platform,
-        command.shell,
-        command.workingDirectory ?? null,
-        command.confirmationPolicy,
-      ],
-    );
-    await this.database.persist();
+    await this.database.write(() => {
+      if (command.projectId) this.requireProject(command.projectId);
+      this.database.run(
+        "INSERT INTO project_commands(id,project_id,name,command,platform,shell,working_directory,confirmation_policy) VALUES(?,?,?,?,?,?,?,?);",
+        [
+          command.id,
+          command.projectId ?? null,
+          command.name,
+          command.command,
+          command.platform,
+          command.shell,
+          command.workingDirectory ?? null,
+          command.confirmationPolicy,
+        ],
+      );
+    });
   }
   public async deleteCommand(id: string): Promise<void> {
-    if (!this.getCommand(id)) throw new Error("Command not found.");
-    this.database.run("DELETE FROM project_commands WHERE id=?;", [id]);
-    await this.database.persist();
+    await this.database.write(() => {
+      if (!this.getCommand(id)) throw new Error("Command not found.");
+      this.database.run("DELETE FROM project_commands WHERE id=?;", [id]);
+    });
   }
 
   public async createEnvironment(profile: EnvironmentProfile): Promise<void> {
-    if (profile.projectId) this.requireProject(profile.projectId);
-    this.database.run(
-      "INSERT INTO environment_profiles(id,project_id,name,description,variable_names_json) VALUES(?,?,?,?,?);",
-      [
-        profile.id,
-        profile.projectId ?? null,
-        profile.name,
-        profile.description,
-        JSON.stringify(profile.variableNames),
-      ],
-    );
-    await this.database.persist();
+    await this.database.write(() => {
+      if (profile.projectId) this.requireProject(profile.projectId);
+      this.database.run(
+        "INSERT INTO environment_profiles(id,project_id,name,description,variable_names_json) VALUES(?,?,?,?,?);",
+        [
+          profile.id,
+          profile.projectId ?? null,
+          profile.name,
+          profile.description,
+          JSON.stringify(profile.variableNames),
+        ],
+      );
+    });
   }
   public async deleteEnvironment(id: string): Promise<void> {
-    this.database.run("DELETE FROM environment_profiles WHERE id=?;", [id]);
-    await this.database.persist();
+    await this.database.write(() => {
+      this.database.run("DELETE FROM environment_profiles WHERE id=?;", [id]);
+    });
   }
 
   private requireProject(id: string): void {

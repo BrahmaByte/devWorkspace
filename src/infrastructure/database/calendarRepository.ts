@@ -64,38 +64,42 @@ export class CalendarRepository {
       .map((row) => JSON.parse(String(row.data)) as CalendarEntry);
   }
   public async save(entry: CalendarEntry): Promise<void> {
-    this.database.run(
-      "INSERT INTO calendar_entries(id,start_date,end_date,leave_type_id,data) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET start_date=excluded.start_date,end_date=excluded.end_date,leave_type_id=excluded.leave_type_id,data=excluded.data;",
-      [
-        entry.id,
-        entry.startDate,
-        entry.endDate,
-        entry.leaveTypeId || null,
-        JSON.stringify(entry),
-      ],
-    );
-    await this.database.persist();
+    await this.database.write(() => {
+      this.database.run(
+        "INSERT INTO calendar_entries(id,start_date,end_date,leave_type_id,data) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET start_date=excluded.start_date,end_date=excluded.end_date,leave_type_id=excluded.leave_type_id,data=excluded.data;",
+        [
+          entry.id,
+          entry.startDate,
+          entry.endDate,
+          entry.leaveTypeId || null,
+          JSON.stringify(entry),
+        ],
+      );
+    });
   }
   public async delete(id: string): Promise<void> {
-    this.database.run("DELETE FROM calendar_entries WHERE id=?;", [id]);
-    await this.database.persist();
+    await this.database.write(() => {
+      this.database.run("DELETE FROM calendar_entries WHERE id=?;", [id]);
+    });
   }
   public async saveType(type: LeaveType): Promise<void> {
-    this.database.run(
-      "INSERT INTO calendar_leave_types(id,name,unit,allowance,color,custom_color) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,unit=excluded.unit,allowance=excluded.allowance,color=excluded.color,custom_color=excluded.custom_color;",
-      [
-        type.id,
-        type.name,
-        type.unit,
-        type.count,
-        type.color.startsWith("#") ? "blue" : type.color,
-        type.color.startsWith("#") ? type.color : null,
-      ],
-    );
-    await this.database.persist();
+    await this.database.write(() => {
+      this.database.run(
+        "INSERT INTO calendar_leave_types(id,name,unit,allowance,color,custom_color) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,unit=excluded.unit,allowance=excluded.allowance,color=excluded.color,custom_color=excluded.custom_color;",
+        [
+          type.id,
+          type.name,
+          type.unit,
+          type.count,
+          type.color.startsWith("#") ? "blue" : type.color,
+          type.color.startsWith("#") ? type.color : null,
+        ],
+      );
+    });
   }
   public async deleteType(id: string): Promise<void> {
-    this.database.run("DELETE FROM calendar_leave_types WHERE id=?;", [id]);
-    await this.database.persist();
+    await this.database.write(() => {
+      this.database.run("DELETE FROM calendar_leave_types WHERE id=?;", [id]);
+    });
   }
 }

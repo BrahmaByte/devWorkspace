@@ -438,6 +438,67 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
     (child) => child.dataset.kind === "holiday",
   )!;
   assert.equal(holidayButton.style["--event-color"], "#e29b30");
+  const tomorrow = new Date(today);
+  tomorrow.setDate(today.getDate() + 1);
+  const nextDate = [
+    tomorrow.getFullYear(),
+    String(tomorrow.getMonth() + 1).padStart(2, "0"),
+    String(tomorrow.getDate()).padStart(2, "0"),
+  ].join("-");
+  onMessage({
+    data: {
+      type: "calendar.state",
+      state: {
+        ...state,
+        entries: [
+          ...state.entries,
+          {
+            ...state.entries[0],
+            id: "overnight",
+            kind: "event",
+            title: "Overnight",
+            startDate: date,
+            endDate: nextDate,
+            startTime: "23:30",
+            endTime: "00:30",
+            sourceId: "fake-source",
+            sourceName: "Private calendar",
+          },
+        ],
+      },
+    },
+  });
+  views[0]!.fire("click");
+  assert.ok(
+    calendarEvents().some(
+      (event) => event.textContent === "Overnight · 23:30–24:00",
+    ),
+  );
+  get("#calendar-next").fire("click");
+  assert.ok(
+    calendarEvents().some(
+      (event) => event.textContent === "Overnight · 00:00–00:30",
+    ),
+  );
+  get("#calendar-prev").fire("click");
+  onMessage({
+    data: {
+      type: "calendar.state",
+      state: {
+        ...state,
+        entries: [
+          ...state.entries,
+          {
+            ...state.entries[0],
+            id: "holiday",
+            kind: "holiday",
+            title: "Holiday",
+            color: "#e29b30",
+          },
+        ],
+      },
+    },
+  });
   views[3]!.fire("click");
   const months = get("#calendar-body").children[0]!.children;
   const markedDays = months

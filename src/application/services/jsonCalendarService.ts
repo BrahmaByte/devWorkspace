@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   calendarDate,
   calendarId,
@@ -131,16 +131,49 @@ export function parseJsonCalendar(
       if (year !== undefined && year !== Number(startDate.slice(0, 4)))
         throw new Error(`Holiday ${index + 1} does not match the file year.`);
     } else {
-      const start = eventDate(item.start, item.startWithTimeZone);
-      const end = eventDate(item.end, item.endWithTimeZone);
-      if (!start || !end || end <= start)
-        throw new Error(
-          `Event ${index + 1} needs valid zoned start and end times.`,
+      if (item.isAllDay === true) {
+        startDate = clipped(
+          object(item.start).dateTime || item.startWithTimeZone,
+          10,
         );
-      startDate = localDate(start);
-      endDate = localDate(end);
-      startTime = localTime(start);
-      endTime = localTime(end);
+        const exclusiveEnd = clipped(
+          object(item.end).dateTime || item.endWithTimeZone,
+          10,
+        );
+        if (
+          !calendarDate(startDate) ||
+          !calendarDate(exclusiveEnd) ||
+          exclusiveEnd <= startDate
+        )
+          throw new Error(
+            `All-day event ${index + 1} needs a valid date range.`,
+          );
+        endDate = new Date(Date.parse(exclusiveEnd) - 86_400_000)
+          .toISOString()
+          .slice(0, 10);
+      } else {
+        const start = eventDate(item.start, item.startWithTimeZone);
+        const end = eventDate(item.end, item.endWithTimeZone);
+        if (!start || !end || end <= start)
+          throw new Error(
+            `Event ${index + 1} needs valid zoned start and end times.`,
+          );
+        startDate = localDate(start);
+        endDate = localDate(end);
+        startTime = localTime(start);
+        endTime = localTime(end);
+        if (
+          endTime === "00:00" &&
+          end.getSeconds() === 0 &&
+          end.getMilliseconds() === 0 &&
+          endDate > startDate
+        ) {
+          endDate = new Date(Date.parse(endDate) - 86_400_000)
+            .toISOString()
+            .slice(0, 10);
+          endTime = "24:00";
+        }
+      }
       if (!calendarDate(startDate) || !calendarDate(endDate))
         throw new Error(
           `Event ${index + 1} is outside the supported calendar years.`,
@@ -163,7 +196,20 @@ export function parseJsonCalendar(
       .slice(0, 50);
     const location = object(item.location);
     return {
-      id: `${source.id}:${index}`,
+      id: `${source.id}:${createHash("sha256")
+        .update(
+          JSON.stringify([
+            clipped(item.id || item.iCalUId, 2000),
+            title,
+            startDate,
+            endDate,
+            startTime,
+            endTime,
+            source.holidays ? "" : meetingUrl(item)?.href,
+            source.holidays ? "" : httpsUrl(item.webLink)?.href,
+          ]),
+        )
+        .digest("hex")}`,
       kind: source.holidays ? "holiday" : "event",
       sourceId: source.id,
       sourceName: source.name,
@@ -306,13 +352,15 @@ export class JsonCalendarService {
     if (!source.holidays && Array.isArray(rows))
       rows.forEach((raw, index) => {
         const item = object(raw);
-        const id = `${source.id}:${index}`;
+        const id = entries[index]!.id;
         const meeting = meetingUrl(item);
         const link = meeting ?? httpsUrl(item.webLink);
         if (meeting) this.meetingLinks.set(id, meeting.toString());
         if (link) this.links.set(id, link.toString());
       });
-    this.cache.set(source.id, entries);
+    this.cache.set(source.id, [
+      ...new Map(entries.map((entry) => [entry.id, entry])).values(),
+    ]);
     this.errors.delete(source.id);
   }
   private async loadAllSaved(): Promise<void> {

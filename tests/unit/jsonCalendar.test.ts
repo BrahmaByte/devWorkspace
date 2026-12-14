@@ -29,6 +29,65 @@ const meeting = {
   location: { displayName: "Microsoft Teams" },
 };
 
+void it("keeps event links attached through reorder and invalidates changed links", async () => {
+  let rows = [
+    { ...meeting, joinUrl: "https://zoom.us/j/111" },
+    {
+      ...meeting,
+      subject: "Another meeting",
+      joinUrl: "https://zoom.us/j/222",
+    },
+  ];
+  let settings: unknown;
+  const service = new JsonCalendarService(
+    {
+      get: <T>(_key: string, fallback: T) =>
+        (settings as T | undefined) ?? fallback,
+      update: (_key, value) => {
+        settings = value;
+        return Promise.resolve();
+      },
+    },
+    () => Promise.resolve(Buffer.from(JSON.stringify(rows))),
+  );
+  await service.add("file:///calendar.json", source.name, source.color, false);
+  const id = service.entries(2026)[0]!.id;
+  rows.reverse();
+  await service.loadSaved();
+  assert.equal(service.meetingLink(id), "https://zoom.us/j/111");
+  rows = rows.map((row) =>
+    row.joinUrl.endsWith("111")
+      ? { ...row, joinUrl: "https://zoom.us/j/333" }
+      : row,
+  );
+  await service.loadSaved();
+  assert.equal(service.meetingLink(id), undefined);
+});
+
+void it("preserves all-day dates and treats midnight as an exclusive end", () => {
+  const [entry] = parseJsonCalendar(
+    [
+      {
+        ...meeting,
+        isAllDay: true,
+        start: {
+          dateTime: "2026-10-12T00:00:00",
+          timeZone: "Pacific Standard Time",
+        },
+        end: {
+          dateTime: "2026-10-14T00:00:00",
+          timeZone: "Pacific Standard Time",
+        },
+      },
+    ],
+    source,
+  );
+  assert.deepEqual(
+    [entry?.startDate, entry?.endDate, entry?.startTime, entry?.endTime],
+    ["2026-10-12", "2026-10-13", "", ""],
+  );
+});
+
 void it("imports bounded Outlook JSON events and yearly holidays in local time", () => {
   const [entry] = parseJsonCalendar({ value: [meeting] }, source);
   assert.equal(entry?.title, "Planning call");
@@ -225,7 +284,7 @@ void it("persists only picked file metadata, refreshes atomically and keeps link
   ]);
   await service.refresh(entry!.sourceId!);
   assert.equal(
-    service.meetingLink(entry!.id),
+    service.meetingLink(service.entries(2026)[0]!.id),
     "https://teams.microsoft.com/l/meetup-join/encoded-meeting",
   );
   file = JSON.stringify([
@@ -236,7 +295,7 @@ void it("persists only picked file metadata, refreshes atomically and keeps link
   ]);
   await service.refresh(entry!.sourceId!);
   assert.equal(
-    service.meetingLink(entry!.id),
+    service.meetingLink(service.entries(2026)[0]!.id),
     "https://company.zoom.us/j/123456789",
   );
   file = JSON.stringify([
@@ -247,15 +306,15 @@ void it("persists only picked file metadata, refreshes atomically and keeps link
   ]);
   await service.refresh(entry!.sourceId!);
   assert.equal(
-    service.meetingLink(entry!.id),
+    service.meetingLink(service.entries(2026)[0]!.id),
     "https://teams.microsoft.com/l/meetup-join/body?id=1&token=2",
   );
   file = JSON.stringify([
     { ...meeting, onlineMeetingUrl: "https://teams.microsoft.com.evil.test/j" },
   ]);
   await service.refresh(entry!.sourceId!);
-  assert.equal(service.meetingLink(entry!.id), undefined);
-  assert.equal(service.link(entry!.id), meeting.webLink);
+  assert.equal(service.meetingLink(service.entries(2026)[0]!.id), undefined);
+  assert.equal(service.link(service.entries(2026)[0]!.id), meeting.webLink);
   const reopened = new JsonCalendarService(store, () =>
     Promise.resolve(Buffer.from(file)),
   );
@@ -376,7 +435,7 @@ void it("accepts only bounded JSON source actions without Webview paths or links
     parseWebviewRequest({
       type: "calendar.json.open",
       year: 2026,
-      id: source.id + ":0",
+      id: parseJsonCalendar([meeting], source)[0]!.id,
     }).ok,
     true,
   );

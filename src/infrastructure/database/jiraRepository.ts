@@ -34,23 +34,24 @@ export class JiraRepository {
     connection: JiraConnection,
     clearFilter = false,
   ): Promise<void> {
-    this.database.transaction(() => {
-      this.database.run("DELETE FROM jira_connections WHERE id <> ?;", [
-        connection.id,
-      ]);
-      this.database.run(
-        "INSERT INTO jira_connections(id,base_url,display_name,created_at,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url,display_name=excluded.display_name,updated_at=excluded.updated_at;",
-        [
+    await this.database.write(() => {
+      this.database.transaction(() => {
+        this.database.run("DELETE FROM jira_connections WHERE id <> ?;", [
           connection.id,
-          connection.baseUrl,
-          connection.displayName,
-          connection.createdAt,
-          connection.updatedAt,
-        ],
-      );
-      if (clearFilter) this.writeFilter("");
+        ]);
+        this.database.run(
+          "INSERT INTO jira_connections(id,base_url,display_name,created_at,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url,display_name=excluded.display_name,updated_at=excluded.updated_at;",
+          [
+            connection.id,
+            connection.baseUrl,
+            connection.displayName,
+            connection.createdAt,
+            connection.updatedAt,
+          ],
+        );
+        if (clearFilter) this.writeFilter("");
+      });
     });
-    await this.database.persist();
   }
 
   public async replaceIssues(
@@ -58,26 +59,28 @@ export class JiraRepository {
     issues: readonly JiraIssue[],
     filter?: string,
   ): Promise<void> {
-    this.database.transaction(() => {
-      if (filter !== undefined) this.writeFilter(filter);
-      this.database.run("DELETE FROM jira_issue_cache WHERE connection_id=?;", [
-        connectionId,
-      ]);
-      for (const issue of issues)
+    await this.database.write(() => {
+      this.database.transaction(() => {
+        if (filter !== undefined) this.writeFilter(filter);
         this.database.run(
-          "INSERT INTO jira_issue_cache(id,connection_id,external_id,issue_key,summary,status,updated_at) VALUES(?,?,?,?,?,?,?);",
-          [
-            randomCacheId(connectionId, issue.id),
-            connectionId,
-            issue.id,
-            issue.key,
-            issue.summary,
-            issue.status,
-            issue.updatedAt,
-          ],
+          "DELETE FROM jira_issue_cache WHERE connection_id=?;",
+          [connectionId],
         );
+        for (const issue of issues)
+          this.database.run(
+            "INSERT INTO jira_issue_cache(id,connection_id,external_id,issue_key,summary,status,updated_at) VALUES(?,?,?,?,?,?,?);",
+            [
+              randomCacheId(connectionId, issue.id),
+              connectionId,
+              issue.id,
+              issue.key,
+              issue.summary,
+              issue.status,
+              issue.updatedAt,
+            ],
+          );
+      });
     });
-    await this.database.persist();
   }
 
   public listIssues(connectionId: string): readonly JiraIssue[] {
@@ -96,11 +99,12 @@ export class JiraRepository {
   }
 
   public async deleteConnection(id: string): Promise<void> {
-    this.database.transaction(() => {
-      this.database.run("DELETE FROM jira_connections WHERE id=?;", [id]);
-      this.writeFilter("");
+    await this.database.write(() => {
+      this.database.transaction(() => {
+        this.database.run("DELETE FROM jira_connections WHERE id=?;", [id]);
+        this.writeFilter("");
+      });
     });
-    await this.database.persist();
   }
 
   public getFilter(): string {
@@ -130,16 +134,18 @@ export class JiraRepository {
   }
 
   public async saveLocalCard(card: JiraLocalCard): Promise<void> {
-    this.database.run(
-      "INSERT INTO jira_local_cards(id,summary,status,created_at,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET summary=excluded.summary,status=excluded.status,updated_at=excluded.updated_at;",
-      [card.id, card.summary, card.status, card.createdAt, card.updatedAt],
-    );
-    await this.database.persist();
+    await this.database.write(() => {
+      this.database.run(
+        "INSERT INTO jira_local_cards(id,summary,status,created_at,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET summary=excluded.summary,status=excluded.status,updated_at=excluded.updated_at;",
+        [card.id, card.summary, card.status, card.createdAt, card.updatedAt],
+      );
+    });
   }
 
   public async deleteLocalCard(id: string): Promise<void> {
-    this.database.run("DELETE FROM jira_local_cards WHERE id=?;", [id]);
-    await this.database.persist();
+    await this.database.write(() => {
+      this.database.run("DELETE FROM jira_local_cards WHERE id=?;", [id]);
+    });
   }
 }
 

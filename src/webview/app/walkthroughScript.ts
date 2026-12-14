@@ -5,7 +5,7 @@ export const walkthroughStyles = String.raw`
 
 export const walkthroughScript = String.raw`
 const tourSteps=[
- {page:"home",title:"Start with today's work",text:"Review the next meeting and today's timeline, join a Teams or Zoom meeting, open an issue from Recent Jira tasks, add a sticky note, or set a reminder for later today. Configured JSON calendars refresh periodically while the dashboard is open."},
+ {page:"home",title:"Start with today's work",text:"Review the next meeting and today's timeline, join a Teams or Zoom meeting, open an issue from Recent Jira tasks, or add a sticky note. Configured JSON calendars refresh periodically while the dashboard is open."},
  {page:"settings",title:"Connect your services",text:"Connect Jira, Confluence or GitHub with credentials entered in VS Code prompts. Network proxy applies the same system or VS Code route to all three services."},
  {page:"jira",title:"Filter and update work",text:"Load Saved filters to view and edit their JQL. Use Load more issues when Jira has another page, or use Filter to add open sprint, project, or status conditions to the JQL field, then select Apply. Open an issue to update its assignee or status or read and add comments. Use Back to return to the board."},
  {page:"calendar",title:"Plan your time",text:"Click a Planner date or time slot, or choose New entry. In the popup choose Plan, Holiday or Leave and save. Open Filters to choose which calendars and entry types to show."},
@@ -17,7 +17,6 @@ const tourSteps=[
 ];
 // Update these highlights alongside release notes when shipping new features.
 const updateSteps=[
- {page:"home",title:"Set a reminder",text:"Enter a title and a future time in Reminders. DevHarbor keeps it locally and shows a native VS Code notification when it is due."},
  {page:"jira",title:"Edit saved-filter JQL",text:"Load Saved filters and select one to place its actual JQL in the filter field. Modify and apply that query without changing the saved filter in Jira."},
  {page:"settings",title:"Use the full editor width",text:"Full-screen focus now expands the dashboard across the available editor area instead of retaining a narrow layout."}
 ];

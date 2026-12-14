@@ -47,15 +47,6 @@ void describe("Webview shell", () => {
     assert.match(html, /reader-macro-\(panel\|status\|code\)/u);
     assert.match(html, /"DETAILS","SUMMARY"/u);
   });
-  void it("renders a local reminder card with semantic alarm and delete actions", () => {
-    const html = createWebviewHtml("vscode-webview://test");
-    assert.match(html, /reminderCard\.id="home-reminders-card"/u);
-    assert.match(html, /reminderTitle\.id="reminder-title"/u);
-    assert.match(html, /reminderTime\.type="time"/u);
-    assert.match(html, /type:"reminders\.create"/u);
-    assert.match(html, /type:"reminders\.delete"/u);
-    assert.match(html, /bellPath\.setAttribute\("d"/u);
-  });
   void it("aligns board search and field filters without a preset dropdown or duplicate group heading", () => {
     const html = createWebviewHtml("vscode-webview://test");
     assert.match(html, /id="jira-board-search"[^>]+maxlength="200"/u);
