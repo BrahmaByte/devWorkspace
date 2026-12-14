@@ -17,8 +17,9 @@ const tourSteps=[
 ];
 // Keep these highlights aligned with the published version's release notes.
 const updateSteps=[
- {page:"jira",title:"Edit saved-filter JQL",text:"Load Saved filters and select one to put its JQL in the filter field. Make your changes and select Apply. The original filter remains saved in Jira."},
- {page:"settings",title:"Use the full editor width",text:"Use the full-screen focus button in the header to expand the dashboard. Select it again to return."}
+ {page:"jira",title:"Build a Jira query with filters",text:"Open Filter and select an open sprint, project, or status. Review the JQL and select Apply. Use Back to return from an issue."},
+ {page:"calendar",title:"Use the simpler Planner",text:"Open Filters to choose a calendar source or entry type. Select an imported event to see its source, and check remaining allowances in Leave balances."},
+ {page:"home",title:"Review recent Jira tasks",text:"Open Recent Jira tasks to see active issues first. Completed issue titles are crossed out at the bottom."}
 ];
 const walkthroughPanel=document.createElement("section"),walkthroughProgress=document.createElement("div"),walkthroughTitle=document.createElement("h2"),walkthroughText=document.createElement("p"),walkthroughActions=document.createElement("div");
 walkthroughPanel.className="walkthrough";walkthroughPanel.hidden=true;walkthroughPanel.tabIndex=-1;walkthroughPanel.setAttribute("role","region");walkthroughPanel.setAttribute("aria-labelledby","walkthrough-title");walkthroughTitle.id="walkthrough-title";walkthroughProgress.className="walkthrough-progress";walkthroughProgress.setAttribute("aria-live","polite");walkthroughActions.className="walkthrough-actions";

@@ -16,6 +16,12 @@ A short tour appears on first use. Reopen it with the header's question-mark
 button. After an update, **What's new** highlights the changes once; use Skip
 or Escape to dismiss it.
 
+## What's new in 0.1.28
+
+- Jira board filters update editable JQL. Recent Jira tasks show open work first.
+- The Planner has a compact Filters menu and improved leave cards. Select an imported event to see its source.
+- Failed database writes keep previously saved data intact.
+
 ## Screenshots
 
 ![Dashboard screenshot carousel: Home light and dark, Notes, Jira, Confluence and Settings](assets/screenshots/carousel.gif)

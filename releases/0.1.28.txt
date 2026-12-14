@@ -1,0 +1,19 @@
+DevHarbor 0.1.28
+
+Jira
+- Default the board to issues assigned to you in active sprints when no JQL is saved.
+- Add open sprint, project, and status filters to editable JQL.
+- Return to the work board using Back in the issue viewer.
+- Group Recent Jira tasks with open work first and completed titles crossed out.
+
+Calendar and Home
+- Simplify the Planner toolbar and remove the duplicate event list below it.
+- Distinguish Leave Manager and Leave Balances and highlight remaining allowances.
+- Show imported all-day and overnight events correctly. Click an event to see its source.
+- Keep meeting links tied to their events when a JSON calendar is reordered or refreshed.
+- Remove the Home Reminders card and scheduling.
+
+Data and documentation
+- Keep failed database writes from taking effect on a later save.
+- Open databases from earlier development builds without a snapshot restore.
+- Refresh the starter guide and usage documentation.
