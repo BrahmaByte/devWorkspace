@@ -76,11 +76,12 @@ void describe("dashboard interactions", () => {
       },
       homeRow: (
         _icon: string,
-        _key: string,
+        title: string,
         _summary: string,
         click: () => void,
       ) => {
         const row = new Element();
+        row.textContent = title;
         row.addEventListener("click", click);
         return row;
       },
@@ -130,10 +131,27 @@ void describe("dashboard interactions", () => {
       .find((line) => line.startsWith("function renderJira("))!;
     runInContext(renderLine, context);
     runInContext(
-      'const state={connection:{displayName:"Jira",baseUrl:"https://jira.example.test"},issues:[],localCards:[],filter:"project = OTHER"};renderJira(state);renderRecentJira([{key:"DEV-7",summary:"Recent",status:"Done",updatedAt:"2026-10-07T00:00:00Z"}]);',
+      `const state={connection:{displayName:"Jira",baseUrl:"https://jira.example.test"},issues:[],localCards:[],filter:"project = OTHER"};
+      renderJira(state);
+      renderRecentJira([
+        {key:"DEV-6",summary:"Shipped",status:"Shipped",statusCategory:"done",updatedAt:"2026-10-09T00:00:00Z"},
+        {key:"DEV-7",summary:"Recent",status:"Reopened",statusCategory:"new",updatedAt:"2026-10-08T00:00:00Z"},
+        {key:"DEV-8",summary:"Reviewing",status:"QA",statusCategory:"indeterminate",updatedAt:"2026-10-07T00:00:00Z"},
+        {key:"DEV-9",summary:"Resolved",status:"Resolved",updatedAt:"2026-10-06T00:00:00Z"}
+      ]);`,
       context,
     );
-    querySelector("#home-jira").children[0]!.listeners.click!();
+    const recentRows = querySelector("#home-jira").children;
+    assert.deepEqual(
+      recentRows.map((row) => [row.textContent, row.dataset.status]),
+      [
+        ["Recent", "todo"],
+        ["Reviewing", "in_progress"],
+        ["Shipped", "done"],
+        ["Resolved", "done"],
+      ],
+    );
+    recentRows[0]!.listeners.click!();
     assert.equal(
       JSON.stringify(messages.at(-1)),
       JSON.stringify({ type: "navigation.select", page: "jira" }),

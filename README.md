@@ -40,8 +40,9 @@ Home contains:
 
 - **Sticky notes:** create a note with the plus icon, then click a sticky to view,
   edit, recolor, or delete it.
-- **Current Jira task:** your five most recently updated assigned issues,
-  including completed work. Click one to open the board with that issue highlighted.
+- **Recent Jira tasks:** your five most recently updated assigned issues, grouped
+  with open work first. Completed titles are crossed out. Click an issue to
+  highlight it on the work board.
 - **URL groups:** save a named set of frequently used HTTPS links.
 - **Developer apps:** add an application with the native picker, launch it, see
   whether a dashboard-started instance is running, and close that instance after

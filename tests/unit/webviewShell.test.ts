@@ -129,7 +129,7 @@ void describe("Webview shell", () => {
       html,
       /message\.state\.(favouriteProjects|recentResources|quickCommands|currentProject)/u,
     );
-    assert.match(html, /Current Jira task/u);
+    assert.match(html, /Recent Jira tasks/u);
   });
   void it("offers extension-only network configuration without credential fields", () => {
     const html = createWebviewHtml("vscode-webview://test");
@@ -250,7 +250,7 @@ void describe("Webview shell", () => {
       html.match(/data-view="home">([\s\S]*?)<\/section>/u)?.[1] ?? "";
 
     assert.match(homeMarkup, /class="dashboard-card sticky-widget"/);
-    assert.match(homeMarkup, /Current Jira task/);
+    assert.match(homeMarkup, /Recent Jira tasks/);
     assert.match(homeMarkup, /Next meeting/);
     assert.match(homeMarkup, /Today's schedule/);
     assert.match(html, /calendar\.json\.open/);

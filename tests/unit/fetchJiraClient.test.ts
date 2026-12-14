@@ -327,6 +327,7 @@ void describe("Jira REST provider", () => {
     const detail = await client.getIssue("DEV-1");
     assert.equal(detail.description, "Details");
     assert.equal(detail.issueType, "Task");
+    assert.equal(detail.statusCategory, "new");
     assert.equal(detail.assignee, "Developer");
     assert.equal(
       requests[0]?.url,
@@ -402,7 +403,7 @@ function issueJson() {
     key: "DEV-1",
     fields: {
       summary: "Test",
-      status: { name: "Open" },
+      status: { name: "Open", statusCategory: { key: "new" } },
       updated: "2026-09-29T00:00:00Z",
       created: "2026-09-28T00:00:00Z",
       issuetype: { name: "Task" },

@@ -20,6 +20,10 @@ export const dashboardInteractionsStyles = String.raw`
 #home-jira{gap:.35rem;max-width:100%;min-width:0;overflow:hidden;padding:0 .85rem .85rem}
 #home-jira .home-row{max-width:100%;min-width:0;overflow:hidden;padding:.5rem .6rem}
 #home-jira .home-row-copy{flex:1;max-width:100%}
+#home-jira .home-row[data-status]{border-inline-start:3px solid var(--jira-status-color,#e5484d)}
+#home-jira .home-row[data-status="in_progress"]{--jira-status-color:#e49326}
+#home-jira .home-row[data-status="done"]{--jira-status-color:#43a754}
+#home-jira .home-row[data-status="done"] strong{text-decoration:line-through}
 .jira-reader-content .jira-workflow{max-width:70rem;margin:0 auto 1rem}.jira-workflow{align-items:end;background:var(--panel2);border:1px solid var(--border);border-radius:.65rem;display:grid;gap:.75rem;grid-template-columns:minmax(12rem,1fr) auto minmax(12rem,1fr) auto;padding:1rem}.jira-workflow[hidden]{display:none}.jira-workflow label{color:var(--muted);display:grid;font-size:.72rem;gap:.35rem}.jira-workflow select{background:var(--panel);border:1px solid var(--border);border-radius:.45rem;color:var(--text);min-width:0;padding:.6rem}.jira-workflow-message{color:var(--muted);font-size:.75rem;grid-column:1/-1;margin:0}
 .reminder-form{display:grid;gap:.55rem;grid-template-columns:minmax(0,1fr) 7.5rem auto;padding:0 1rem .8rem}.reminder-form input{background:var(--panel2);border:1px solid var(--border);border-radius:.45rem;color:var(--text);min-width:0;padding:.6rem}.reminder-list{display:grid;gap:.45rem;padding:0 1rem 1rem}.reminder-row{align-items:center;background:var(--panel2);border:1px solid var(--border);border-radius:.5rem;display:grid;gap:.65rem;grid-template-columns:auto minmax(0,1fr) auto;padding:.6rem}.reminder-row>.ui-icon{color:#d8891f}.reminder-row strong,.reminder-row time{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.reminder-row time{color:var(--muted);font-size:.7rem}.reminder-row .icon-button{height:2rem;padding:.35rem;width:2rem}
 @media(max-width:800px){.jira-workflow{grid-template-columns:1fr auto}}
@@ -48,7 +52,28 @@ document.addEventListener("click",event=>{if(jiraFilterMenu.open&&!jiraFilterMen
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&jiraFilterMenu.open){jiraFilterMenu.open=false;document.querySelector("#jira-filter-toggle").focus()}});
 function editUrlGroup(group){const form=document.querySelector("#url-group-form");urlGroupEditingId=group.id;document.querySelector("#url-group-name").value=group.name;document.querySelector("#url-group-urls").value=group.urls.join(String.fromCharCode(10));form.hidden=false;form.scrollIntoView({block:"nearest"});document.querySelector("#url-group-name").focus()}
 function highlightJiraRow(){document.querySelectorAll("#jira-issues [data-issue-key]").forEach(row=>{const selected=row.dataset.issueKey===highlightedJiraIssue?.key;row.classList.toggle("jira-highlighted",selected);row.setAttribute("aria-pressed",String(selected))});if(highlightedJiraIssue&&!document.querySelector('[data-view="jira"]').hidden){const row=[...document.querySelectorAll("#jira-issues [data-issue-key]")].find(item=>item.dataset.issueKey===highlightedJiraIssue.key);row?.scrollIntoView({block:"nearest"});row?.focus({preventScroll:true})}}
-function renderRecentJira(issues,message){const home=document.querySelector("#home-jira");home.replaceChildren();if(message)homeEmpty(home,message);if(!issues.length){if(!message)homeEmpty(home,"No recent assigned Jira issues. Connect or sync Jira from Settings.");return}issues.slice(0,5).forEach(issue=>home.append(homeRow("task",issue.key,issue.summary+" · "+issue.status+" · Updated "+new Date(issue.updatedAt).toLocaleString(),()=>{highlightedJiraIssue=issue;selectPage("jira");if(latestJiraState)renderJira(latestJiraState);vscode.postMessage({type:"navigation.select",page:"jira"})},"Show and highlight "+issue.key+" on the Jira board")))}
+function recentJiraStatus(issue){
+  if(issue.statusCategory==="done")return "done";
+  if(issue.statusCategory==="indeterminate")return "in_progress";
+  if(issue.statusCategory==="new")return "todo";
+  const status=issue.status.trim().toLowerCase();
+  if(/^(done|closed|resolved|complete|completed)$/u.test(status))return "done";
+  return /progress|review|development/u.test(status)?"in_progress":"todo";
+}
+function renderRecentJira(issues,message){
+  const home=document.querySelector("#home-jira");home.replaceChildren();
+  if(message)homeEmpty(home,message);
+  if(!issues.length){if(!message)homeEmpty(home,"No recent assigned Jira issues. Connect or sync Jira from Settings.");return}
+  const recent=issues.slice(0,5).map(issue=>({issue,status:recentJiraStatus(issue)}));
+  recent.sort((a,b)=>Number(a.status==="done")-Number(b.status==="done"));
+  recent.forEach(({issue,status})=>{
+    const row=homeRow("task",issue.summary,issue.key+" · "+issue.status+" · Updated "+new Date(issue.updatedAt).toLocaleString(),()=>{
+      highlightedJiraIssue=issue;selectPage("jira");if(latestJiraState)renderJira(latestJiraState);vscode.postMessage({type:"navigation.select",page:"jira"})
+    },"Show and highlight "+issue.key+" on the Jira board: "+issue.summary+" ("+issue.status+")");
+    row.dataset.status=status;
+    home.append(row);
+  });
+}
 window.addEventListener("message",event=>{const message=event.data;if(message?.type==="home.state"&&Array.isArray(message.state?.reminders))renderReminders(message.state.reminders);else if(message?.type==="reminders.saved")reminderForm?.reset();else if(message?.type==="urls.saved"){const form=document.querySelector("#url-group-form");form?.reset();if(form)form.hidden=true;urlGroupEditingId=undefined}else if(message?.type==="jira.state"&&!message.state.connection){highlightedJiraIssue=undefined;jiraBoardSearch="";jiraBoardSelections={};document.querySelector("#jira-board-search").value="";document.querySelector("#jira-filter-count").textContent="";latestJiraState=message.state;document.querySelector("#home-jira").replaceChildren();homeEmpty(document.querySelector("#home-jira"),"Connect Jira from Settings to load recent work.")}});
 const savedFilters = document.querySelector("#jira-saved-filters"),
   loadFilters = document.querySelector("#jira-load-filters");

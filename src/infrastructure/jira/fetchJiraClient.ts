@@ -370,6 +370,10 @@ function toIssue(value: unknown): JiraIssue {
   const reporter = value.fields.reporter;
   const parent = value.fields.parent;
   const labels = value.fields.labels;
+  const statusCategory =
+    isRecord(status) && isRecord(status.statusCategory)
+      ? status.statusCategory.key
+      : undefined;
   const rendered = isRecord(value.renderedFields)
     ? value.renderedFields.description
     : undefined;
@@ -383,6 +387,11 @@ function toIssue(value: unknown): JiraIssue {
     key: requiredString(value.key),
     summary: requiredString(value.fields.summary),
     status: isRecord(status) ? requiredString(status.name) : "Unknown",
+    ...(statusCategory === "new" ||
+    statusCategory === "indeterminate" ||
+    statusCategory === "done"
+      ? { statusCategory }
+      : {}),
     updatedAt: requiredString(value.fields.updated),
     ...(descriptionHtml ? { descriptionHtml } : {}),
     ...(descriptionText(value.fields.description)

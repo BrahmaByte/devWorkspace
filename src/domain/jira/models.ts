@@ -27,6 +27,7 @@ export interface JiraIssue {
   readonly key: string;
   readonly summary: string;
   readonly status: string;
+  readonly statusCategory?: "new" | "indeterminate" | "done";
   readonly updatedAt: string;
   readonly description?: string;
   readonly descriptionHtml?: string;
