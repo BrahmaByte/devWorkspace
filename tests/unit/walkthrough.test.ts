@@ -39,8 +39,8 @@ void describe("Dashboard walkthrough", () => {
     assert.match(html, /\.walkthrough\[hidden\]\{display:none\}/u);
     assert.doesNotMatch(walkthroughScript, /innerHTML|fetch\(|eval\(/u);
     assert.doesNotMatch(walkthroughScript, /Set a reminder/u);
-    assert.match(walkthroughScript, /Build a Jira query with filters/u);
-    assert.match(walkthroughScript, /Use the simpler Planner/u);
+    assert.match(walkthroughScript, /Filter to active sprints/u);
+    assert.match(walkthroughScript, /Check sprint progress/u);
     assert.doesNotMatch(walkthroughScript, /Find settings by category/u);
     const script = /<script nonce="[^"]+">([\s\S]*?)<\/script>/u.exec(
       html,
@@ -192,12 +192,15 @@ void describe("Dashboard walkthrough", () => {
     assert.equal(page, "notes");
     send("update");
     assert.match(panel.children[0]!.textContent, /What's new.*1 of 3/u);
-    assert.equal(page, "jira");
-    assert.match(panel.children[2]!.textContent, /Review the JQL/u);
-    next!.click();
-    assert.equal(page, "calendar");
-    next!.click();
     assert.equal(page, "home");
+    assert.match(
+      panel.children[2]!.textContent,
+      /labels the count as partial/u,
+    );
+    next!.click();
+    assert.equal(page, "jira");
+    next!.click();
+    assert.equal(page, "search");
     assert.equal(next!.textContent, "Finish");
     next!.click();
     assert.equal(page, "notes");

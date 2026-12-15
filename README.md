@@ -16,11 +16,11 @@ A short tour appears on first use. Reopen it with the header's question-mark
 button. After an update, **What's new** highlights the changes once; use Skip
 or Escape to dismiss it.
 
-## What's new in 0.1.28
+## What's new in 0.1.29
 
-- Jira board filters update editable JQL. Recent Jira tasks show open work first.
-- The Planner has a compact Filters menu and improved leave cards. Select an imported event to see its source.
-- Failed database writes keep previously saved data intact.
+- Recent Jira tasks show the active sprint deadline, time left, and assigned work progress.
+- Open sprints works on an empty board and keeps existing open-sprint conditions in your JQL.
+- Use the back arrow or Escape to leave Search. Dashboard buttons show hover hints.
 
 ## Screenshots
 

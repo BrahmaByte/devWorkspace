@@ -1,0 +1,15 @@
+DevHarbor 0.1.29
+
+Jira
+- Show the active sprint deadline, time left, and assigned work progress in Recent Jira tasks.
+- Label sprint counts as partial when Jira has additional results.
+- Apply Open sprints on an empty board and preserve JQL that already requires an active sprint.
+- Reuse sprint field discovery so repeat refreshes avoid an extra request. Recent issues still load if discovery fails.
+
+Navigation
+- Return from Search with the back arrow or Escape.
+- Use icon-only back arrows in Search, Jira issue details, and the starter guide.
+- Hover over dashboard buttons to see what they do.
+
+Packaging
+- Verify the integrity of every VSIX entry and reject conflicting ZIP headers.
