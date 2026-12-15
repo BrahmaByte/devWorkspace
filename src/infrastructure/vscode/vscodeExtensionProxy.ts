@@ -32,7 +32,7 @@ export class VscodeExtensionProxy {
       ],
       {
         title:
-          "DevHarbor proxy: " +
+          "Work Deck proxy: " +
           (previous ? "extension-only" : "VS Code default"),
       },
     );
@@ -40,7 +40,7 @@ export class VscodeExtensionProxy {
     if (mode.label.startsWith("Use")) {
       await this.secrets.delete(KEY);
       const action = await vscode.window.showInformationMessage(
-        "DevHarbor now delegates proxy discovery and authentication negotiation to VS Code. Available authentication depends on your VS Code version, OS and corporate policy. No global settings were changed.",
+        "Work Deck now delegates proxy discovery and authentication negotiation to VS Code. Available authentication depends on your VS Code version, OS and corporate policy. No global settings were changed.",
         "Open VS Code proxy settings",
       );
       if (action)

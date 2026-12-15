@@ -170,7 +170,7 @@ void describe("Webview shell", () => {
 
     assert.match(
       html,
-      /<img src="vscode-webview:\/\/test\/assets\/devdashboardv1-icon\.png" alt="DevHarbor"/u,
+      /<img src="vscode-webview:\/\/test\/assets\/devdashboardv1-icon\.png" alt="Work Deck"/u,
     );
   });
 
@@ -184,7 +184,7 @@ void describe("Webview shell", () => {
     }
   });
 
-  void it("renders the DevHarbor placeholder", () => {
+  void it("renders the Work Deck placeholder", () => {
     const html = createWebviewHtml("vscode-webview://test");
 
     assert.match(html, /id="greeting" class="brand"><\/p>/);

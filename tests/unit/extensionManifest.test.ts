@@ -41,13 +41,17 @@ function readManifest(): ExtensionManifest {
 }
 
 void describe("Extension manifest", () => {
-  void it("uses searchable DevHarbor branding without changing the extension ID", () => {
+  void it("uses searchable Work Deck branding without changing the extension ID", () => {
     const manifest = readManifest();
     assert.equal(manifest.name, "devdashboardv1");
     assert.equal(manifest.publisher, "BrahmaByte");
-    assert.equal(manifest.displayName, "DevHarbor - Developer Dashboard");
+    assert.equal(
+      manifest.displayName,
+      "Work Deck — Jira, Confluence & Dev Planner",
+    );
     assert.match(manifest.description ?? "", /Jira.*Confluence.*GitHub/u);
     for (const keyword of [
+      "work deck",
       "developer-dashboard",
       "jira",
       "confluence",
@@ -176,7 +180,7 @@ void describe("Extension manifest", () => {
       ),
     );
   });
-  void it("uses the packaged DevHarbor Marketplace icon", () => {
+  void it("uses the packaged Work Deck Marketplace icon", () => {
     assert.equal(readManifest().icon, "assets/devdashboardv1-icon.png");
   });
 
@@ -194,7 +198,7 @@ void describe("Extension manifest", () => {
     assert.doesNotMatch(host, /workbench\.action\.toggleCenteredLayout/u);
   });
 
-  void it("registers the DevHarbor open command", () => {
+  void it("registers the Work Deck open command", () => {
     const manifest = readManifest();
 
     assert.equal(manifest.main, "./dist/src/extension/extension.js");
@@ -204,7 +208,7 @@ void describe("Extension manifest", () => {
     assert.ok(
       manifest.contributes?.commands?.some(
         ({ command, title }) =>
-          command === "devdashboardv1.open" && title === "Open DevHarbor",
+          command === "devdashboardv1.open" && title === "Open Dashboard",
       ),
     );
   });

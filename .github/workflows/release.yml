@@ -99,7 +99,7 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-assets/* --clobber
           else
-            gh release create "$RELEASE_TAG" release-assets/* --verify-tag --title "DevDashboardV1 ${RELEASE_TAG#v}" --notes-file "releases/${RELEASE_TAG#v}.txt"
+            gh release create "$RELEASE_TAG" release-assets/* --verify-tag --title "Work Deck ${RELEASE_TAG#v}" --notes-file "releases/${RELEASE_TAG#v}.txt"
           fi
 
   marketplace:

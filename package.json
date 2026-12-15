@@ -1,7 +1,7 @@
 {
   "name": "devdashboardv1",
-  "displayName": "DevHarbor - Developer Dashboard",
-  "description": "Developer dashboard for Jira, Confluence, GitHub, projects, notes, calendars, commands and local productivity in VS Code.",
+  "displayName": "Work Deck — Jira, Confluence & Dev Planner",
+  "description": "Plan your day in VS Code with Jira boards, Confluence search, GitHub repositories, a calendar, notes, and project shortcuts.",
   "icon": "assets/devdashboardv1-icon.png",
   "version": "0.1.29",
   "publisher": "BrahmaByte",
@@ -19,6 +19,7 @@
     "Other"
   ],
   "keywords": [
+    "work deck",
     "developer-dashboard",
     "developer-tools",
     "developer-productivity",
@@ -52,7 +53,7 @@
       "activitybar": [
         {
           "id": "devdashboardv1",
-          "title": "DevHarbor",
+          "title": "Work Deck",
           "icon": "assets/dashboard-view.svg"
         }
       ]
@@ -78,33 +79,33 @@
       {
         "command": "devdashboardv1.dock",
         "title": "Open dashboard from dock",
-        "category": "DevHarbor"
+        "category": "Work Deck"
       },
       {
         "command": "devdashboardv1.database.snapshot",
         "title": "Create database snapshot",
-        "category": "DevHarbor"
+        "category": "Work Deck"
       },
       {
         "command": "devdashboardv1.database.restore",
         "title": "Restore database snapshot",
-        "category": "DevHarbor"
+        "category": "Work Deck"
       },
       {
         "command": "devdashboardv1.guide",
         "title": "Show starter guide",
-        "category": "DevHarbor"
+        "category": "Work Deck"
       },
       {
         "command": "devdashboardv1.open",
         "icon": "$(open-preview)",
-        "title": "Open DevHarbor",
-        "category": "DevHarbor"
+        "title": "Open Dashboard",
+        "category": "Work Deck"
       },
       {
         "command": "devdashboardv1.search",
-        "title": "Search DevHarbor",
-        "category": "DevHarbor"
+        "title": "Search Work Deck",
+        "category": "Work Deck"
       }
     ],
     "keybindings": [

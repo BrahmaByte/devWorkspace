@@ -44,7 +44,7 @@ async function withWriteLock<T>(
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "EEXIST")
       throw new DatabaseWriteConflict(
-        "DevHarbor database is locked. Close other windows and retry.",
+        "Work Deck database is locked. Close other windows and retry.",
       );
     throw error;
   }
@@ -117,7 +117,7 @@ function loadSqlite(): Promise<SqlJsStatic> {
 
 export class DatabaseInitializationError extends Error {
   public constructor() {
-    super("DevHarbor could not initialize its local database.");
+    super("Work Deck could not initialize its local database.");
     this.name = "DatabaseInitializationError";
   }
 }
@@ -399,7 +399,7 @@ export class LocalDatabase {
   private ensureWritable(): void {
     if (this.stale)
       throw new DatabaseWriteConflict(
-        "The DevHarbor database changed in another window. Reload VS Code before saving again.",
+        "The Work Deck database changed in another window. Reload VS Code before saving again.",
       );
     if (this.restoring)
       throw new Error(
