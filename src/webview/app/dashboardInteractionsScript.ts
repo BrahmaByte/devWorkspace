@@ -52,16 +52,22 @@ let jiraBoardSearch="",jiraBoardSelections={},jiraActiveField;
 const jiraQueryInput=document.querySelector("#jira-search-query");
 let jiraFilterBase,jiraQueryDraft=false,jiraSubmittedQuery;
 const jiraDefaultQuery=${JSON.stringify(defaultJiraBoardJql)};
-const jiraJqlFields={openSprints:"sprint",project:"project",parentKey:"parent",assignee:"assignee",status:"status",issueType:"issuetype",labels:"labels"};
+const jiraJqlFields={project:"project",parentKey:"parent",assignee:"assignee",status:"status",issueType:"issuetype",labels:"labels"};
+const jiraOpenSprintClause="sprint in openSprints()";
 const quoteJiraValue=value=>'"'+value.replace(/[\r\n\0]/gu," ").replace(/["\\]/gu,"\\$&")+'"';
 function buildJiraFilterQuery(base, selections, issues){
   const query=base.trim()||jiraDefaultQuery;
   const clauses=[];
   for(const [field,values] of Object.entries(selections)){
-    if(!values.length||!Object.hasOwn(jiraJqlFields,field))continue;
+    if(!values.length)continue;
+    if(field==="openSprints"){
+      if(query!==jiraDefaultQuery)clauses.push(jiraOpenSprintClause);
+      continue;
+    }
+    if(!Object.hasOwn(jiraJqlFields,field))continue;
     const jqlField=jiraJqlFields[field];
     const empty=field==="assignee"?"Unassigned":"Not set";
-    const allowsEmpty=field!=="openSprints"&&field!=="project"&&field!=="status"&&field!=="issueType";
+    const allowsEmpty=field!=="project"&&field!=="status"&&field!=="issueType";
     const selected=values.filter(value=>!allowsEmpty||value!==empty);
     const resolved=field==="assignee"?selected.flatMap(name=>{
       const ids=issues.filter(issue=>issue.assignee===name).map(issue=>issue.assigneeId).filter(Boolean);
@@ -70,10 +76,9 @@ function buildJiraFilterQuery(base, selections, issues){
     const alternatives=[];
     if(resolved.length)alternatives.push(jqlField+" in ("+[...new Set(resolved)].map(quoteJiraValue).join(", ")+")");
     if(allowsEmpty&&values.includes(empty))alternatives.push(jqlField+" IS EMPTY");
-    if(field==="openSprints"&&query!==jiraDefaultQuery)clauses.push("sprint in openSprints()");
     if(alternatives.length)clauses.push(alternatives.length===1?alternatives[0]:"("+alternatives.join(" OR ")+")");
   }
-  if(!clauses.length)return base;
+  if(!clauses.length)return selections.openSprints?.length?query:base;
   const order=[...query.matchAll(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(\border\s+by\b)/giu)].find(match=>match[1]);
   const predicate=(order?query.slice(0,order.index):query).trim();
   return [predicate?"("+predicate+")":"",...clauses].filter(Boolean).join(" AND ")+(order?" "+query.slice(order.index):"");
@@ -116,12 +121,42 @@ function receiveJiraQuery(state){
   }
   if(!jiraQueryDraft)jiraQueryInput.value=state.filter;
 }
-function jiraFieldValues(issue,field){const value=issue[field];if(field==="openSprints")return value||[];if(typeof value==="string"&&value)return [value];if(Array.isArray(value)&&value.length)return value;if(field==="assignee")return ["Unassigned"];return field==="parentKey"||field==="labels"?["Not set"]:[]}
-function jiraBoardMatches(issue,local=false){if(jiraBoardSearch&&!((issue.key||"")+" "+issue.summary).toLowerCase().includes(jiraBoardSearch))return false;return Object.entries(jiraBoardSelections).every(([field,values])=>!values.length||(!local||field==="status")&&values.some(value=>jiraFieldValues(issue,field).includes(value)))}
+function jiraFieldValues(issue,field){const value=issue[field];if(typeof value==="string"&&value)return [value];if(Array.isArray(value)&&value.length)return value;if(field==="assignee")return ["Unassigned"];return field==="parentKey"||field==="labels"?["Not set"]:[]}
+function jiraBoardMatches(issue,local=false){if(jiraBoardSearch&&!((issue.key||"")+" "+issue.summary).toLowerCase().includes(jiraBoardSearch))return false;return Object.entries(jiraBoardSelections).every(([field,values])=>field==="openSprints"||!values.length||(!local||field==="status")&&values.some(value=>jiraFieldValues(issue,field).includes(value)))}
 function jiraFilteredIssues(issues){return issues.filter(issue=>jiraBoardMatches(issue))}
-function renderJiraFieldOptions(){const options=document.querySelector("#jira-filter-options");options.replaceChildren();if(!jiraActiveField){options.textContent="Select a field to start creating a filter.";return}const heading=document.createElement("h3");heading.textContent=jiraFilterFields[jiraActiveField];options.append(heading);const values=[...new Set([...(latestJiraState?.issues||[]).flatMap(issue=>jiraFieldValues(issue,jiraActiveField)),...(jiraBoardSelections[jiraActiveField]||[])])].sort((a,b)=>a.localeCompare(b));if(!values.length){const empty=document.createElement("p");empty.textContent="No values in the loaded board. Apply JQL or sync Jira first.";options.append(empty)}values.forEach(value=>{const label=document.createElement("label"),checkbox=document.createElement("input"),text=document.createElement("span");checkbox.type="checkbox";checkbox.checked=(jiraBoardSelections[jiraActiveField]||[]).includes(value);text.textContent=value;checkbox.addEventListener("change",()=>{const selected=new Set(jiraBoardSelections[jiraActiveField]||[]);checkbox.checked?selected.add(value):selected.delete(value);jiraBoardSelections[jiraActiveField]=[...selected];refreshJiraBoardFilters();updateJiraFilterQuery()});label.append(checkbox,text);options.append(label)})}
+function renderJiraFieldOptions(){
+  const options=document.querySelector("#jira-filter-options"),field=jiraActiveField;
+  options.replaceChildren();
+  if(!field){options.textContent="Select a field to start creating a filter.";return}
+  const heading=document.createElement("h3");
+  heading.textContent=jiraFilterFields[field];
+  options.append(heading);
+  const selectedValues=jiraBoardSelections[field]||[];
+  const values=field==="openSprints"?["Open sprints"]:[...new Set([...(latestJiraState?.issues||[]).flatMap(issue=>jiraFieldValues(issue,field)),...selectedValues])].sort((a,b)=>a.localeCompare(b));
+  if(!values.length){
+    const empty=document.createElement("p");
+    empty.textContent="No values in the loaded board. Apply JQL or sync Jira first.";
+    options.append(empty);
+  }
+  values.forEach(value=>{
+    const label=document.createElement("label"),checkbox=document.createElement("input"),text=document.createElement("span");
+    checkbox.type="checkbox";
+    checkbox.checked=selectedValues.includes(value);
+    text.textContent=value;
+    checkbox.addEventListener("change",()=>{
+      const selected=new Set(jiraBoardSelections[field]||[]);
+      if(checkbox.checked)selected.add(value);
+      else selected.delete(value);
+      jiraBoardSelections[field]=[...selected];
+      refreshJiraBoardFilters();
+      updateJiraFilterQuery();
+    });
+    label.append(checkbox,text);
+    options.append(label);
+  });
+}
 function refreshJiraBoardFilters(){highlightedJiraIssue=undefined;const count=Object.values(jiraBoardSelections).filter(values=>values.length).length;document.querySelector("#jira-filter-count").textContent=count?count+" active":"";if(latestJiraState)renderJira(latestJiraState,true)}
-Object.entries(jiraFilterFields).forEach(([field,label])=>{const button=document.createElement("button");button.type="button";button.textContent=label;button.title="Filter by "+label.toLowerCase();button.setAttribute("aria-pressed","false");button.addEventListener("click",()=>{jiraActiveField=field;document.querySelectorAll("#jira-filter-fields button").forEach(item=>item.setAttribute("aria-pressed",String(item===button)));renderJiraFieldOptions()});document.querySelector("#jira-filter-fields").append(button)});
+Object.entries(jiraFilterFields).forEach(([field,label])=>{const button=document.createElement("button");button.type="button";button.textContent=label;button.title="Filter by "+label.toLowerCase();button.setAttribute("aria-pressed","false");button.addEventListener("click",()=>{jiraActiveField=field;if(field==="openSprints"&&!jiraBoardSelections.openSprints?.length){jiraBoardSelections.openSprints=["Open sprints"];updateJiraFilterQuery();refreshJiraBoardFilters()}document.querySelectorAll("#jira-filter-fields button").forEach(item=>item.setAttribute("aria-pressed",String(item===button)));renderJiraFieldOptions()});document.querySelector("#jira-filter-fields").append(button)});
 document.querySelector("#jira-board-search").addEventListener("input",event=>{jiraBoardSearch=event.target.value.trim().toLowerCase();refreshJiraBoardFilters()});
 document.querySelector("#jira-filter-clear").addEventListener("click",()=>{jiraBoardSearch="";jiraBoardSelections={};document.querySelector("#jira-board-search").value="";if(jiraFilterBase!==undefined)updateJiraFilterQuery();renderJiraFieldOptions();refreshJiraBoardFilters()});
 const jiraFilterMenu=document.querySelector("#jira-filter-menu");jiraFilterMenu.addEventListener("toggle",()=>{document.querySelector("#jira-filter-toggle").setAttribute("aria-expanded",String(jiraFilterMenu.open));if(jiraFilterMenu.open)renderJiraFieldOptions()});

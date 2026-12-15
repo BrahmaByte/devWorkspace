@@ -99,7 +99,7 @@ void describe("dashboard interactions", () => {
     runInContext(
       `
       const issues=[
-        {key:"DEV-1",summary:"Alpha",assignee:"Ada",status:"To Do",issueType:"Task",parentKey:"DEV-9",labels:["api","urgent"],project:"Developer tools",openSprints:["Current sprint"]},
+        {key:"DEV-1",summary:"Alpha",assignee:"Ada",status:"To Do",issueType:"Task",parentKey:"DEV-9",labels:["api","urgent"],project:"Developer tools"},
         {key:"DEV-2",summary:"Beta",status:"Done",issueType:"Story",labels:[],project:"Developer tools"}
       ];
       jiraBoardSelections={assignee:["Ada"],labels:["api","urgent"]};
@@ -129,7 +129,7 @@ void describe("dashboard interactions", () => {
     runInContext('jiraBoardSearch=""', context);
     assert.equal(
       runInContext(
-        'jiraBoardSelections={project:["Developer tools"],openSprints:["Current sprint"],status:["To Do"]};jiraFilteredIssues(issues)[0].key',
+        'jiraBoardSelections={project:["Developer tools"],openSprints:["Open sprints"],status:["To Do"]};jiraFilteredIssues(issues)[0].key',
         context,
       ),
       "DEV-1",
@@ -140,7 +140,7 @@ void describe("dashboard interactions", () => {
         `buildJiraFilterQuery('summary ~ "order by" OR project = DEV ORDER BY Rank ASC',jiraBoardSelections,issues)`,
         context,
       ),
-      '(summary ~ "order by" OR project = DEV) AND project in ("Developer tools") AND sprint in openSprints() AND sprint in ("Current sprint") AND status in ("To Do") ORDER BY Rank ASC',
+      '(summary ~ "order by" OR project = DEV) AND project in ("Developer tools") AND sprint in openSprints() AND status in ("To Do") ORDER BY Rank ASC',
     );
     assert.equal(
       runInContext(
@@ -165,6 +165,37 @@ void describe("dashboard interactions", () => {
       ]);`,
       context,
     );
+    const openSprints = querySelector("#jira-filter-fields").children.find(
+      (field) => field.textContent === "Open sprints",
+    )!;
+    const sprintQuery = querySelector("#jira-search-query");
+    runInContext("receiveJiraQuery(state)", context);
+    assert.equal(sprintQuery.value, "project = OTHER");
+    openSprints.listeners.click!();
+    const sprintOption = querySelector("#jira-filter-options").children[1]!;
+    assert.equal(sprintOption.children[1]!.textContent, "Open sprints");
+    assert.equal(sprintOption.children[0]!.checked, true);
+    assert.equal(
+      sprintQuery.value,
+      "(project = OTHER) AND sprint in openSprints()",
+    );
+    assert.equal(runInContext("jiraFilteredIssues(issues).length", context), 2);
+    runInContext("submitJiraQuery()", context);
+    assert.equal(
+      JSON.stringify(messages.at(-1)),
+      JSON.stringify({ type: "jira.search", query: sprintQuery.value }),
+    );
+    sprintOption.children[0]!.checked = false;
+    sprintOption.children[0]!.listeners.change!();
+    assert.equal(sprintQuery.value, "project = OTHER");
+    sprintQuery.value = "";
+    openSprints.listeners.click!();
+    assert.equal(
+      sprintQuery.value,
+      "assignee = currentUser() AND sprint in openSprints() ORDER BY updated DESC",
+    );
+    querySelector("#jira-filter-clear").listeners.click!();
+    assert.equal(sprintQuery.value, "");
     const recentRows = querySelector("#home-jira").children;
     assert.deepEqual(
       recentRows.map((row) => [row.textContent, row.dataset.status]),

@@ -79,7 +79,8 @@ The Jira page presents work in **To Do**, **In Progress**, and **Done** columns.
   up to 500 accessible filters; Data Center lists favourites.
 - Search the loaded board by issue key or summary. Use **Filter** to add open
   sprint, project, status, parent, assignee, work type or label conditions to
-  the JQL field. Review or edit the query and select **Apply** to run it.
+  the JQL field. **Open sprints** adds the active-sprint condition even when
+  the board is empty. Select **Apply** to fetch matching issues from Jira.
   **Clear all** removes conditions added by the Filter menu.
 - Use the sync icon to refresh Jira on demand while retaining the saved filter.
 - Use **Load more issues** when Jira has another page. If the board limit is

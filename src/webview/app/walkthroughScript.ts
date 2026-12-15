@@ -7,7 +7,7 @@ export const walkthroughScript = String.raw`
 const tourSteps=[
  {page:"home",title:"Review today's work",text:"Check sprint progress and select an issue to highlight it on the board. Hover over any dashboard button to see what it does."},
  {page:"settings",title:"Connect your services",text:"Enter the Jira or Confluence site URL in Connections, or configure GitHub there. Enter credentials in the native VS Code prompts."},
- {page:"jira",title:"Filter the work board",text:"Use Filter to add project, open sprint, or status conditions to the JQL field, then select Apply. Select an issue to view details or update it, and use Back to return."},
+ {page:"jira",title:"Filter the work board",text:"In Filter, choose Open sprints to add the active-sprint condition, then select Apply to fetch matches. Select an issue for details and use the back arrow to return."},
  {page:"calendar",title:"Plan your time and leave",text:"Select a date, time slot, or New entry to add a plan, holiday, or leave. Set allowances in Leave manager and check what's left in Leave balances."},
  {page:"settings",title:"Import a JSON calendar",text:"In Local JSON calendars, choose Meetings and events or Yearly holidays and select a file. On Calendar, open Filters to choose a source or refresh it."},
  {page:"workspace",title:"Open projects and repositories",text:"Add a folder in Project launcher and choose an IDE when opening it. In GitHub repositories, refresh, select an owner, and clone a repository into a local folder."},
