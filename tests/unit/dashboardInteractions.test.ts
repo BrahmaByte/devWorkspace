@@ -200,7 +200,6 @@ void describe("dashboard interactions", () => {
         ["time", "More than 48 h"],
         ["soon", "48 h or less"],
         ["late", "Ended"],
-        ["tasks", "Tasks completed"],
       ],
     );
     runInContext("jiraBoardSelections={}", context);

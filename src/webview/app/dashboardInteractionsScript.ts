@@ -248,8 +248,8 @@ function renderHomeSprint(sprints){
   metric("Sprint time",timeLeft,now-start,end-start,hoursLeft<=0?"late":hoursLeft<=48?"soon":"time");
   const remaining=sprint.total-sprint.done;
   metric(sprint.partial?"Loaded sprint tasks":"Assigned tasks",remaining+" of "+sprint.total+" left",sprint.done,sprint.total,"tasks");
-  section.append(heading,metrics,homeJiraLegend("Sprint progress colors","tone",[
-    ["time","More than 48 h"],["soon","48 h or less"],["late","Ended"],["tasks","Tasks completed"]
+  section.append(heading,metrics,homeJiraLegend("Sprint timing colors","tone",[
+    ["time","More than 48 h"],["soon","48 h or less"],["late","Ended"]
   ]));
   return section;
 }
