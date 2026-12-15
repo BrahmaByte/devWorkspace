@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import process from "node:process";
-import { inflateRawSync } from "node:zlib";
+import { crc32, inflateRawSync } from "node:zlib";
 
 const archivePath = process.argv[2];
 if (!archivePath)
@@ -28,6 +28,7 @@ for (let index = 0; index < entryCount; index += 1) {
   if (archive.readUInt32LE(offset) !== signatures.central)
     throw new Error("VSIX central directory is malformed.");
   const method = archive.readUInt16LE(offset + 10);
+  const checksum = archive.readUInt32LE(offset + 16);
   const compressedSize = archive.readUInt32LE(offset + 20);
   const uncompressedSize = archive.readUInt32LE(offset + 24);
   const nameLength = archive.readUInt16LE(offset + 28);
@@ -37,7 +38,14 @@ for (let index = 0; index < entryCount; index += 1) {
   const name = archive
     .subarray(offset + 46, offset + 46 + nameLength)
     .toString("utf8");
-  entries.set(name, { method, compressedSize, uncompressedSize, localOffset });
+  if (entries.has(name)) throw new Error(`VSIX has duplicate entry ${name}.`);
+  entries.set(name, {
+    method,
+    checksum,
+    compressedSize,
+    uncompressedSize,
+    localOffset,
+  });
   offset += 46 + nameLength + extraLength + commentLength;
 }
 
@@ -84,6 +92,13 @@ const readEntry = (name) => {
     throw new Error(`VSIX entry ${name} has an invalid local header.`);
   const nameLength = archive.readUInt16LE(local + 26);
   const extraLength = archive.readUInt16LE(local + 28);
+  const localName = archive.toString(
+    "utf8",
+    local + 30,
+    local + 30 + nameLength,
+  );
+  if (localName !== name)
+    throw new Error(`VSIX entry ${name} has a mismatched local filename.`);
   const start = local + 30 + nameLength + extraLength;
   const compressed = archive.subarray(start, start + entry.compressedSize);
   const contents =
@@ -92,10 +107,16 @@ const readEntry = (name) => {
       : entry.method === 8
         ? inflateRawSync(compressed)
         : undefined;
-  if (!contents || contents.length !== entry.uncompressedSize)
+  if (
+    !contents ||
+    contents.length !== entry.uncompressedSize ||
+    crc32(contents) !== entry.checksum
+  )
     throw new Error(`VSIX entry ${name} could not be verified.`);
   return contents;
 };
+
+for (const name of entries.keys()) readEntry(name);
 
 const packagedManifest = JSON.parse(
   readEntry("extension/package.json").toString("utf8"),
