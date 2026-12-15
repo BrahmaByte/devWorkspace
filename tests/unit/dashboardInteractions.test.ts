@@ -214,8 +214,7 @@ void describe("dashboard interactions", () => {
     assert.ok(
       flatten(partialSprint).some(
         (element) =>
-          element.attributes["aria-label"] ===
-          "Loaded sprint tasks · 0 of 8 left",
+          element.attributes["aria-label"] === "Sprint tasks · 0 of 8 left",
       ),
     );
     assert.deepEqual(
