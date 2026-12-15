@@ -228,12 +228,6 @@ function renderHomeSprint(sprints){
   const remaining=sprint.total-sprint.done;
   metric(sprint.partial?"Loaded sprint tasks":"Assigned tasks",remaining+" of "+sprint.total+" left",sprint.done,sprint.total,"tasks");
   section.append(heading,metrics);
-  if(sprint.partial){
-    const note=document.createElement("small");
-    note.className="home-sprint-label";
-    note.textContent="Jira has more results. Sprint totals may be higher.";
-    section.append(note);
-  }
   return section;
 }
 function renderRecentJira(issues,message,sprints=[]){

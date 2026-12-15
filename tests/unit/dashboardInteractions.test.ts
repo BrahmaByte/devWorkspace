@@ -190,13 +190,7 @@ void describe("dashboard interactions", () => {
           element.textContent === "Loaded sprint tasks · 0 of 8 left",
       ),
     );
-    assert.ok(
-      flatten(partialSprint).some(
-        (element) =>
-          element.textContent ===
-          "Jira has more results. Sprint totals may be higher.",
-      ),
-    );
+    assert.equal(partialSprint.children.length, 2);
     runInContext("jiraBoardSelections={}", context);
     const renderLine = createWebviewHtml("vscode-webview://test")
       .split("\n")
