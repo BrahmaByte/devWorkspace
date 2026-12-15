@@ -244,7 +244,8 @@ function renderHomeSprint(sprints){
     metrics.append(wrapper);
   };
   const hoursLeft=(end-now)/3600000;
-  const timeLeft=!Number.isFinite(end)?"Unavailable":hoursLeft<=0?"Ended":hoursLeft<=24?"Under 1 day left":Math.ceil(hoursLeft/24)+" days left";
+  const daysLeft=Math.floor(hoursLeft/24);
+  const timeLeft=!Number.isFinite(end)?"Unavailable":hoursLeft<=0?"Ended":daysLeft===0?"Under 1 day left":daysLeft===1?"1 day left":daysLeft+" days left";
   metric("Sprint time",timeLeft,now-start,end-start,hoursLeft<=0?"late":hoursLeft<=48?"soon":"time");
   const remaining=sprint.total-sprint.done;
   metric(sprint.partial?"Loaded sprint tasks":"Assigned tasks",remaining+" of "+sprint.total+" left",sprint.done,sprint.total,"tasks");

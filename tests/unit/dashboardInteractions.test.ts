@@ -180,6 +180,33 @@ void describe("dashboard interactions", () => {
         `(${query}) AND sprint in openSprints()`,
       );
     }
+    assert.equal(
+      runInContext(
+        `(() => {
+          const originalNow = Date.now;
+          Date.now = () => Date.parse("2026-12-15T17:00:00Z");
+          try {
+            return JSON.stringify([
+              "2026-12-23T18:00:00Z",
+              "2026-12-16T17:00:00Z",
+              "2026-12-16T16:59:00Z",
+              "2026-12-15T17:00:00Z",
+            ].map(endDate => renderHomeSprint([{
+              name: "Sprint", startDate: "2026-12-12T17:00:00Z", endDate, total: 1, done: 0,
+            }]).children[1].children[0].children[0].children[1].textContent));
+          } finally {
+            Date.now = originalNow;
+          }
+        })()`,
+        context,
+      ),
+      JSON.stringify([
+        "8 days left",
+        "1 day left",
+        "Under 1 day left",
+        "Ended",
+      ]),
+    );
     const partialSprint = runInContext(
       'renderHomeSprint([{name:"Sprint",total:8,done:8,partial:true}])',
       context,
