@@ -9,7 +9,7 @@ A local-first dashboard for Jira, Confluence, and daily planning in VS Code on W
 ## Get started
 
 1. Install [Work Deck from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=BrahmaByte.devdashboardv1).
-2. Click the **Work Deck** Activity Bar icon or run **Work Deck: Open Dashboard** from the Command Palette.
+2. Work Deck opens in the editor when a VS Code window starts. To bring it back, click the **Work Deck** Activity Bar icon or run **Work Deck: Open Dashboard**.
 3. Open **Settings** at the bottom of the navigation rail to connect Jira, Confluence, or GitHub. Use the **?** button to replay the starter guide. After an update, **What’s new** appears once.
 
 ![Work Deck screenshot carousel](assets/screenshots/carousel.gif)

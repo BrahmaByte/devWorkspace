@@ -98,7 +98,6 @@ export async function activate(
     context.extension.packageJSON as { readonly version: string }
   ).version;
   let walkthroughShown = false;
-  let panelOpened = false;
   const databasePath = await prepareDatabasePath(
     context.globalStorageUri.fsPath,
   );
@@ -235,13 +234,13 @@ export async function activate(
     (startDate, endDate) =>
       calendarRepository.listOverlapping(startDate, endDate),
   );
-  await jsonCalendars.loadSaved();
   const calendarService = new CalendarService(
     calendarRepository,
     (year) => jsonCalendars.entries(year),
     () => jsonCalendars.sources(),
   );
-  let dashboardPanel: vscode.WebviewPanel | undefined;
+  let showExistingDashboard:
+    ((page?: ShellPage, replayGuide?: boolean) => Promise<void>) | undefined;
   const searchService = new SearchService([
     new LocalSearchProvider(noteRepository, workspaceRepository),
     new JiraCacheSearchProvider(jiraRepository),
@@ -262,12 +261,15 @@ export async function activate(
   });
 
   const showDevDashboardV1 = (
-    initialPage: ShellPage,
+    initialPage?: ShellPage,
     replayGuide = false,
-  ): void => {
-    panelOpened = true;
+  ): void | Promise<void> => {
+    if (showExistingDashboard)
+      return showExistingDashboard(initialPage, replayGuide);
+
     let replayPending = replayGuide;
-    let activePage: ShellPage = initialPage;
+    let activePage: ShellPage = initialPage ?? "home";
+    let webviewReady = false;
     let dashboardFocusMode = false;
     let focusPreferences:
       | {
@@ -293,7 +295,6 @@ export async function activate(
         retainContextWhenHidden: false,
       },
     );
-    dashboardPanel = panel;
 
     const restoreFocusPreferences = async (): Promise<void> => {
       if (!focusPreferences) return;
@@ -525,6 +526,39 @@ export async function activate(
         type: "search.state",
         state: searchService.search(query),
       } satisfies ExtensionResponse);
+
+    const sendWalkthrough = async (): Promise<void> => {
+      const mode = replayPending
+        ? "tour"
+        : walkthroughShown
+          ? undefined
+          : walkthroughMode(
+              context.globalState.get<string>(walkthroughVersionKey),
+              version,
+            );
+      replayPending = false;
+      if (mode) {
+        walkthroughShown = true;
+        await context.globalState.update(walkthroughVersionKey, version);
+        await panel.webview.postMessage({
+          type: "walkthrough.state",
+          mode,
+          version,
+        } satisfies ExtensionResponse);
+      }
+    };
+
+    showExistingDashboard = async (page, replay = false) => {
+      if (page) activePage = page;
+      replayPending ||= replay;
+      const alreadyVisible = panel.visible;
+      panel.reveal(panel.viewColumn, false);
+      // Hidden webviews reload and process the requested action on shell.ready.
+      if (!alreadyVisible || !webviewReady) return;
+      if (page) await sendState();
+      if (page === "search" && activePage === "search") await sendSearch();
+      if (replay && replayPending) await sendWalkthrough();
+    };
 
     const pendingCommentConfirmations = new Set<string>();
     const pendingJiraActions = new Set<string>();
@@ -820,35 +854,14 @@ export async function activate(
               return;
             case "shell.ready":
               await jsonCalendars.loadSaved();
+              webviewReady = true;
               await sendState();
               await sendIdeState();
               await panel.webview.postMessage({
                 type: "calendar.sources",
                 sources: jsonCalendars.sources(),
               } satisfies ExtensionResponse);
-              {
-                const mode = replayPending
-                  ? "tour"
-                  : walkthroughShown
-                    ? undefined
-                    : walkthroughMode(
-                        context.globalState.get<string>(walkthroughVersionKey),
-                        version,
-                      );
-                replayPending = false;
-                if (mode) {
-                  walkthroughShown = true;
-                  await context.globalState.update(
-                    walkthroughVersionKey,
-                    version,
-                  );
-                  await panel.webview.postMessage({
-                    type: "walkthrough.state",
-                    mode,
-                    version,
-                  } satisfies ExtensionResponse);
-                }
-              }
+              await sendWalkthrough();
               await sendNotes();
               await sendWorkspace();
               void sendHome(true);
@@ -1759,8 +1772,12 @@ export async function activate(
       },
     );
 
+    const viewStateSubscription = panel.onDidChangeViewState(() => {
+      if (!panel.visible) webviewReady = false;
+    });
     panel.onDidDispose(() => {
-      if (dashboardPanel === panel) dashboardPanel = undefined;
+      showExistingDashboard = undefined;
+      viewStateSubscription.dispose();
       clearInterval(calendarRefreshTimer);
       messageSubscription.dispose();
       appChangeSubscription.dispose();
@@ -1769,13 +1786,11 @@ export async function activate(
     });
   };
 
-  const openDevDashboardV1 = vscode.commands.registerCommand(OPEN_COMMAND, () =>
-    showDevDashboardV1("home"),
+  const launchDashboard = () => showDevDashboardV1();
+  const openDevDashboardV1 = vscode.commands.registerCommand(
+    OPEN_COMMAND,
+    launchDashboard,
   );
-  const launchDashboard = () => {
-    if (dashboardPanel) dashboardPanel.reveal(vscode.ViewColumn.One);
-    else showDevDashboardV1("home");
-  };
   const dockedDashboard = vscode.window.createTreeView<vscode.TreeItem>(
     "devdashboardv1.sidebar",
     {
@@ -1789,7 +1804,7 @@ export async function activate(
     async ({ visible }) => {
       if (!visible) return;
       await vscode.commands.executeCommand("workbench.action.closeSidebar");
-      launchDashboard();
+      await launchDashboard();
     },
   );
   const dockCommand = vscode.commands.registerCommand(
@@ -1835,7 +1850,7 @@ export async function activate(
   );
   const openLegacyDevWorkspace = vscode.commands.registerCommand(
     LEGACY_OPEN_COMMAND,
-    () => showDevDashboardV1("home"),
+    launchDashboard,
   );
   const openLegacySearch = vscode.commands.registerCommand(
     LEGACY_SEARCH_COMMAND,
@@ -1854,18 +1869,7 @@ export async function activate(
     openLegacyDevWorkspace,
     openLegacySearch,
   );
-  // Let an activating command open its own panel before automatic onboarding.
-  const onboardingTimer = setTimeout(() => {
-    if (
-      !panelOpened &&
-      walkthroughMode(
-        context.globalState.get<string>(walkthroughVersionKey),
-        version,
-      )
-    )
-      showDevDashboardV1("home");
-  }, 0);
-  context.subscriptions.push({ dispose: () => clearTimeout(onboardingTimer) });
+  await launchDashboard();
 }
 
 export function deactivate(): void {

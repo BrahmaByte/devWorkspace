@@ -60,7 +60,7 @@ void describe("Extension manifest", () => {
     ])
       assert.ok(manifest.keywords?.includes(keyword));
   });
-  void it("closes the empty launcher before opening the editor and reuses an open dashboard", async () => {
+  void it("closes the empty launcher and shares the dashboard command with the dock", async () => {
     const host = readFileSync(
       resolve(__dirname, "../../../src/extension/extension.ts"),
       "utf8",
@@ -72,22 +72,13 @@ void describe("Extension manifest", () => {
       )
       .replace("<vscode.TreeItem>", "");
     let visibility!: (event: { visible: boolean }) => Promise<void>;
-    let dock!: () => void;
-    let opened = 0,
-      revealed = 0;
+    let launches = 0;
     const closed: string[] = [];
+    const commands = new Map<string, () => void>();
     const context = {
-      dashboardPanel: undefined as
-        { reveal: (column: number) => void } | undefined,
-      showDevDashboardV1: (page: string) => {
-        assert.equal(page, "home");
-        opened++;
-        context.dashboardPanel = {
-          reveal: (column) => {
-            assert.equal(column, 1);
-            revealed++;
-          },
-        };
+      OPEN_COMMAND: "devdashboardv1.open",
+      showDevDashboardV1: () => {
+        launches++;
       },
       vscode: {
         ViewColumn: { One: 1 },
@@ -111,26 +102,25 @@ void describe("Extension manifest", () => {
             return Promise.resolve();
           },
           registerCommand: (id: string, command: () => void) => {
-            assert.equal(id, "devdashboardv1.dock");
-            dock = command;
+            commands.set(id, command);
           },
         },
       },
     };
     runInNewContext(code, context);
     await visibility({ visible: false });
-    assert.equal(opened, 0);
+    assert.equal(launches, 0);
     assert.equal(closed.length, 0);
     await visibility({ visible: true });
-    assert.equal(opened, 1);
+    assert.equal(launches, 1);
     assert.deepEqual(closed, ["workbench.action.closeSidebar"]);
-    await visibility({ visible: true });
-    dock();
-    assert.equal(opened, 1);
-    assert.equal(revealed, 2);
-    context.dashboardPanel = undefined;
-    dock();
-    assert.equal(opened, 2);
+    assert.equal(commands.size, 2);
+    assert.equal(
+      commands.get("devdashboardv1.dock"),
+      commands.get("devdashboardv1.open"),
+    );
+    commands.get("devdashboardv1.open")?.();
+    assert.equal(launches, 2);
   });
   void it("contributes a native dockable dashboard with a packaged generic icon", () => {
     const manifest = readManifest();
@@ -156,7 +146,7 @@ void describe("Extension manifest", () => {
     assert.match(host, /createTreeView<vscode.TreeItem>/u);
     assert.match(host, /if \(!visible\) return/u);
     assert.match(host, /executeCommand\("workbench.action.closeSidebar"\)/u);
-    assert.match(host, /dashboardPanel\.reveal\(vscode.ViewColumn.One\)/u);
+    assert.match(host, /panel\.reveal\(panel\.viewColumn, false\)/u);
     assert.doesNotMatch(host, /registerWebviewViewProvider|dockedView/u);
   });
   void it("provides native database snapshot and restore commands", () => {
@@ -171,7 +161,7 @@ void describe("Extension manifest", () => {
       );
     }
   });
-  void it("activates onboarding after startup and provides a replay command", () => {
+  void it("activates the dashboard after startup and provides a replay command", () => {
     const manifest = readManifest();
     assert.ok(manifest.activationEvents?.includes("onStartupFinished"));
     assert.ok(
