@@ -3,6 +3,7 @@ import { afterEach, describe, it } from "node:test";
 
 import {
   FetchJiraClient,
+  FetchJiraClientFactory,
   JiraRequestError,
 } from "../../src/infrastructure/jira/fetchJiraClient";
 
@@ -71,7 +72,7 @@ void describe("Jira REST provider", () => {
           ? { type: "basic", email: "fake@example.test", token: "fake-token" }
           : { type: "bearer", token: "fake-token" },
       );
-      const result = await client.searchBoard("project = DEV", 2);
+      const result = await client.searchBoard("project = DEV", 2, true);
       assert.equal(bodies.length, 2);
       assert.deepEqual(
         result.issues.map((issue) => issue.id),
@@ -85,7 +86,6 @@ void describe("Jira REST provider", () => {
       assert.equal(bodies[1]?.jql, "project = DEV");
       assert.ok((bodies[0]?.fields as string[]).includes("customfield_123"));
       assert.equal(result.issues[0]?.project, "Developer tools");
-      assert.deepEqual(result.issues[0]?.openSprints, ["Current sprint"]);
       assert.deepEqual(result.issues[0]?.activeSprints, [
         {
           id: "1",
@@ -95,6 +95,88 @@ void describe("Jira REST provider", () => {
         },
       ]);
     }
+  });
+
+  void it("reuses successful sprint field discovery and scopes it to the credential", async () => {
+    const fieldRequests: string[] = [];
+    const searchFields: string[][] = [];
+    globalThis.fetch = (input, init) => {
+      assert.equal(typeof input, "string");
+      if ((input as string).endsWith("/field")) {
+        const auth = new Headers(init?.headers).get("authorization")!;
+        fieldRequests.push(auth);
+        return Promise.resolve(
+          Response.json([
+            {
+              id:
+                auth === "Bearer fake-first"
+                  ? "customfield_1"
+                  : "customfield_2",
+              schema: { custom: "com.pyxis.greenhopper.jira:gh-sprint" },
+            },
+          ]),
+        );
+      }
+      searchFields.push(
+        (JSON.parse(init!.body as string) as { fields: string[] }).fields,
+      );
+      return Promise.resolve(Response.json({ issues: [] }));
+    };
+    const factory = new FetchJiraClientFactory();
+    const base = "https://jira.example.test";
+    const first = { type: "bearer", token: "fake-first" } as const;
+    await Promise.all([
+      factory.create(base, first).searchBoard!(undefined, 1, true),
+      factory.create(base, first).searchBoard!(undefined, 1, true),
+    ]);
+    await factory.create(base, first).searchBoard!(undefined, 1);
+    await factory.create(base, { type: "bearer", token: "fake-second" })
+      .searchBoard!(undefined, 1, true);
+    assert.deepEqual(fieldRequests, [
+      "Bearer fake-first",
+      "Bearer fake-second",
+    ]);
+    assert.deepEqual(
+      searchFields.map((fields) =>
+        fields.filter((field) => field.startsWith("customfield_")),
+      ),
+      [["customfield_1"], ["customfield_1"], [], ["customfield_2"]],
+    );
+  });
+
+  void it("falls back to ordinary issue search when sprint field discovery fails", async () => {
+    let fieldRequests = 0;
+    const searchFields: string[][] = [];
+    globalThis.fetch = (input, init) => {
+      assert.equal(typeof input, "string");
+      if ((input as string).endsWith("/field")) {
+        fieldRequests++;
+        assert.ok(init?.signal);
+        return Promise.resolve(
+          fieldRequests === 1
+            ? new Response(null, { status: 503 })
+            : Response.json([
+                {
+                  id: "customfield_1",
+                  schema: { custom: "com.pyxis.greenhopper.jira:gh-sprint" },
+                },
+              ]),
+        );
+      }
+      searchFields.push(
+        (JSON.parse(init!.body as string) as { fields: string[] }).fields,
+      );
+      return Promise.resolve(Response.json({ issues: [] }));
+    };
+    const client = new FetchJiraClient("https://jira.example.test", {
+      type: "bearer",
+      token: "fake-token",
+    });
+    await client.searchBoard(undefined, 1, true);
+    await client.searchBoard(undefined, 1, true);
+    assert.equal(fieldRequests, 2);
+    assert.equal(searchFields[0]?.includes("customfield_1"), false);
+    assert.equal(searchFields[1]?.includes("customfield_1"), true);
   });
 
   void it("loads paginated Cloud saved filters, deduplicates and rejects unsafe IDs", async () => {

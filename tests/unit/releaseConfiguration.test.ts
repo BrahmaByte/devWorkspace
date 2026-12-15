@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { spawnSync } from "node:child_process";
 
@@ -18,6 +20,41 @@ const lockfile = JSON.parse(readFileSync("package-lock.json", "utf8")) as {
   readonly version: string;
   readonly packages: Readonly<Record<string, { readonly version?: string }>>;
 };
+
+void it("rejects a local ZIP compression method that disagrees with the central directory", () => {
+  const directory = mkdtempSync(join(tmpdir(), "dashboard-vsix-check-"));
+  try {
+    const path = join(directory, "header-mismatch.vsix");
+    // One empty entry named "x". The local header says stored and the directory says deflated.
+    const local = Buffer.alloc(31);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(1, 26);
+    local.write("x", 30);
+    const central = Buffer.alloc(47);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(8, 10);
+    central.writeUInt16LE(1, 28);
+    central.write("x", 46);
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(1, 8);
+    end.writeUInt16LE(1, 10);
+    end.writeUInt32LE(central.length, 12);
+    end.writeUInt32LE(local.length, 16);
+    writeFileSync(path, Buffer.concat([local, central, end]));
+    const result = spawnSync(
+      process.execPath,
+      ["scripts/verify-vsix.mjs", path],
+      {
+        encoding: "utf8",
+      },
+    );
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /mismatched local compression method/u);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 void describe("Release validation configuration", () => {
   void it("keeps source line endings consistent in Windows checkouts", () => {

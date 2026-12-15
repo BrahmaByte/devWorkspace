@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import type {
   JiraClient,
   JiraClientFactory,
@@ -23,14 +25,30 @@ import { formatJiraDescription } from "../http/richText";
 import { sanitizeConfluenceHtml } from "../confluence/fetchConfluenceClient";
 
 type JsonRecord = Record<string, unknown>;
+type SprintFieldCache = {
+  entry?: {
+    key: string;
+    expiresAt: number;
+    fields: Promise<readonly string[]>;
+  };
+};
+const sprintFieldTimeoutMs = 1_500;
+const sprintFieldCacheMs = 15 * 60_000;
 
 export class FetchJiraClientFactory implements JiraClientFactory {
+  private readonly sprintFields: SprintFieldCache = {};
+
   public constructor(
     private readonly transport: VscodeHttpTransport = new VscodeHttpTransport(),
   ) {}
 
   public create(baseUrl: string, credential: AtlassianCredential): JiraClient {
-    return new FetchJiraClient(baseUrl, credential, this.transport);
+    return new FetchJiraClient(
+      baseUrl,
+      credential,
+      this.transport,
+      this.sprintFields,
+    );
   }
 }
 
@@ -45,6 +63,7 @@ export class FetchJiraClient implements JiraClient {
     private readonly baseUrl: string,
     private readonly credential: AtlassianCredential,
     private readonly transport: VscodeHttpTransport = new VscodeHttpTransport(),
+    private readonly sprintFieldCache: SprintFieldCache = {},
   ) {}
 
   public async getCurrentUser(): Promise<JiraUser> {
@@ -116,27 +135,54 @@ export class FetchJiraClient implements JiraClient {
     return (await this.search(query, 1)).issues;
   }
 
-  public async searchBoard(query: string | undefined, pages: number) {
-    const sprintFields = await this.request(
+  public async searchBoard(
+    query: string | undefined,
+    pages: number,
+    includeSprints = false,
+  ) {
+    const fields = includeSprints ? await this.getSprintFields() : [];
+    return this.search(query, pages, fields);
+  }
+
+  private getSprintFields(): Promise<readonly string[]> {
+    const key = createHash("sha256")
+      .update(
+        JSON.stringify([this.baseUrl, authorizationHeader(this.credential)]),
+      )
+      .digest("hex");
+    const cached = this.sprintFieldCache.entry;
+    if (cached?.key === key && cached.expiresAt > Date.now())
+      return cached.fields;
+
+    const fields = this.request(
       `/rest/api/${this.apiVersion}/field`,
-      {},
+      { signal: AbortSignal.timeout(sprintFieldTimeoutMs) },
       true,
     )
-      .then(({ values }) =>
-        Array.isArray(values)
-          ? values.flatMap((field) =>
-              isRecord(field) &&
-              isRecord(field.schema) &&
-              field.schema.custom === "com.pyxis.greenhopper.jira:gh-sprint" &&
-              typeof field.id === "string" &&
-              /^customfield_\d{1,20}$/u.test(field.id)
-                ? [field.id]
-                : [],
-            )
-          : [],
-      )
-      .catch(() => []);
-    return this.search(query, pages, [...new Set(sprintFields)].slice(0, 10));
+      .then(({ values }) => {
+        if (!Array.isArray(values)) throw new Error("Invalid Jira field list.");
+        const ids = values.flatMap((field) =>
+          isRecord(field) &&
+          isRecord(field.schema) &&
+          field.schema.custom === "com.pyxis.greenhopper.jira:gh-sprint" &&
+          typeof field.id === "string" &&
+          /^customfield_\d{1,20}$/u.test(field.id)
+            ? [field.id]
+            : [],
+        );
+        return [...new Set(ids)].slice(0, 10);
+      })
+      .catch(() => {
+        if (this.sprintFieldCache.entry?.fields === fields)
+          delete this.sprintFieldCache.entry;
+        return [];
+      });
+    this.sprintFieldCache.entry = {
+      key,
+      expiresAt: Date.now() + sprintFieldCacheMs,
+      fields,
+    };
+    return fields;
   }
 
   private async search(
@@ -451,7 +497,6 @@ function toIssue(
         })
       : [];
   });
-  const openSprints = [...new Set(activeSprints.map((sprint) => sprint.name))];
   const statusCategory =
     isRecord(status) && isRecord(status.statusCategory)
       ? status.statusCategory.key
@@ -475,7 +520,7 @@ function toIssue(
     project.name.length <= 200
       ? { project: project.name.trim() }
       : {}),
-    ...(openSprints.length ? { openSprints, activeSprints } : {}),
+    ...(activeSprints.length ? { activeSprints } : {}),
     ...(statusCategory === "new" ||
     statusCategory === "indeterminate" ||
     statusCategory === "done"

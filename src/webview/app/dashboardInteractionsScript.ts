@@ -29,7 +29,7 @@ export const dashboardInteractionsStyles = String.raw`
 .home-sprint{display:grid;gap:.55rem;padding:.65rem .75rem;border:1px solid var(--border);border-radius:.6rem;background:var(--panel);min-width:0;margin-bottom:.2rem}
 .home-sprint-heading,.home-sprint-label{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.2rem .6rem}
 .home-sprint-heading strong{font-size:.84rem;overflow-wrap:anywhere}
-.home-sprint-heading time,.home-sprint-label{font-size:.73rem;color:var(--muted)}
+.home-sprint-heading time,.home-sprint-label{font-size:.73rem;color:var(--muted);overflow-wrap:anywhere}
 .home-sprint-metrics{display:grid;gap:.5rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
 .home-sprint-metric{display:grid;grid-template-rows:1fr auto;gap:.3rem;min-width:0}
 .home-sprint progress{display:block;width:100%;height:.42rem;border:0;border-radius:999px;overflow:hidden;appearance:none;--sprint-color:#159d89;background:var(--panel2);box-shadow:inset 0 0 0 1px var(--border)}
@@ -55,13 +55,40 @@ const jiraDefaultQuery=${JSON.stringify(defaultJiraBoardJql)};
 const jiraJqlFields={project:"project",parentKey:"parent",assignee:"assignee",status:"status",issueType:"issuetype",labels:"labels"};
 const jiraOpenSprintClause="sprint in openSprints()";
 const quoteJiraValue=value=>'"'+value.replace(/[\r\n\0]/gu," ").replace(/["\\]/gu,"\\$&")+'"';
+function jiraRequiresOpenSprint(predicate){
+  const tokens=predicate.match(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[a-z][\w]*|[^\s]/giu)||[];
+  const requiresOpenSprint=part=>{
+    let depth=0,start=0,wrapped=part[0]==="(";
+    const conjuncts=[];
+    for(const [index,token] of part.entries()){
+      if(token==="(")depth++;
+      else if(token===")"){
+        depth--;
+        if(depth===0&&wrapped){
+          if(index===part.length-1)return requiresOpenSprint(part.slice(1,-1));
+          wrapped=false;
+        }
+      }else if(depth===0&&token.toLowerCase()==="or")return false;
+      else if(depth===0&&token.toLowerCase()==="and"){
+        conjuncts.push(part.slice(start,index));
+        start=index+1;
+      }
+    }
+    if(!conjuncts.length)
+      return /^(?:sprint|"sprint"|'sprint') in opensprints \( \)$/iu.test(part.join(" "));
+    return [...conjuncts,part.slice(start)].some(requiresOpenSprint);
+  };
+  return requiresOpenSprint(tokens);
+}
 function buildJiraFilterQuery(base, selections, issues){
   const query=base.trim()||jiraDefaultQuery;
+  const order=[...query.matchAll(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(\border\s+by\b)/giu)].find(match=>match[1]);
+  const predicate=(order?query.slice(0,order.index):query).trim();
   const clauses=[];
   for(const [field,values] of Object.entries(selections)){
     if(!values.length)continue;
     if(field==="openSprints"){
-      if(query!==jiraDefaultQuery)clauses.push(jiraOpenSprintClause);
+      if(!jiraRequiresOpenSprint(predicate))clauses.push(jiraOpenSprintClause);
       continue;
     }
     if(!Object.hasOwn(jiraJqlFields,field))continue;
@@ -79,8 +106,6 @@ function buildJiraFilterQuery(base, selections, issues){
     if(alternatives.length)clauses.push(alternatives.length===1?alternatives[0]:"("+alternatives.join(" OR ")+")");
   }
   if(!clauses.length)return selections.openSprints?.length?query:base;
-  const order=[...query.matchAll(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(\border\s+by\b)/giu)].find(match=>match[1]);
-  const predicate=(order?query.slice(0,order.index):query).trim();
   return [predicate?"("+predicate+")":"",...clauses].filter(Boolean).join(" AND ")+(order?" "+query.slice(order.index):"");
 }
 function updateJiraFilterQuery(){
@@ -200,8 +225,15 @@ function renderHomeSprint(sprints){
   const hoursLeft=(end-now)/3600000;
   const timeLeft=!Number.isFinite(end)?"Unavailable":hoursLeft<=0?"Ended":hoursLeft<=24?"Under 1 day left":Math.ceil(hoursLeft/24)+" days left";
   metric("Sprint time",timeLeft,now-start,end-start,hoursLeft<=0?"late":hoursLeft<=48?"soon":"time");
-  metric("Assigned tasks",(sprint.total-sprint.done)+" of "+sprint.total+" left",sprint.done,sprint.total,"tasks");
+  const remaining=sprint.total-sprint.done;
+  metric(sprint.partial?"Loaded sprint tasks":"Assigned tasks",remaining+" of "+sprint.total+" left",sprint.done,sprint.total,"tasks");
   section.append(heading,metrics);
+  if(sprint.partial){
+    const note=document.createElement("small");
+    note.className="home-sprint-label";
+    note.textContent="Jira has more results. Sprint totals may be higher.";
+    section.append(note);
+  }
   return section;
 }
 function renderRecentJira(issues,message,sprints=[]){

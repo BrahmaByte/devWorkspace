@@ -35,6 +35,7 @@ export interface JiraSprint {
 export interface JiraSprintProgress extends JiraSprint {
   readonly total: number;
   readonly done: number;
+  readonly partial?: true;
 }
 
 export interface JiraIssue {
@@ -44,7 +45,6 @@ export interface JiraIssue {
   readonly status: string;
   readonly statusCategory?: "new" | "indeterminate" | "done";
   readonly project?: string;
-  readonly openSprints?: readonly string[];
   readonly activeSprints?: readonly JiraSprint[];
   readonly updatedAt: string;
   readonly description?: string;

@@ -356,7 +356,19 @@ void describe("Jira integration", () => {
         })),
       );
     };
-    factory.create = () => client;
+    let hasMore = false;
+    factory.create = () =>
+      Object.assign(client, {
+        async searchBoard(
+          query: string,
+          pages: number,
+          includeSprints: boolean,
+        ) {
+          assert.equal(pages, 1);
+          assert.equal(includeSprints, true);
+          return { issues: await client.searchIssues(query), hasMore };
+        },
+      });
     const recent = await service.getRecentIssues();
     const queryCount = factory.queries.length;
     assert.deepEqual(
@@ -378,6 +390,15 @@ void describe("Jira integration", () => {
         done: 1,
       },
     ]);
+    hasMore = true;
+    const partial = await service.getRecentIssues();
+    assert.deepEqual(partial.sprints, [
+      { ...recent.sprints[0], partial: true },
+    ]);
+    assert.deepEqual(
+      (await service.getRecentIssues(false)).sprints,
+      partial.sprints,
+    );
     assert.equal(recent.issues[0]?.status, "Done");
     assert.equal(
       factory.queries.at(-1),

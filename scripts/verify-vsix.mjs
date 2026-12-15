@@ -27,6 +27,7 @@ const entries = new Map();
 for (let index = 0; index < entryCount; index += 1) {
   if (archive.readUInt32LE(offset) !== signatures.central)
     throw new Error("VSIX central directory is malformed.");
+  const flags = archive.readUInt16LE(offset + 8);
   const method = archive.readUInt16LE(offset + 10);
   const checksum = archive.readUInt32LE(offset + 16);
   const compressedSize = archive.readUInt32LE(offset + 20);
@@ -40,6 +41,7 @@ for (let index = 0; index < entryCount; index += 1) {
     .toString("utf8");
   if (entries.has(name)) throw new Error(`VSIX has duplicate entry ${name}.`);
   entries.set(name, {
+    flags,
     method,
     checksum,
     compressedSize,
@@ -48,6 +50,54 @@ for (let index = 0; index < entryCount; index += 1) {
   });
   offset += 46 + nameLength + extraLength + commentLength;
 }
+
+const readEntry = (name) => {
+  const entry = entries.get(name);
+  if (!entry) throw new Error(`VSIX entry ${name} was not found.`);
+  const local = entry.localOffset;
+  if (archive.readUInt32LE(local) !== signatures.local)
+    throw new Error(`VSIX entry ${name} has an invalid local header.`);
+  if (archive.readUInt16LE(local + 8) !== entry.method)
+    throw new Error(
+      `VSIX entry ${name} has a mismatched local compression method.`,
+    );
+  if (archive.readUInt16LE(local + 6) !== entry.flags)
+    throw new Error(`VSIX entry ${name} has mismatched local flags.`);
+  // With a data descriptor, writers can leave these local fields unset.
+  if (
+    !(entry.flags & 8) &&
+    (archive.readUInt32LE(local + 14) !== entry.checksum ||
+      archive.readUInt32LE(local + 18) !== entry.compressedSize ||
+      archive.readUInt32LE(local + 22) !== entry.uncompressedSize)
+  )
+    throw new Error(`VSIX entry ${name} has mismatched local size or CRC.`);
+  const nameLength = archive.readUInt16LE(local + 26);
+  const extraLength = archive.readUInt16LE(local + 28);
+  const localName = archive.toString(
+    "utf8",
+    local + 30,
+    local + 30 + nameLength,
+  );
+  if (localName !== name)
+    throw new Error(`VSIX entry ${name} has a mismatched local filename.`);
+  const start = local + 30 + nameLength + extraLength;
+  const compressed = archive.subarray(start, start + entry.compressedSize);
+  const contents =
+    entry.method === 0
+      ? compressed
+      : entry.method === 8
+        ? inflateRawSync(compressed)
+        : undefined;
+  if (
+    !contents ||
+    contents.length !== entry.uncompressedSize ||
+    crc32(contents) !== entry.checksum
+  )
+    throw new Error(`VSIX entry ${name} could not be verified.`);
+  return contents;
+};
+
+for (const name of entries.keys()) readEntry(name);
 
 const required = [
   "extension.vsixmanifest",
@@ -83,40 +133,6 @@ if (forbidden.length)
   throw new Error(
     `VSIX contains release-excluded files: ${forbidden.join(", ")}`,
   );
-
-const readEntry = (name) => {
-  const entry = entries.get(name);
-  if (!entry) throw new Error(`VSIX entry ${name} was not found.`);
-  const local = entry.localOffset;
-  if (archive.readUInt32LE(local) !== signatures.local)
-    throw new Error(`VSIX entry ${name} has an invalid local header.`);
-  const nameLength = archive.readUInt16LE(local + 26);
-  const extraLength = archive.readUInt16LE(local + 28);
-  const localName = archive.toString(
-    "utf8",
-    local + 30,
-    local + 30 + nameLength,
-  );
-  if (localName !== name)
-    throw new Error(`VSIX entry ${name} has a mismatched local filename.`);
-  const start = local + 30 + nameLength + extraLength;
-  const compressed = archive.subarray(start, start + entry.compressedSize);
-  const contents =
-    entry.method === 0
-      ? compressed
-      : entry.method === 8
-        ? inflateRawSync(compressed)
-        : undefined;
-  if (
-    !contents ||
-    contents.length !== entry.uncompressedSize ||
-    crc32(contents) !== entry.checksum
-  )
-    throw new Error(`VSIX entry ${name} could not be verified.`);
-  return contents;
-};
-
-for (const name of entries.keys()) readEntry(name);
 
 const packagedManifest = JSON.parse(
   readEntry("extension/package.json").toString("utf8"),

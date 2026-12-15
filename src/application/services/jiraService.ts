@@ -25,6 +25,7 @@ export interface JiraClient {
   searchBoard?(
     query: string | undefined,
     pages: number,
+    includeSprints?: boolean,
   ): Promise<{
     issues: readonly JiraIssue[];
     hasMore: boolean;
@@ -89,9 +90,10 @@ export class JiraService {
     client: JiraClient,
     filter: string,
     pages: number,
+    includeSprints = false,
   ) {
     if (client.searchBoard)
-      return client.searchBoard(filter || undefined, pages);
+      return client.searchBoard(filter || undefined, pages, includeSprints);
     return {
       issues: filter
         ? await client.searchIssues(filter)
@@ -155,10 +157,11 @@ export class JiraService {
         connection.baseUrl,
         deserializeCredential(stored),
       );
-      const { issues } = await this.boardResults(
+      const { issues, hasMore } = await this.boardResults(
         client,
         "assignee = currentUser() ORDER BY updated DESC",
         1,
+        true,
       );
       if (
         generation !== this.recentGeneration ||
@@ -190,6 +193,7 @@ export class JiraService {
             endDate: sprint.endDate ?? previous?.endDate,
             total: (previous?.total ?? 0) + 1,
             done: (previous?.done ?? 0) + Number(done),
+            ...(hasMore ? { partial: true as const } : {}),
           });
         }
       }

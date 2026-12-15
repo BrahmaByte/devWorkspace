@@ -149,6 +149,54 @@ void describe("dashboard interactions", () => {
       ),
       '(assignee = currentUser() AND sprint in openSprints()) AND (assignee in ("account-1") OR assignee IS EMPTY) AND status in ("Needs \\"review\\"") ORDER BY updated DESC',
     );
+    const longPrefix =
+      'project = DEV AND sprint in openSprints() AND summary ~ "';
+    const longQuery = longPrefix + "x".repeat(479 - longPrefix.length) + '"';
+    for (const query of [
+      longQuery,
+      "((project = DEV AND Sprint IN openSprints())) ORDER BY Rank ASC",
+      "(project = DEV AND sprint in openSprints()) AND status = Open",
+      'project = DEV AND "Sprint" in openSprints()',
+    ]) {
+      assert.equal(
+        runInContext(
+          `buildJiraFilterQuery(${JSON.stringify(query)},{openSprints:["Open sprints"]},[])`,
+          context,
+        ),
+        query,
+      );
+    }
+    for (const query of [
+      "project = DEV OR sprint in openSprints()",
+      "project = DEV AND (sprint in openSprints() OR status = Open)",
+      'summary ~ "sprint in openSprints()"',
+      "NOT (sprint in openSprints())",
+    ]) {
+      assert.equal(
+        runInContext(
+          `buildJiraFilterQuery(${JSON.stringify(query)},{openSprints:["Open sprints"]},[])`,
+          context,
+        ),
+        `(${query}) AND sprint in openSprints()`,
+      );
+    }
+    const partialSprint = runInContext(
+      'renderHomeSprint([{name:"Sprint",total:8,done:8,partial:true}])',
+      context,
+    ) as Element;
+    assert.ok(
+      flatten(partialSprint).some(
+        (element) =>
+          element.textContent === "Loaded sprint tasks · 0 of 8 left",
+      ),
+    );
+    assert.ok(
+      flatten(partialSprint).some(
+        (element) =>
+          element.textContent ===
+          "Jira has more results. Sprint totals may be higher.",
+      ),
+    );
     runInContext("jiraBoardSelections={}", context);
     const renderLine = createWebviewHtml("vscode-webview://test")
       .split("\n")
