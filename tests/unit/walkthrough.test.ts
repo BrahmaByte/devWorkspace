@@ -53,6 +53,7 @@ void describe("Dashboard walkthrough", () => {
     class Element {
       public className = "";
       public textContent = "";
+      public title = "";
       public hidden = false;
       public disabled = false;
       public dataset = { view: "" };
@@ -135,6 +136,7 @@ void describe("Dashboard walkthrough", () => {
       iconButton: (_icon: string, label: string, action: () => void) => {
         const element = new Element();
         element.setAttribute("data-icon", _icon);
+        element.title = label;
         element.setAttribute("aria-label", label);
         element.addEventListener("click", action);
         return element;
@@ -157,6 +159,10 @@ void describe("Dashboard walkthrough", () => {
       "Show starter guide",
     );
     const [, back, next] = panel.children[3]!.children;
+    assert.equal(back!.attributes.get("data-icon"), "back");
+    assert.equal(back!.attributes.get("aria-label"), "Previous guide step");
+    assert.equal(back!.title, "Previous guide step");
+    assert.equal(back!.textContent, "");
     assert.equal(panel.hidden, true);
     send("invalid");
     assert.equal(panel.hidden, true);

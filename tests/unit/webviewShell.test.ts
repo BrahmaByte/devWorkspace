@@ -525,7 +525,7 @@ void describe("Webview shell", () => {
     assert.match(html, /id="jira-reader" class="reader-dialog/u);
     assert.match(
       html,
-      /id="jira-reader-back"[^>]+aria-label="Back to Work board"[^>]*><svg[^>]*><use href="#i-back"\/><\/svg>Back<\/button><h2 id="jira-reader-title"/u,
+      /id="jira-reader-back"[^>]+aria-label="Back to Work board"[^>]*><svg[^>]*><use href="#i-back"\/><\/svg><\/button><h2 id="jira-reader-title"/u,
     );
     assert.match(
       html,
@@ -590,7 +590,7 @@ void describe("Webview shell", () => {
     assert.match(html, /aria-label="Global search"/);
     assert.match(
       html,
-      /id="global-search-back"[^>]+aria-label="Back from search"/u,
+      /id="global-search-back"[^>]+aria-label="Back from search" title="Back from search"><svg[^>]*><use href="#i-back"\/><\/svg><\/button>/u,
     );
     assert.match(html, /type:"search\.query"/);
     assert.match(html, /type:"search\.open"/);
