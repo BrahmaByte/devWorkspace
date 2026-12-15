@@ -12,7 +12,7 @@ const tourSteps=[
  {page:"settings",title:"Import a JSON calendar",text:"In Local JSON calendars, choose Meetings and events or Yearly holidays and select a file. On Calendar, open Filters to choose a source or refresh it."},
  {page:"workspace",title:"Open projects and repositories",text:"Add a folder in Project launcher and choose an IDE when opening it. In GitHub repositories, refresh, select an owner, and clone a repository into a local folder."},
  {page:"notes",title:"Write a note",text:"Use the new-note icon and start typing. Notes save automatically. Select an existing note to edit it."},
- {page:"knowledge",title:"Read and bookmark Confluence pages",text:"Search for a page and select a result to read it. Use Focus Reader for a full-screen view or the bookmark icon to save a reference in Notes."},
+ {page:"knowledge",title:"Read and bookmark Confluence pages",text:"Search for a page and select a result to read it. Use the document icon to open Focus Reader or the bookmark icon to save a reference in Notes."},
  {page:"search",title:"Find saved work",text:"Use Search to find notes, projects, commands, and cached Jira or Confluence entries. Select the back arrow or press Escape to return to the previous page."}
 ];
 // Keep these highlights aligned with the published version's release notes.

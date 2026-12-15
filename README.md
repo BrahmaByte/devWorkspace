@@ -28,7 +28,7 @@ A local-first dashboard for Jira, Confluence, and daily planning in VS Code on W
 | **Calendar** | Switch between Day, Week, Month, and Year. Click a date or time slot to add a plan, holiday, or leave. Use **Filters** to choose a source or entry type. |
 | **Workspace** | Open saved projects in VS Code or an IDE configured in **Settings → Development**. Save command shortcuts with an optional terminal folder, browse GitHub repositories, or search user environment variable names. |
 | **Notes** | Create, search, and edit local notes. Edits save as you type. |
-| **Knowledge** | Search Confluence by title, text, or label. Select a result to read it, open **Focus Reader** for a table of contents, or bookmark it in Notes. Open interactive macros in the browser. |
+| **Knowledge** | Search Confluence by title, text, or label. Select a result to read it, use the document icon to open **Focus Reader** with a table of contents, or bookmark it in Notes. Open interactive macros in the browser. |
 
 Open global search from the header or press **Ctrl+Alt+K** (**Cmd+Alt+K** on macOS). Use the back arrow or **Esc** to return. Hover over buttons for hints. Use the header theme and full-screen buttons, the bottom-right zoom controls, and card grips to arrange your dashboard.
 

@@ -512,6 +512,12 @@ void describe("Webview shell", () => {
     );
     assert.match(html, /readerPageId!==documentData\.page\.id/u);
     assert.match(html, /data-reader-media/u);
+    assert.match(html, /<symbol id="i-reader"/u);
+    assert.match(
+      html,
+      /iconButton\("reader","Open "\+page\.title\+" in Focus Reader"/u,
+    );
+    assert.match(html, /fullscreenToggle=iconButton\("focus"/u);
     assert.match(html, /iconButton\("bookmark"/u);
     assert.match(html, /iconButton\("external","Open "\+page\.title/u);
     assert.match(html, /Created by|Updated by|Version|Page ID/u);
