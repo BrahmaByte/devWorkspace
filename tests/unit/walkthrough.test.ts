@@ -39,8 +39,8 @@ void describe("Dashboard walkthrough", () => {
     assert.match(html, /\.walkthrough\[hidden\]\{display:none\}/u);
     assert.doesNotMatch(walkthroughScript, /innerHTML|fetch\(|eval\(/u);
     assert.doesNotMatch(walkthroughScript, /Set a reminder/u);
-    assert.match(walkthroughScript, /Work Deck: Open Dashboard/u);
-    assert.match(walkthroughScript, /Read sprint progress at a glance/u);
+    assert.match(walkthroughScript, /Work Deck opens in the editor/u);
+    assert.match(walkthroughScript, /Spot scheduling conflicts/u);
     assert.doesNotMatch(walkthroughScript, /Find settings by category/u);
     const script = /<script nonce="[^"]+">([\s\S]*?)<\/script>/u.exec(
       html,
@@ -191,15 +191,18 @@ void describe("Dashboard walkthrough", () => {
     assert.equal(panel.hidden, true);
     assert.equal(page, "notes");
     send("update");
-    assert.match(panel.children[0]!.textContent, /What's new.*1 of 2/u);
-    assert.equal(page, "home");
-    assert.match(panel.children[2]!.textContent, /Work Deck: Open Dashboard/u);
-    next!.click();
+    assert.match(panel.children[0]!.textContent, /What's new.*1 of 3/u);
     assert.equal(page, "home");
     assert.match(
       panel.children[2]!.textContent,
-      /sprint timing and issue status/u,
+      /when your VS Code window starts/u,
     );
+    next!.click();
+    assert.equal(page, "home");
+    assert.match(panel.children[2]!.textContent, /Overlapping meeting/u);
+    next!.click();
+    assert.equal(page, "calendar");
+    assert.match(panel.children[2]!.textContent, /Leave balances/u);
     assert.equal(next!.textContent, "Finish");
     next!.click();
     assert.equal(page, "notes");

@@ -1,0 +1,7 @@
+Work Deck 0.1.31
+
+- Work Deck opens in the foreground when a VS Code window starts. Dashboard commands reuse the same tab.
+- Today’s schedule marks overlapping meetings and handles duplicate imports and daylight-saving time changes.
+- Leave balances follows the Planner year. Calendar and Settings card controls line up with their headings.
+- Recent Jira tasks shows full days left in the sprint and uses the shorter Sprint tasks label.
+- Confluence fits narrow editor panes, and Focus Reader has its own icon.

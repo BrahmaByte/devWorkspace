@@ -17,8 +17,9 @@ const tourSteps=[
 ];
 // Keep these highlights aligned with the published version's release notes.
 const updateSteps=[
- {page:"home",title:"Open Work Deck",text:"Use the Work Deck icon in the Activity Bar or run Work Deck: Open Dashboard from the Command Palette."},
- {page:"home",title:"Read sprint progress at a glance",text:"Check the sprint deadline and progress bars in Recent Jira tasks. Use the legends to read sprint timing and issue status."}
+ {page:"home",title:"Start in Work Deck",text:"Work Deck opens in the editor when your VS Code window starts. Use the Activity Bar icon to return to the same tab."},
+ {page:"home",title:"Spot scheduling conflicts",text:"Look for Overlapping meeting in Today's schedule. Recent Jira tasks shows full days remaining in your sprint."},
+ {page:"calendar",title:"Check another year's leave balance",text:"Switch the Planner to Year and use the arrows to change years. Leave balances follows the year you select."}
 ];
 const walkthroughPanel=document.createElement("section"),walkthroughProgress=document.createElement("div"),walkthroughTitle=document.createElement("h2"),walkthroughText=document.createElement("p"),walkthroughActions=document.createElement("div");
 walkthroughPanel.className="walkthrough";walkthroughPanel.hidden=true;walkthroughPanel.tabIndex=-1;walkthroughPanel.setAttribute("role","region");walkthroughPanel.setAttribute("aria-labelledby","walkthrough-title");walkthroughTitle.id="walkthrough-title";walkthroughProgress.className="walkthrough-progress";walkthroughProgress.setAttribute("aria-live","polite");walkthroughActions.className="walkthrough-actions";
