@@ -528,6 +528,50 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
     get("#calendar-totals").children[0]?.children[3]?.textContent,
     "20",
   );
+  onMessage({ data: { type: "calendar.state", state } });
+  assert.equal(
+    get("#calendar-totals-heading").textContent,
+    `Leave balances · ${year}`,
+  );
+  get("#calendar-next").fire("click");
+  assert.equal(
+    get("#calendar-totals-heading").textContent,
+    `Leave balances · ${year + 1}`,
+  );
+  assert.equal(get("#calendar-totals").children.length, 0);
+  assert.equal(
+    get("#calendar-balances-empty").textContent,
+    "Loading leave balances…",
+  );
+  assert.ok(
+    requests.some(
+      (request) =>
+        request.type === "calendar.refresh" && request.year === year + 1,
+    ),
+  );
+  onMessage({
+    data: {
+      type: "calendar.state",
+      state: { ...state, year: year + 1, entries: [] },
+    },
+  });
+  assert.equal(
+    get("#calendar-totals").children[0]?.children[2]?.textContent,
+    "0",
+  );
+  assert.equal(
+    get("#calendar-totals").children[0]?.children[3]?.textContent,
+    "20",
+  );
+  get("#calendar-prev").fire("click");
+  assert.equal(
+    get("#calendar-totals-heading").textContent,
+    `Leave balances · ${year}`,
+  );
+  assert.equal(
+    get("#calendar-totals").children[0]?.children[3]?.textContent,
+    "18",
+  );
   const yearDate = months[0]!.children[1]!.children.find(
     (day) => !!day.listeners.get("click"),
   )!;

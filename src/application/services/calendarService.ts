@@ -109,6 +109,7 @@ export class CalendarService {
         .filter(
           (entry) =>
             entry.kind === "leave" &&
+            entry.startDate.slice(0, 4) === input.startDate.slice(0, 4) &&
             entry.id !== input.id &&
             entry.leaveTypeId === leaveType.id,
         )

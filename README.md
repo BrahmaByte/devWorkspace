@@ -51,7 +51,7 @@ Enter credentials in the masked VS Code prompts. They are stored in VS Code Secr
 ## Plan time and leave
 
 - In **Leave manager**, set a type, color, and optional annual allowance. Select dates in the Planner to calculate leave automatically. **Half day** uses one date. Uncheck **Include weekends** to skip Saturdays and Sundays.
-- Leave and holidays cannot overlap each other. Plans can share a date. **Leave balances** tracks usage for the selected year and updates when you edit or delete leave. Split cross-year leave into separate entries.
+- Leave and holidays cannot overlap each other. Plans can share a date. **Leave balances** follows the Planner year. Each year starts with the full allowance, then deducts only leave booked in that year. Split cross-year leave into separate entries.
 - In **Settings → Local JSON calendars**, select **Meetings and events** or **Yearly holidays**, then use the plus button to choose a file. Imports are read-only. Files refresh when the dashboard opens and every five minutes while it stays open. Use **Planner → Filters** to choose or refresh a source.
 
 ### JSON examples
