@@ -42,12 +42,18 @@ void describe("Jira REST provider", () => {
             project: { key: "DEV", name: "Developer tools" },
             customfield_123: cloud
               ? [
-                  { state: "active", name: "Current sprint" },
+                  {
+                    id: 1,
+                    state: "active",
+                    name: "Current sprint",
+                    startDate: "2026-01-01T00:00:00Z",
+                    endDate: "2026-01-15T00:00:00Z",
+                  },
                   { state: "closed", name: "Past sprint" },
                   { state: "future", name: "Next sprint" },
                 ]
               : [
-                  "com.atlassian.greenhopper.service.sprint.Sprint@1[id=1,state=ACTIVE,name=Current sprint,goal=Demo]",
+                  "com.atlassian.greenhopper.service.sprint.Sprint@1[id=1,state=ACTIVE,name=Current sprint,goal=Demo,startDate=2026-01-01T00:00:00Z,endDate=2026-01-15T00:00:00Z]",
                   "com.atlassian.greenhopper.service.sprint.Sprint@2[id=2,state=CLOSED,name=Past sprint,goal=Demo]",
                 ],
           },
@@ -80,6 +86,14 @@ void describe("Jira REST provider", () => {
       assert.ok((bodies[0]?.fields as string[]).includes("customfield_123"));
       assert.equal(result.issues[0]?.project, "Developer tools");
       assert.deepEqual(result.issues[0]?.openSprints, ["Current sprint"]);
+      assert.deepEqual(result.issues[0]?.activeSprints, [
+        {
+          id: "1",
+          name: "Current sprint",
+          startDate: "2026-01-01T00:00:00Z",
+          endDate: "2026-01-15T00:00:00Z",
+        },
+      ]);
     }
   });
 

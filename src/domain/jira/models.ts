@@ -25,6 +25,18 @@ export const jiraQuickFilters = {
 } as const;
 export type JiraQuickFilter = keyof typeof jiraQuickFilters;
 
+export interface JiraSprint {
+  readonly id: string;
+  readonly name: string;
+  readonly startDate?: string;
+  readonly endDate?: string;
+}
+
+export interface JiraSprintProgress extends JiraSprint {
+  readonly total: number;
+  readonly done: number;
+}
+
 export interface JiraIssue {
   readonly id: string;
   readonly key: string;
@@ -33,6 +45,7 @@ export interface JiraIssue {
   readonly statusCategory?: "new" | "indeterminate" | "done";
   readonly project?: string;
   readonly openSprints?: readonly string[];
+  readonly activeSprints?: readonly JiraSprint[];
   readonly updatedAt: string;
   readonly description?: string;
   readonly descriptionHtml?: string;

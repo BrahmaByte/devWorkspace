@@ -5,6 +5,7 @@ import type {
 import { defaultJiraBoardJql } from "../../domain/jira/models";
 import type {
   JiraIssue,
+  JiraSprint,
   JiraIssueActions,
   JiraAssignableUser,
   JiraTransition,
@@ -388,6 +389,41 @@ function toComment(value: unknown): JiraComment {
   };
 }
 
+function toActiveSprint(value: unknown): JiraSprint | undefined {
+  let sprint: JsonRecord;
+  if (isRecord(value) && value.state === "active") sprint = value;
+  else if (
+    typeof value === "string" &&
+    value.startsWith("com.atlassian.greenhopper.service.sprint.Sprint@")
+  ) {
+    const fields = Object.fromEntries(
+      [...value.matchAll(/[,[]([a-zA-Z]+)=([^,\]\r\n]*)/gu)].map(
+        (match): [string, string] => [match[1]!, match[2]!],
+      ),
+    );
+    if (fields.state !== "ACTIVE") return;
+    sprint = fields;
+  } else return;
+  const name = typeof sprint.name === "string" ? sprint.name.trim() : "";
+  if (!name || name.length > 200) return;
+  const id =
+    typeof sprint.id === "string" || typeof sprint.id === "number"
+      ? String(sprint.id)
+      : "";
+  const date = (value: unknown) =>
+    typeof value === "string" &&
+    value.length <= 40 &&
+    Number.isFinite(Date.parse(value))
+      ? value
+      : undefined;
+  return {
+    id: /^\d{1,20}$/u.test(id) ? id : name,
+    name,
+    startDate: date(sprint.startDate),
+    endDate: date(sprint.endDate),
+  };
+}
+
 function toIssue(
   value: unknown,
   sprintFields: readonly string[] = [],
@@ -406,28 +442,16 @@ function toIssue(
   const labels = value.fields.labels;
   const project = value.fields.project;
   const fields = value.fields;
-  const openSprints = sprintFields
-    .flatMap((field) => {
-      const sprints: unknown = fields[field];
-      if (!Array.isArray(sprints)) return [];
-      return sprints.flatMap((sprint: unknown) => {
-        if (
-          isRecord(sprint) &&
-          sprint.state === "active" &&
-          typeof sprint.name === "string"
-        )
-          return [sprint.name];
-        if (
-          typeof sprint !== "string" ||
-          !sprint.startsWith("com.atlassian.greenhopper.service.sprint.Sprint@")
-        )
-          return [];
-        const active = /[,[]state=ACTIVE,name=([^,\]\r\n]+)/u.exec(sprint);
-        return active?.[1] ? [active[1]] : [];
-      });
-    })
-    .map((name) => name.trim())
-    .filter((name) => name && name.length <= 200);
+  const activeSprints = sprintFields.flatMap((field) => {
+    const sprints: unknown = fields[field];
+    return Array.isArray(sprints)
+      ? sprints.flatMap((value: unknown) => {
+          const sprint = toActiveSprint(value);
+          return sprint ? [sprint] : [];
+        })
+      : [];
+  });
+  const openSprints = [...new Set(activeSprints.map((sprint) => sprint.name))];
   const statusCategory =
     isRecord(status) && isRecord(status.statusCategory)
       ? status.statusCategory.key
@@ -451,7 +475,7 @@ function toIssue(
     project.name.length <= 200
       ? { project: project.name.trim() }
       : {}),
-    ...(openSprints.length ? { openSprints: [...new Set(openSprints)] } : {}),
+    ...(openSprints.length ? { openSprints, activeSprints } : {}),
     ...(statusCategory === "new" ||
     statusCategory === "indeterminate" ||
     statusCategory === "done"

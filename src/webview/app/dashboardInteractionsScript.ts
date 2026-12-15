@@ -26,6 +26,19 @@ export const dashboardInteractionsStyles = String.raw`
 #home-jira .home-row[data-status="in_progress"]{--jira-status-color:#e49326}
 #home-jira .home-row[data-status="done"]{--jira-status-color:#43a754}
 #home-jira .home-row[data-status="done"] strong{text-decoration:line-through}
+.home-sprint{display:grid;gap:.55rem;padding:.65rem .75rem;border:1px solid var(--border);border-radius:.6rem;background:var(--panel);min-width:0;margin-bottom:.2rem}
+.home-sprint-heading,.home-sprint-label{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.2rem .6rem}
+.home-sprint-heading strong{font-size:.84rem;overflow-wrap:anywhere}
+.home-sprint-heading time,.home-sprint-label{font-size:.73rem;color:var(--muted)}
+.home-sprint-metrics{display:grid;gap:.5rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
+.home-sprint-metric{display:grid;grid-template-rows:1fr auto;gap:.3rem;min-width:0}
+.home-sprint progress{display:block;width:100%;height:.42rem;border:0;border-radius:999px;overflow:hidden;appearance:none;--sprint-color:#159d89;background:var(--panel2);box-shadow:inset 0 0 0 1px var(--border)}
+.home-sprint progress[data-tone="time"]{--sprint-color:#3378e6}
+.home-sprint progress[data-tone="soon"]{--sprint-color:#d58a16}
+.home-sprint progress[data-tone="late"]{--sprint-color:#d65b79}
+.home-sprint progress::-webkit-progress-bar{background:transparent}
+.home-sprint progress::-webkit-progress-value{background:var(--sprint-color);border-radius:999px}
+
 .jira-reader-content .jira-workflow{max-width:70rem;margin:0 auto 1rem}.jira-workflow{align-items:end;background:var(--panel2);border:1px solid var(--border);border-radius:.65rem;display:grid;gap:.75rem;grid-template-columns:minmax(12rem,1fr) auto minmax(12rem,1fr) auto;padding:1rem}.jira-workflow[hidden]{display:none}.jira-workflow label{color:var(--muted);display:grid;font-size:.72rem;gap:.35rem}.jira-workflow select{background:var(--panel);border:1px solid var(--border);border-radius:.45rem;color:var(--text);min-width:0;padding:.6rem}.jira-workflow-message{color:var(--muted);font-size:.75rem;grid-column:1/-1;margin:0}
 @media(max-width:800px){.jira-workflow{grid-template-columns:1fr auto}}
 @media(max-width:720px){.app{display:grid;grid-template-columns:3.5rem minmax(0,1fr)}.app>aside{height:calc(100vh / var(--dashboard-zoom,1));top:0}.app>aside nav{grid-template-columns:1fr}.nav-label{display:none}aside button{padding:.65rem}.app-header{flex-wrap:wrap;height:auto;gap:.4rem;padding:.6rem}.header-tools{max-width:6rem}main{padding:.6rem}.dashboard-grid,.workspace-grid,.settings-grid{grid-template-columns:minmax(0,1fr)}.jira-board{grid-template-columns:minmax(0,1fr)}.notes-app{grid-template-columns:minmax(7rem,1fr) minmax(0,2fr)}.sidebar-brand img{max-width:2rem}.layout-card{min-width:0}}
@@ -124,10 +137,43 @@ function recentJiraStatus(issue){
   if(/^(done|closed|resolved|complete|completed)$/u.test(status))return "done";
   return /progress|review|development/u.test(status)?"in_progress":"todo";
 }
-function renderRecentJira(issues,message){
+function renderHomeSprint(sprints){
+  if(!sprints.length)return;
+  const byEnd=(a,b)=>(Date.parse(a.endDate)||Infinity)-(Date.parse(b.endDate)||Infinity);
+  const sprint=[...sprints].sort(byEnd)[0];
+  const section=document.createElement("section"),heading=document.createElement("div"),name=document.createElement("strong"),ending=document.createElement("time"),metrics=document.createElement("div");
+  section.className="home-sprint";
+  heading.className="home-sprint-heading";
+  name.textContent=sprint.name;
+  const now=Date.now(),start=Date.parse(sprint.startDate),end=Date.parse(sprint.endDate);
+  ending.textContent=Number.isFinite(end)?"Ends "+new Date(end).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}):"End date unavailable";
+  heading.append(name,ending);
+  metrics.className="home-sprint-metrics";
+  const metric=(label,detail,value,max,tone)=>{
+    const wrapper=document.createElement("div"),caption=document.createElement("div"),bar=document.createElement("progress");
+    wrapper.className="home-sprint-metric";
+    caption.className="home-sprint-label";
+    caption.textContent=label+" · "+detail;
+    wrapper.append(caption);
+    if(Number.isFinite(value)&&max>0){
+      bar.max=max;bar.value=Math.max(0,Math.min(value,max));bar.dataset.tone=tone;
+      bar.setAttribute("aria-label",caption.textContent);
+      wrapper.append(bar);
+    }
+    metrics.append(wrapper);
+  };
+  const hoursLeft=(end-now)/3600000;
+  const timeLeft=!Number.isFinite(end)?"Unavailable":hoursLeft<=0?"Ended":hoursLeft<=24?"Under 1 day left":Math.ceil(hoursLeft/24)+" days left";
+  metric("Sprint time",timeLeft,now-start,end-start,hoursLeft<=0?"late":hoursLeft<=48?"soon":"time");
+  metric("Assigned tasks",(sprint.total-sprint.done)+" of "+sprint.total+" left",sprint.done,sprint.total,"tasks");
+  section.append(heading,metrics);
+  return section;
+}
+function renderRecentJira(issues,message,sprints=[]){
   const home=document.querySelector("#home-jira");home.replaceChildren();
   if(message)homeEmpty(home,message);
   if(!issues.length){if(!message)homeEmpty(home,"No recent assigned Jira issues. Connect or sync Jira from Settings.");return}
+  const sprint=renderHomeSprint(sprints);if(sprint)home.append(sprint);
   const recent=issues.slice(0,5).map(issue=>({issue,status:recentJiraStatus(issue)}));
   recent.sort((a,b)=>Number(a.status==="done")-Number(b.status==="done"));
   recent.forEach(({issue,status})=>{

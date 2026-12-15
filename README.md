@@ -37,7 +37,8 @@ Still images: [Home light](assets/screenshots/home-light.png) ·
   edit, recolor, or delete it.
 - **Recent Jira tasks:** your five most recently updated assigned issues, grouped
   with open work first. Completed titles are crossed out. Click an issue to
-  highlight it on the work board.
+  highlight it on the work board. When Jira returns active sprint data, Home
+  shows the nearest sprint deadline and progress for your loaded assigned issues.
 - **URL groups:** save a named set of frequently used HTTPS links.
 - **Developer apps:** add an application with the native picker, launch it, see
   whether a dashboard-started instance is running, and close that instance after
@@ -246,7 +247,8 @@ Use the search icon in the header or:
 - `Cmd+Alt+K` on macOS
 
 Search covers local notes, projects, command shortcuts, cached Jira issues, and
-cached Confluence page metadata.
+cached Confluence page metadata. Select **Back** or press Escape to return to
+the previous page.
 
 ## Data safety
 

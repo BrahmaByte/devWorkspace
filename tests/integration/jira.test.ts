@@ -344,6 +344,14 @@ void describe("Jira integration", () => {
           ...issue,
           key: `DEV-${index + 1}`,
           status: index === 6 ? "Done" : "To Do",
+          activeSprints: [
+            {
+              id: "42",
+              name: "Current sprint",
+              startDate: "2026-10-01T08:00:00Z",
+              endDate: "2026-10-15T08:00:00Z",
+            },
+          ],
           updatedAt: `2026-10-0${index + 1}T08:00:00.000Z`,
         })),
       );
@@ -360,6 +368,16 @@ void describe("Jira integration", () => {
       recent.issues.map((item) => item.key),
       ["DEV-7", "DEV-6", "DEV-5", "DEV-4", "DEV-3"],
     );
+    assert.deepEqual(recent.sprints, [
+      {
+        id: "42",
+        name: "Current sprint",
+        startDate: "2026-10-01T08:00:00Z",
+        endDate: "2026-10-15T08:00:00Z",
+        total: 7,
+        done: 1,
+      },
+    ]);
     assert.equal(recent.issues[0]?.status, "Done");
     assert.equal(
       factory.queries.at(-1),

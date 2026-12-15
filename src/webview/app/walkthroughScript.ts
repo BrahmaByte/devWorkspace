@@ -5,7 +5,7 @@ export const walkthroughStyles = String.raw`
 
 export const walkthroughScript = String.raw`
 const tourSteps=[
- {page:"home",title:"Review today's work",text:"Open a Recent Jira tasks item to highlight it on the board. Use the plus button in Sticky notes to jot something down."},
+ {page:"home",title:"Review today's work",text:"Check the sprint deadline and progress in Recent Jira tasks. Select an issue there to highlight it on the board."},
  {page:"settings",title:"Connect your services",text:"Enter the Jira or Confluence site URL in Connections, or configure GitHub there. Enter credentials in the native VS Code prompts."},
  {page:"jira",title:"Filter the work board",text:"Use Filter to add project, open sprint, or status conditions to the JQL field, then select Apply. Select an issue to view details or update it, and use Back to return."},
  {page:"calendar",title:"Plan your time and leave",text:"Select a date, time slot, or New entry to add a plan, holiday, or leave. Set allowances in Leave manager and check what's left in Leave balances."},
@@ -13,7 +13,7 @@ const tourSteps=[
  {page:"workspace",title:"Open projects and repositories",text:"Add a folder in Project launcher and choose an IDE when opening it. In GitHub repositories, refresh, select an owner, and clone a repository into a local folder."},
  {page:"notes",title:"Write a note",text:"Use the new-note icon and start typing. Notes save automatically. Select an existing note to edit it."},
  {page:"knowledge",title:"Read and bookmark Confluence pages",text:"Search for a page and select a result to read it. Use Focus Reader for a full-screen view or the bookmark icon to save a reference in Notes."},
- {page:"search",title:"Find saved work",text:"Use Search to find notes, projects, commands, and cached Jira or Confluence entries. Adjust the view with the zoom controls in the bottom right."}
+ {page:"search",title:"Find saved work",text:"Use Search to find notes, projects, commands, and cached Jira or Confluence entries. Select Back or press Escape to return to the previous page."}
 ];
 // Keep these highlights aligned with the published version's release notes.
 const updateSteps=[

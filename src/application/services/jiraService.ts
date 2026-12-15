@@ -6,6 +6,7 @@ import type {
   JiraCommentPage,
   JiraBoardStatus,
   JiraIssue,
+  JiraSprintProgress,
   JiraIssueActions,
   JiraState,
   JiraUser,
@@ -122,11 +123,13 @@ export class JiraService {
   }
   private recentConnectionId: string | undefined;
   private recentIssues: readonly JiraIssue[] = [];
+  private recentSprints: readonly JiraSprintProgress[] = [];
   private recentGeneration = 0;
   private recentMessage: string | undefined;
 
   public async getRecentIssues(refresh = true): Promise<{
     issues: readonly JiraIssue[];
+    sprints?: readonly JiraSprintProgress[];
     message?: string;
   }> {
     const generation = this.recentGeneration;
@@ -134,6 +137,7 @@ export class JiraService {
     if (connection?.id !== this.recentConnectionId) {
       this.recentConnectionId = connection?.id;
       this.recentIssues = [];
+      this.recentSprints = [];
       this.recentMessage = undefined;
     }
     if (!connection) return { issues: [] };
@@ -141,11 +145,21 @@ export class JiraService {
     if (!stored)
       return { issues: [], message: "Reconnect Jira to load recent work." };
     if (!refresh)
-      return { issues: this.recentIssues, message: this.recentMessage };
+      return {
+        issues: this.recentIssues,
+        sprints: this.recentSprints,
+        message: this.recentMessage,
+      };
     try {
-      const issues = await this.clients
-        .create(connection.baseUrl, deserializeCredential(stored))
-        .searchIssues("assignee = currentUser() ORDER BY updated DESC");
+      const client = this.clients.create(
+        connection.baseUrl,
+        deserializeCredential(stored),
+      );
+      const { issues } = await this.boardResults(
+        client,
+        "assignee = currentUser() ORDER BY updated DESC",
+        1,
+      );
       if (
         generation !== this.recentGeneration ||
         this.repository.getConnection()?.id !== connection.id ||
@@ -159,13 +173,38 @@ export class JiraService {
             a.key.localeCompare(b.key),
         )
         .slice(0, 5);
+      const sprints = new Map<string, JiraSprintProgress>();
+      for (const issue of issues) {
+        const done = issue.statusCategory
+          ? issue.statusCategory === "done"
+          : /^(done|closed|resolved|complete|completed)$/iu.test(
+              issue.status.trim(),
+            );
+        for (const sprint of new Map(
+          (issue.activeSprints ?? []).map((item) => [item.id, item]),
+        ).values()) {
+          const previous = sprints.get(sprint.id);
+          sprints.set(sprint.id, {
+            ...sprint,
+            startDate: sprint.startDate ?? previous?.startDate,
+            endDate: sprint.endDate ?? previous?.endDate,
+            total: (previous?.total ?? 0) + 1,
+            done: (previous?.done ?? 0) + Number(done),
+          });
+        }
+      }
+      this.recentSprints = [...sprints.values()];
       this.recentMessage = undefined;
-      return { issues: this.recentIssues };
+      return { issues: this.recentIssues, sprints: this.recentSprints };
     } catch {
       if (generation !== this.recentGeneration) return { issues: [] };
       this.recentMessage =
         "Recent Jira work could not refresh. Showing last loaded issues.";
-      return { issues: this.recentIssues, message: this.recentMessage };
+      return {
+        issues: this.recentIssues,
+        sprints: this.recentSprints,
+        message: this.recentMessage,
+      };
     }
   }
   private readonly posting = new Set<string>();
@@ -236,6 +275,7 @@ export class JiraService {
     this.boardGeneration++;
     this.recentGeneration++;
     this.recentIssues = [];
+    this.recentSprints = [];
     this.recentMessage = undefined;
     const normalizedUrl = this.validateUrl(baseUrl);
     if (!displayName.trim() || displayName.length > jiraLimits.name)
@@ -511,6 +551,7 @@ export class JiraService {
       this.boardPages = 1;
       this.recentGeneration++;
       this.recentIssues = [];
+      this.recentSprints = [];
       this.recentMessage = undefined;
       const connection = this.repository.getConnection();
       if (!connection) return;

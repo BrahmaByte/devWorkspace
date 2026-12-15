@@ -452,6 +452,7 @@ export async function activate(
         state: {
           ...state,
           recentJiraIssues: recent.issues,
+          recentJiraSprints: recent.sprints,
           recentJiraMessage: recent.message,
           todaySchedule: schedule,
           nextMeeting,

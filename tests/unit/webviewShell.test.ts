@@ -579,6 +579,10 @@ void describe("Webview shell", () => {
     const html = createWebviewHtml("vscode-webview://test");
     assert.match(html, /data-view="search"/);
     assert.match(html, /aria-label="Global search"/);
+    assert.match(
+      html,
+      /id="global-search-back"[^>]+aria-label="Back from search"/u,
+    );
     assert.match(html, /type:"search\.query"/);
     assert.match(html, /type:"search\.open"/);
     assert.match(html, /item\.title/);

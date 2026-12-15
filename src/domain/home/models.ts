@@ -1,7 +1,7 @@
 import type { StickyNote } from "../notes/models";
 import type { UrlGroup } from "./urlGroups";
 import type { DeveloperApplicationSummary } from "../apps/models";
-import type { JiraIssue } from "../jira/models";
+import type { JiraIssue, JiraSprintProgress } from "../jira/models";
 import type { CalendarEntry } from "../calendar";
 
 export interface HomeState {
@@ -9,6 +9,7 @@ export interface HomeState {
   readonly urlGroups: readonly UrlGroup[];
   readonly developerApplications: readonly DeveloperApplicationSummary[];
   readonly recentJiraIssues?: readonly JiraIssue[];
+  readonly recentJiraSprints?: readonly JiraSprintProgress[];
   readonly recentJiraMessage?: string;
   readonly nextMeeting?: CalendarEntry;
   readonly nextMeetingLink?: boolean;
