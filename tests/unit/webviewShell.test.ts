@@ -223,6 +223,12 @@ void describe("Webview shell", () => {
     assert.match(html, /\.sticky::before/u);
     assert.match(html, /dashboard-grid>\.dashboard-card\{height:20rem/u);
     assert.match(html, /className="settings-surface"/u);
+    assert.match(html, /section\.id="settings-category-"\+tone/u);
+    assert.match(
+      html,
+      /settingsGrid\.replaceChildren\(surface\);initializeCardLayouts\(\)/u,
+    );
+    assert.match(html, /card\.matches\("\.settings-grid \.jira-card"\)/u);
     assert.match(html, /settingsCategory\("Connections"/u);
     assert.match(html, /settingsCategory\("Development"/u);
     assert.match(html, /settingsCategory\("Network"/u);

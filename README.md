@@ -30,7 +30,7 @@ A local-first dashboard for Jira, Confluence, and daily planning in VS Code on W
 | **Notes** | Create, search, and edit local notes. Edits save as you type. |
 | **Knowledge** | Search Confluence by title, text, or label. Select a result to read it, use the document icon to open **Focus Reader** with a table of contents, or bookmark it in Notes. The page list stacks above the preview in narrow windows. Open interactive macros in the browser. |
 
-Open global search from the header or press **Ctrl+Alt+K** (**Cmd+Alt+K** on macOS). Use the back arrow or **Esc** to return. Hover over buttons for hints. Use the header theme and full-screen buttons, the bottom-right zoom controls, and card grips to arrange your dashboard.
+Open global search from the header or press **Ctrl+Alt+K** (**Cmd+Alt+K** on macOS). Use the back arrow or **Esc** to return. Hover over buttons for hints. Use the header theme and full-screen buttons, the bottom-right zoom controls, and card grips to arrange your dashboard and move Settings categories.
 
 ## Connect your tools
 

@@ -15,7 +15,31 @@ export const dashboardInteractionsStyles = String.raw`
 .url-group-summary{grid-template-columns:minmax(0,1fr) auto 2.2rem}
 .url-group-summary>.icon-button{align-items:center;display:flex;height:2.2rem;justify-content:center;justify-self:end;padding:0;width:2.2rem;min-width:2.2rem}
 .page>.dashboard-grid,.page>.workspace-grid,.page>.settings-grid,.page>.knowledge-app{margin-top:0}
-.settings-grid{display:block;margin:0 auto;max-width:72rem}.settings-surface{display:grid;gap:.85rem}.settings-category{--settings-tone:#3378e6;background:var(--panelGradient);border:1px solid color-mix(in srgb,var(--settings-tone) 30%,var(--border));border-left:4px solid var(--settings-tone);border-radius:.75rem;box-shadow:var(--shadow);overflow:hidden;padding:0 1.25rem 1rem}.settings-category[data-tone="development"]{--settings-tone:#22a284}.settings-category[data-tone="network"]{--settings-tone:#d8891f}.settings-category-header{background:linear-gradient(90deg,color-mix(in srgb,var(--settings-tone) 13%,transparent),transparent);border-bottom:1px solid color-mix(in srgb,var(--settings-tone) 25%,var(--border));margin:0 -1.25rem .35rem;padding:.7rem 1.25rem}.settings-category-header h2{color:var(--settings-tone);font-size:.8rem;letter-spacing:.06em;margin:0 0 .15rem;text-transform:uppercase}.settings-category-header p{font-size:.74rem;margin:0}.settings-category-body{display:grid}.settings-category-body>.jira-card{background:transparent;border:0;border-radius:0;box-shadow:none;height:auto!important;min-height:0;padding:.7rem 0;resize:none!important;width:100%!important}.settings-category-body>.jira-card+.jira-card{border-top:1px solid var(--border)}.settings-category-body>.jira-card>h2{background:none;border:0;font-size:.86rem;letter-spacing:0;padding:0 1rem;text-transform:none}.ide-settings-list{display:grid;gap:.45rem;padding:.25rem 1rem .75rem}.ide-settings-actions{display:flex;justify-content:flex-end;padding:0 1rem .75rem}
+.settings-grid{display:block;margin:0 auto;max-width:72rem;container:settings / inline-size}
+.settings-surface,.settings-category-body{display:grid;grid-template-columns:minmax(0,1fr)}
+.settings-surface{gap:.85rem}
+.settings-category{--settings-tone:#3378e6;--settings-inset:1.1rem;min-width:0;background:var(--panelGradient);border:1px solid color-mix(in srgb,var(--settings-tone) 30%,var(--border));border-inline-start:4px solid var(--settings-tone);border-radius:.75rem;box-shadow:var(--shadow);overflow:hidden}
+.settings-category.layout-card{resize:none}
+.settings-category[data-tone="development"]{--settings-tone:#22a284}
+.settings-category[data-tone="network"]{--settings-tone:#d8891f}
+.settings-category-header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:.6rem;background:linear-gradient(90deg,color-mix(in srgb,var(--settings-tone) 13%,transparent),transparent);border-bottom:1px solid color-mix(in srgb,var(--settings-tone) 25%,var(--border));padding:.7rem var(--settings-inset)}
+.settings-category-header h2{color:var(--settings-tone);font-size:.8rem;letter-spacing:.06em;margin:0 0 .15rem;text-transform:uppercase}
+.settings-category-header p{grid-column:1;font-size:.74rem;margin:0;overflow-wrap:anywhere}
+.settings-category-header .layout-drag-handle{grid-column:2;grid-row:1/3;margin:0}
+.settings-category-body>.jira-card{min-width:0;min-height:0;background:transparent;border:0;border-radius:0;box-shadow:none;padding:.85rem var(--settings-inset);width:100%}
+.settings-category-body>.jira-card+.jira-card{border-top:1px solid var(--border)}
+.settings-category-body>.jira-card>h2{background:none;border:0;font-size:.86rem;letter-spacing:0;padding:0;margin:0 0 .6rem;text-transform:none}
+.settings-category-body .jira-form{grid-template-columns:minmax(0,1fr);padding:0 0 .65rem}
+.settings-category-body .jira-form input{min-width:0;width:100%}
+.settings-category-body .jira-controls,.settings-category-body .github-settings-actions,.settings-category-body .ide-settings-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;padding:0}
+.settings-category-body .jira-summary,.settings-category-body .settings-error{overflow-wrap:anywhere;padding:0;margin:0 0 .6rem}
+.settings-category-body .jira-summary:empty,.settings-category-body .settings-error:empty{display:none}
+.settings-category-body .jira-controls.jira-summary{margin:0}
+.settings-category-body .workspace-list,.settings-category-body .ide-settings-list{min-width:0;padding:0;margin:0 0 .6rem}
+.settings-category-body .ide-settings-list{display:grid;gap:.45rem}
+.settings-category-body #json-calendar-card .json-calendar-controls{flex-wrap:wrap;padding:0;margin-bottom:.65rem}
+.settings-category-body #json-calendar-card .json-calendar-controls label,.settings-category-body #json-calendar-card .json-calendar-controls select{min-width:0;max-width:100%}
+@container settings (max-width:420px){.settings-category{--settings-inset:.7rem}}
 .app{grid-template-rows:3.75rem minmax(0,1fr)}.app-header{min-height:3.75rem}.dashboard-card-header{margin-bottom:.35rem;padding:.7rem .9rem}.workspace-panel>h2,.jira-card>h2{padding:.72rem .9rem}.dashboard-grid>.dashboard-card{height:auto;min-height:var(--saved-card-height,20rem)}
 .notes-browser-title{justify-content:flex-end}
 .layout-card:has(#home-jira){overflow:hidden}
@@ -48,7 +72,7 @@ export const dashboardInteractionsStyles = String.raw`
 
 .jira-reader-content .jira-workflow{max-width:70rem;margin:0 auto 1rem}.jira-workflow{align-items:end;background:var(--panel2);border:1px solid var(--border);border-radius:.65rem;display:grid;gap:.75rem;grid-template-columns:minmax(12rem,1fr) auto minmax(12rem,1fr) auto;padding:1rem}.jira-workflow[hidden]{display:none}.jira-workflow label{color:var(--muted);display:grid;font-size:.72rem;gap:.35rem}.jira-workflow select{background:var(--panel);border:1px solid var(--border);border-radius:.45rem;color:var(--text);min-width:0;padding:.6rem}.jira-workflow-message{color:var(--muted);font-size:.75rem;grid-column:1/-1;margin:0}
 @media(max-width:800px){.jira-workflow{grid-template-columns:1fr auto}}
-@media(max-width:720px){.app{display:grid;grid-template-columns:3.5rem minmax(0,1fr)}.app>aside{height:calc(100vh / var(--dashboard-zoom,1));top:0}.app>aside nav{grid-template-columns:1fr}.nav-label{display:none}aside button{padding:.65rem}.app-header{flex-wrap:wrap;height:auto;gap:.4rem;padding:.6rem}.header-tools{max-width:6rem}main{padding:.6rem}.dashboard-grid,.workspace-grid,.settings-grid{grid-template-columns:minmax(0,1fr)}.jira-board{grid-template-columns:minmax(0,1fr)}.notes-app{grid-template-columns:minmax(7rem,1fr) minmax(0,2fr)}.sidebar-brand img{max-width:2rem}.layout-card{min-width:0}}
+@media(max-width:720px){.app{display:grid;grid-template-columns:3.5rem minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.app>aside{height:calc(100vh / var(--dashboard-zoom,1));top:0}.app>aside nav{grid-template-columns:1fr}.nav-label{display:none}aside button{padding:.65rem}.app-header{flex-wrap:wrap;height:auto;gap:.4rem;padding:.6rem}.header-tools{max-width:6rem}main{padding:.6rem}.dashboard-grid,.workspace-grid,.settings-grid{grid-template-columns:minmax(0,1fr)}.jira-board{grid-template-columns:minmax(0,1fr)}.notes-app{grid-template-columns:minmax(7rem,1fr) minmax(0,2fr)}.sidebar-brand img{max-width:2rem}.layout-card{min-width:0}}
 `;
 
 export const dashboardInteractionsScript = String.raw`
