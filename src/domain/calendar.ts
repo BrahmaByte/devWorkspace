@@ -13,6 +13,11 @@ export interface CalendarEntry {
   readonly organizer?: string;
   readonly attendees?: readonly string[];
   readonly platform?: string;
+  readonly meetingTiming?: {
+    readonly start: number;
+    readonly end: number;
+    readonly occurrenceKey?: string;
+  };
   readonly includeWeekends?: boolean;
   readonly title: string;
   readonly startDate: string;
@@ -26,7 +31,7 @@ export interface CalendarEntry {
 }
 export type CalendarInput = Omit<
   CalendarEntry,
-  "id" | "kind" | "sourceId" | "sourceName"
+  "id" | "kind" | "sourceId" | "sourceName" | "meetingTiming"
 > & {
   readonly kind: "plan" | "holiday" | "leave";
   readonly id?: string;

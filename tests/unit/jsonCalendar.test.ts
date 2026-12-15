@@ -6,6 +6,7 @@ import {
   parseJsonCalendar,
 } from "../../src/application/services/jsonCalendarService";
 import { parseWebviewRequest } from "../../src/webview/protocol/validation";
+import { findMeetingConflicts } from "../../src/domain/home/schedule";
 import type { JsonCalendarSource } from "../../src/domain/calendar";
 
 const source: JsonCalendarSource = {
@@ -457,4 +458,81 @@ void it("accepts only bounded JSON source actions without Webview paths or links
       parseWebviewRequest({ type, year: 2026, id: source.id }).ok,
       false,
     );
+});
+
+void it("checks daylight-saving overlaps using the original meeting times", () => {
+  const previousTimezone = process.env.TZ;
+  process.env.TZ = "America/New_York";
+  try {
+    const entries = parseJsonCalendar(
+      [
+        {
+          subject: "Planning",
+          startWithTimeZone: "2026-11-01T01:10:00-04:00",
+          endWithTimeZone: "2026-11-01T01:40:00-04:00",
+        },
+        {
+          subject: "Planning",
+          startWithTimeZone: "2026-11-01T01:10:00-05:00",
+          endWithTimeZone: "2026-11-01T01:40:00-05:00",
+        },
+        {
+          subject: "Actual overlap",
+          startWithTimeZone: "2026-11-01T01:20:00-05:00",
+          endWithTimeZone: "2026-11-01T01:30:00-05:00",
+        },
+      ],
+      source,
+    );
+    assert.equal(entries[0]?.startTime, entries[1]?.startTime);
+    assert.notEqual(entries[0]?.id, entries[1]?.id);
+    assert.deepEqual(
+      [...findMeetingConflicts(entries.slice(0, 2), "2026-11-01")],
+      [],
+    );
+    assert.deepEqual(
+      [...findMeetingConflicts(entries, "2026-11-01")].sort(),
+      [entries[1]!.id, entries[2]!.id].sort(),
+    );
+  } finally {
+    if (previousTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTimezone;
+  }
+});
+
+void it("treats copies of a calendar occurrence as one meeting across imports", () => {
+  const first = { ...meeting, iCalUId: "sample-occurrence", id: "provider-a" };
+  const duplicate = { ...first, id: "provider-b" };
+  const different = {
+    ...first,
+    iCalUId: "distinct-occurrence",
+    id: "provider-c",
+  };
+  const entries = [
+    ...parseJsonCalendar([first], source),
+    ...parseJsonCalendar([duplicate, different], {
+      ...source,
+      id: "second-source",
+    }),
+  ];
+  const day = entries[0]!.startDate;
+  assert.notEqual(entries[0]?.id, entries[1]?.id);
+  assert.deepEqual([...findMeetingConflicts(entries.slice(0, 2), day)], []);
+  assert.deepEqual(
+    [...findMeetingConflicts(entries, day)].sort(),
+    entries.map((entry) => entry.id).sort(),
+  );
+});
+
+void it("keeps separate start times for occurrences sharing a calendar UID", () => {
+  const first = { ...meeting, iCalUId: "series" };
+  const second = {
+    ...first,
+    start: { ...first.start, dateTime: "2026-10-12T10:30:00" },
+  };
+  const entries = parseJsonCalendar([first, second], source);
+  assert.deepEqual(
+    [...findMeetingConflicts(entries, entries[0]!.startDate)].sort(),
+    entries.map((entry) => entry.id).sort(),
+  );
 });

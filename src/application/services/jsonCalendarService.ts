@@ -122,6 +122,7 @@ export function parseJsonCalendar(
     let endDate: string;
     let startTime = "";
     let endTime = "";
+    let meetingTiming: CalendarEntry["meetingTiming"];
     if (source.holidays) {
       startDate = clipped(item.date, 10);
       endDate = startDate;
@@ -158,6 +159,16 @@ export function parseJsonCalendar(
           throw new Error(
             `Event ${index + 1} needs valid zoned start and end times.`,
           );
+        const calendarUid = clipped(item.iCalUId, 2000);
+        meetingTiming = {
+          start: start.getTime(),
+          end: end.getTime(),
+          ...(calendarUid && {
+            occurrenceKey: createHash("sha256")
+              .update(JSON.stringify([calendarUid, start.getTime()]))
+              .digest("hex"),
+          }),
+        };
         startDate = localDate(start);
         endDate = localDate(end);
         startTime = localTime(start);
@@ -205,6 +216,7 @@ export function parseJsonCalendar(
             endDate,
             startTime,
             endTime,
+            ...(meetingTiming ? [meetingTiming.start, meetingTiming.end] : []),
             source.holidays ? "" : meetingUrl(item)?.href,
             source.holidays ? "" : httpsUrl(item.webLink)?.href,
           ]),
@@ -224,6 +236,7 @@ export function parseJsonCalendar(
       endDate,
       startTime,
       endTime,
+      ...(meetingTiming && { meetingTiming }),
       agenda: clipped(
         source.holidays ? item.description : item.bodyPreview,
         5000,

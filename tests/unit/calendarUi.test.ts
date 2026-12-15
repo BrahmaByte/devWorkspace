@@ -572,6 +572,23 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
     get("#calendar-totals").children[0]?.children[3]?.textContent,
     "18",
   );
+  for (const offset of [2, 3, 4]) {
+    onMessage({
+      data: {
+        type: "calendar.state",
+        state: { ...state, year: year + offset, entries: [] },
+      },
+    });
+  }
+  assert.equal(
+    get("#calendar-totals-heading").textContent,
+    `Leave balances · ${year}`,
+  );
+  assert.equal(get("#calendar-balances-empty").hidden, true);
+  assert.equal(
+    get("#calendar-totals").children[0]?.children[3]?.textContent,
+    "18",
+  );
   const yearDate = months[0]!.children[1]!.children.find(
     (day) => !!day.listeners.get("click"),
   )!;
