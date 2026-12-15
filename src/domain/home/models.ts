@@ -13,5 +13,7 @@ export interface HomeState {
   readonly recentJiraMessage?: string;
   readonly nextMeeting?: CalendarEntry;
   readonly nextMeetingLink?: boolean;
-  readonly todaySchedule?: readonly CalendarEntry[];
+  readonly todaySchedule?: readonly (CalendarEntry & {
+    readonly conflict?: boolean;
+  })[];
 }

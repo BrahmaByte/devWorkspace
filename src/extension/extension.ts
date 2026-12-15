@@ -12,6 +12,7 @@ import {
   GitHubError,
 } from "../application/services/githubService";
 import type { GitHubState } from "../domain/github";
+import { findMeetingConflicts } from "../domain/home/schedule";
 import { VscodeGitHubClone } from "../infrastructure/vscode/vscodeGitHubClone";
 import { CalendarRepository } from "../infrastructure/database/calendarRepository";
 import {
@@ -432,10 +433,14 @@ export async function activate(
             .map((entry) => [entry.id, entry]),
         ).values(),
       ];
-      const schedule = entries
-        .filter((entry) => entry.startDate <= today && entry.endDate >= today)
+      const todayEntries = entries.filter(
+        (entry) => entry.startDate <= today && entry.endDate >= today,
+      );
+      const conflicts = findMeetingConflicts(todayEntries, today);
+      const schedule = todayEntries
         .sort((a, b) => a.startTime.localeCompare(b.startTime))
-        .slice(0, 50);
+        .slice(0, 50)
+        .map((entry) => ({ ...entry, conflict: conflicts.has(entry.id) }));
       const nextMeeting = entries
         .filter(
           (entry) =>
