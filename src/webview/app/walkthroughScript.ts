@@ -5,7 +5,7 @@ export const walkthroughStyles = String.raw`
 
 export const walkthroughScript = String.raw`
 const tourSteps=[
- {page:"home",title:"Review today's work",text:"Use the legends to read sprint timing and issue status. Select an issue to highlight it on the board."},
+ {page:"home",title:"Review today's work",text:"Start in Recent Jira tasks to see the sprint deadline and what's left. Select an issue to highlight it on the board."},
  {page:"settings",title:"Connect your services",text:"Enter the Jira or Confluence site URL in Connections, or configure GitHub there. Enter credentials in the native VS Code prompts."},
  {page:"jira",title:"Filter the work board",text:"In Filter, choose Open sprints to add the active-sprint condition, then select Apply to fetch matches. Select an issue for details and use the back arrow to return."},
  {page:"calendar",title:"Plan your time and leave",text:"Select a date, time slot, or New entry to add a plan, holiday, or leave. Set allowances in Leave manager and check what's left in Leave balances."},
@@ -17,9 +17,8 @@ const tourSteps=[
 ];
 // Keep these highlights aligned with the published version's release notes.
 const updateSteps=[
- {page:"home",title:"Check sprint progress",text:"Open Recent Jira tasks to see the sprint deadline and how much assigned work is left. When Jira has more results, the card labels the count as partial."},
- {page:"jira",title:"Filter to active sprints",text:"In Filter, choose Open sprints, then select Apply. The filter works on an empty board and keeps any existing active-sprint condition."},
- {page:"search",title:"Return from Search",text:"Select the back arrow or press Escape to return to the previous page. Hover over dashboard buttons for a description of each action."}
+ {page:"home",title:"Open Work Deck",text:"Use the Work Deck icon in the Activity Bar or run Work Deck: Open Dashboard from the Command Palette."},
+ {page:"home",title:"Read sprint progress at a glance",text:"Check the sprint deadline and progress bars in Recent Jira tasks. Use the legends to read sprint timing and issue status."}
 ];
 const walkthroughPanel=document.createElement("section"),walkthroughProgress=document.createElement("div"),walkthroughTitle=document.createElement("h2"),walkthroughText=document.createElement("p"),walkthroughActions=document.createElement("div");
 walkthroughPanel.className="walkthrough";walkthroughPanel.hidden=true;walkthroughPanel.tabIndex=-1;walkthroughPanel.setAttribute("role","region");walkthroughPanel.setAttribute("aria-labelledby","walkthrough-title");walkthroughTitle.id="walkthrough-title";walkthroughProgress.className="walkthrough-progress";walkthroughProgress.setAttribute("aria-live","polite");walkthroughActions.className="walkthrough-actions";

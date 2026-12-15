@@ -1,0 +1,5 @@
+Work Deck 0.1.30
+
+- DevHarbor is now Work Deck. Open it from the Activity Bar or use Work Deck: Open Dashboard.
+- Recent Jira tasks has clearer progress bars and compact legends for sprint timing and issue status.
+- The user guide is shorter and includes refreshed screenshots and an updated walkthrough.

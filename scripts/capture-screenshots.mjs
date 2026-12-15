@@ -17,7 +17,11 @@ const { createWebviewHtml } = require("../dist/src/webview/app/shell.js");
 const output = resolve("assets/screenshots");
 const temporary = await mkdtemp(join(tmpdir(), "dashboard-screenshots-"));
 const execute = promisify(execFile);
-const createdAt = "2026-10-06T09:00:00Z";
+const now = new Date();
+const createdAt = now.toISOString();
+const day = now.toISOString().slice(0, 10);
+const daysFromNow = (days) =>
+  new Date(now.getTime() + days * 86_400_000).toISOString();
 const connection = {
   id: "sample",
   displayName: "Team workspace",
@@ -89,6 +93,33 @@ const stickyNotes = [
 ];
 const home = {
   stickyNotes,
+  recentJiraIssues: [
+    issue,
+    {
+      ...issue,
+      id: "2",
+      key: "DEMO-13",
+      summary: "Plan the next release",
+      status: "To Do",
+    },
+    {
+      ...issue,
+      id: "3",
+      key: "DEMO-11",
+      summary: "Confirm the release checklist",
+      status: "Done",
+    },
+  ],
+  recentJiraSprints: [
+    {
+      id: "7",
+      name: "Release sprint",
+      startDate: daysFromNow(-7),
+      endDate: daysFromNow(5),
+      total: 8,
+      done: 5,
+    },
+  ],
   nextMeeting: {
     id: "sample-calendar:0",
     kind: "event",
@@ -98,8 +129,8 @@ const home = {
     attendees: ["Developer one", "Developer two"],
     platform: "Microsoft Teams",
     title: "Architecture review",
-    startDate: "2026-10-12",
-    endDate: "2026-10-12",
+    startDate: day,
+    endDate: day,
     startTime: "10:30",
     endTime: "11:00",
     color: "#7457d9",
@@ -115,8 +146,8 @@ const home = {
       sourceName: "Work calendar",
       platform: "Microsoft Teams",
       title: "Architecture review",
-      startDate: "2026-10-12",
-      endDate: "2026-10-12",
+      startDate: day,
+      endDate: day,
       startTime: "10:30",
       endTime: "11:00",
       color: "#7457d9",
@@ -130,8 +161,8 @@ const home = {
       sourceName: "Work calendar",
       platform: "Desk",
       title: "Release planning",
-      startDate: "2026-10-12",
-      endDate: "2026-10-12",
+      startDate: day,
+      endDate: day,
       startTime: "14:00",
       endTime: "14:45",
       color: "#e04c58",
@@ -185,7 +216,7 @@ try {
           state: {
             connection,
             currentUser: { accountId: "demo", displayName: "Demo Developer" },
-            issues: [issue],
+            issues: home.recentJiraIssues,
             localCards: [],
             status: "connected",
             filter: "",
@@ -196,7 +227,7 @@ try {
           state: { connection, pages: [page], status: "connected" },
         },
       ];
-      const stub = `const errors=[];window.addEventListener('error',e=>errors.push(e.message));const send=data=>window.dispatchEvent(new MessageEvent('message',{data}));window.acquireVsCodeApi=()=>({getState:()=>({theme:${JSON.stringify(theme)}}),setState:()=>{},postMessage:m=>{if(m.type==='shell.ready')setTimeout(()=>{${JSON.stringify(initial)}.forEach(send);if(${JSON.stringify(view)}==='notes')document.querySelector('.note-row')?.click();if(${JSON.stringify(view)}==='jira')document.querySelector('.jira-issue').click();if(${JSON.stringify(view)}==='knowledge')document.querySelector('.knowledge-page-row').click();},0);if(m.type==='jira.issue')setTimeout(()=>send({type:'jira.issue',issue:${JSON.stringify(issue)}}),0);if(m.type==='jira.comments')setTimeout(()=>send({type:'jira.comments',issueKey:m.issueKey,startAt:0,page:{comments:[{id:'1',author:'Documentation team',createdAt:${JSON.stringify(createdAt)},html:'<p>The setup checklist is ready for review.</p>'}]}}),0);if(m.type==='confluence.preview')setTimeout(()=>send({type:'confluence.preview',document:${JSON.stringify(documentData)}}),0)}});setTimeout(()=>{document.body.dataset.qa=errors.length?'failed':'passed';document.body.dataset.qaErrors=JSON.stringify(errors);},1000);`;
+      const stub = `const errors=[];window.addEventListener('error',e=>errors.push(e.message));const send=data=>window.dispatchEvent(new MessageEvent('message',{data}));window.acquireVsCodeApi=()=>({getState:()=>({theme:${JSON.stringify(theme)}}),setState:()=>{},postMessage:m=>{if(m.type==='shell.ready')setTimeout(()=>{${JSON.stringify(initial)}.forEach(send);if(${JSON.stringify(view)}==='notes')document.querySelector('.note-row')?.click();if(${JSON.stringify(view)}==='jira')document.querySelector('[data-issue-key=DEMO-12]').click();if(${JSON.stringify(view)}==='knowledge')document.querySelector('.knowledge-page-row').click();},0);if(m.type==='jira.issue')setTimeout(()=>send({type:'jira.issue',issue:${JSON.stringify(issue)}}),0);if(m.type==='jira.comments')setTimeout(()=>send({type:'jira.comments',issueKey:m.issueKey,startAt:0,page:{comments:[{id:'1',author:'Documentation team',createdAt:${JSON.stringify(createdAt)},html:'<p>The setup checklist is ready for review.</p>'}]}}),0);if(m.type==='confluence.preview')setTimeout(()=>send({type:'confluence.preview',document:${JSON.stringify(documentData)}}),0)}});setTimeout(()=>{if(${JSON.stringify(view)}==='jira'&&!document.querySelector('#jira-detail').textContent.includes(${JSON.stringify(issue.summary)}))errors.push('Jira issue details did not render');document.body.dataset.qa=errors.length?'failed':'passed';document.body.dataset.qaErrors=JSON.stringify(errors);},1000);`;
       html = html.replace(
         `<script nonce="${nonce}">`,
         `<script nonce="${nonce}">${stub}</script><script nonce="${nonce}">`,
