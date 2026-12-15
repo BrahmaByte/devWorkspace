@@ -22,20 +22,27 @@ export const dashboardInteractionsStyles = String.raw`
 #home-jira{gap:.35rem;max-width:100%;min-width:0;overflow:hidden;padding:0 .85rem .85rem}
 #home-jira .home-row{max-width:100%;min-width:0;overflow:hidden;padding:.5rem .6rem}
 #home-jira .home-row-copy{flex:1;max-width:100%}
-#home-jira .home-row[data-status]{border-inline-start:3px solid var(--jira-status-color,#e5484d)}
-#home-jira .home-row[data-status="in_progress"]{--jira-status-color:#e49326}
-#home-jira .home-row[data-status="done"]{--jira-status-color:#43a754}
+#home-jira [data-status="todo"]{--jira-status-color:#e5484d}
+#home-jira [data-status="in_progress"]{--jira-status-color:#e49326}
+#home-jira [data-status="done"]{--jira-status-color:#43a754}
+#home-jira .home-row[data-status]{border-inline-start:3px solid var(--jira-status-color)}
+.home-jira-legend{display:flex;flex-wrap:wrap;gap:.25rem .65rem;margin:0;padding:0;list-style:none;color:var(--muted);font-size:.73rem}
+.home-jira-legend li{display:flex;align-items:center;gap:.3rem}
+.home-jira-legend li::before{content:"";width:.55rem;height:.55rem;flex:none;border-radius:50%;background:var(--jira-status-color,var(--sprint-color))}
 #home-jira .home-row[data-status="done"] strong{text-decoration:line-through}
-.home-sprint{display:grid;gap:.55rem;padding:.65rem .75rem;border:1px solid var(--border);border-radius:.6rem;background:var(--panel);min-width:0;margin-bottom:.2rem}
-.home-sprint-heading,.home-sprint-label{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.2rem .6rem}
-.home-sprint-heading strong{font-size:.84rem;overflow-wrap:anywhere}
-.home-sprint-heading time,.home-sprint-label{font-size:.73rem;color:var(--muted);overflow-wrap:anywhere}
-.home-sprint-metrics{display:grid;gap:.5rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
-.home-sprint-metric{display:grid;grid-template-rows:1fr auto;gap:.3rem;min-width:0}
-.home-sprint progress{display:block;width:100%;height:.42rem;border:0;border-radius:999px;overflow:hidden;appearance:none;--sprint-color:#159d89;background:var(--panel2);box-shadow:inset 0 0 0 1px var(--border)}
-.home-sprint progress[data-tone="time"]{--sprint-color:#3378e6}
-.home-sprint progress[data-tone="soon"]{--sprint-color:#d58a16}
-.home-sprint progress[data-tone="late"]{--sprint-color:#d65b79}
+.home-sprint{display:grid;gap:.7rem;padding:.8rem;border:1px solid var(--border);border-inline-start:3px solid var(--accent);border-radius:.6rem;background:var(--panel);min-width:0;margin-bottom:.2rem}
+.home-sprint-heading,.home-sprint-label{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.15rem .5rem}
+.home-sprint-heading strong{font-size:.94rem;overflow-wrap:anywhere}
+.home-sprint-heading time{font-size:.78rem;color:var(--muted);overflow-wrap:anywhere}
+.home-sprint-metrics{display:grid;gap:.5rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
+.home-sprint-metric{display:grid;align-content:space-between;gap:.35rem;min-width:0;padding:.5rem .6rem;background:var(--panel2);border-radius:.45rem}
+.home-sprint-label{font-size:.78rem;color:var(--text);overflow-wrap:anywhere}
+.home-sprint-label span{font-weight:650}
+.home-sprint progress{display:block;width:100%;height:.65rem;border:0;border-radius:999px;overflow:hidden;appearance:none;background:var(--panel);box-shadow:inset 0 0 0 1px var(--border)}
+.home-sprint [data-tone="time"]{--sprint-color:#3378e6}
+.home-sprint [data-tone="soon"]{--sprint-color:#d58a16}
+.home-sprint [data-tone="late"]{--sprint-color:#d65b79}
+.home-sprint [data-tone="tasks"]{--sprint-color:#159d89}
 .home-sprint progress::-webkit-progress-bar{background:transparent}
 .home-sprint progress::-webkit-progress-value{background:var(--sprint-color);border-radius:999px}
 
@@ -197,6 +204,18 @@ function recentJiraStatus(issue){
   if(/^(done|closed|resolved|complete|completed)$/u.test(status))return "done";
   return /progress|review|development/u.test(status)?"in_progress":"todo";
 }
+function homeJiraLegend(label,attribute,entries){
+  const legend=document.createElement("ul");
+  legend.className="home-jira-legend";
+  legend.setAttribute("aria-label",label);
+  for(const [key,text] of entries){
+    const item=document.createElement("li");
+    item.dataset[attribute]=key;
+    item.textContent=text;
+    legend.append(item);
+  }
+  return legend;
+}
 function renderHomeSprint(sprints){
   if(!sprints.length)return;
   const byEnd=(a,b)=>(Date.parse(a.endDate)||Infinity)-(Date.parse(b.endDate)||Infinity);
@@ -210,14 +229,16 @@ function renderHomeSprint(sprints){
   heading.append(name,ending);
   metrics.className="home-sprint-metrics";
   const metric=(label,detail,value,max,tone)=>{
-    const wrapper=document.createElement("div"),caption=document.createElement("div"),bar=document.createElement("progress");
+    const wrapper=document.createElement("div"),caption=document.createElement("div"),name=document.createElement("strong"),reading=document.createElement("span"),bar=document.createElement("progress");
     wrapper.className="home-sprint-metric";
     caption.className="home-sprint-label";
-    caption.textContent=label+" · "+detail;
+    name.textContent=label;
+    reading.textContent=detail;
+    caption.append(name,reading);
     wrapper.append(caption);
     if(Number.isFinite(value)&&max>0){
       bar.max=max;bar.value=Math.max(0,Math.min(value,max));bar.dataset.tone=tone;
-      bar.setAttribute("aria-label",caption.textContent);
+      bar.setAttribute("aria-label",label+" · "+detail);
       wrapper.append(bar);
     }
     metrics.append(wrapper);
@@ -227,7 +248,9 @@ function renderHomeSprint(sprints){
   metric("Sprint time",timeLeft,now-start,end-start,hoursLeft<=0?"late":hoursLeft<=48?"soon":"time");
   const remaining=sprint.total-sprint.done;
   metric(sprint.partial?"Loaded sprint tasks":"Assigned tasks",remaining+" of "+sprint.total+" left",sprint.done,sprint.total,"tasks");
-  section.append(heading,metrics);
+  section.append(heading,metrics,homeJiraLegend("Sprint progress colors","tone",[
+    ["time","More than 48 h"],["soon","48 h or less"],["late","Ended"],["tasks","Tasks completed"]
+  ]));
   return section;
 }
 function renderRecentJira(issues,message,sprints=[]){
@@ -237,6 +260,9 @@ function renderRecentJira(issues,message,sprints=[]){
   const sprint=renderHomeSprint(sprints);if(sprint)home.append(sprint);
   const recent=issues.slice(0,5).map(issue=>({issue,status:recentJiraStatus(issue)}));
   recent.sort((a,b)=>Number(a.status==="done")-Number(b.status==="done"));
+  home.append(homeJiraLegend("Issue status colors","status",[
+    ["todo","To do"],["in_progress","In progress"],["done","Done"]
+  ]));
   recent.forEach(({issue,status})=>{
     const row=homeRow("task",issue.summary,issue.key+" · "+issue.status+" · Updated "+new Date(issue.updatedAt).toLocaleString(),()=>{
       highlightedJiraIssue=issue;selectPage("jira");if(latestJiraState)renderJira(latestJiraState);vscode.postMessage({type:"navigation.select",page:"jira"})

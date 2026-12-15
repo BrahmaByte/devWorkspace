@@ -39,7 +39,8 @@ Still images: [Home light](assets/screenshots/home-light.png) ·
   with open work first. Completed titles are crossed out. Click an issue to
   highlight it on the work board. When Jira returns active sprint data, Home
   shows the nearest sprint deadline and progress for your loaded assigned issues.
-  If Jira has additional results, the count is labeled **Loaded sprint tasks**.
+  The legends explain the sprint progress and issue status colors. If Jira has
+  additional results, the count is labeled **Loaded sprint tasks**.
 - **URL groups:** save a named set of frequently used HTTPS links.
 - **Developer apps:** add an application with the native picker, launch it, see
   whether a dashboard-started instance is running, and close that instance after

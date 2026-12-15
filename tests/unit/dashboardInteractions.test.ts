@@ -187,10 +187,22 @@ void describe("dashboard interactions", () => {
     assert.ok(
       flatten(partialSprint).some(
         (element) =>
-          element.textContent === "Loaded sprint tasks · 0 of 8 left",
+          element.attributes["aria-label"] ===
+          "Loaded sprint tasks · 0 of 8 left",
       ),
     );
-    assert.equal(partialSprint.children.length, 2);
+    assert.deepEqual(
+      partialSprint.children[2]?.children.map((item) => [
+        item.dataset.tone,
+        item.textContent,
+      ]),
+      [
+        ["time", "More than 48 h"],
+        ["soon", "48 h or less"],
+        ["late", "Ended"],
+        ["tasks", "Tasks completed"],
+      ],
+    );
     runInContext("jiraBoardSelections={}", context);
     const renderLine = createWebviewHtml("vscode-webview://test")
       .split("\n")
@@ -238,7 +250,18 @@ void describe("dashboard interactions", () => {
     );
     querySelector("#jira-filter-clear").listeners.click!();
     assert.equal(sprintQuery.value, "");
-    const recentRows = querySelector("#home-jira").children;
+    const [statusLegend, ...recentRows] = querySelector("#home-jira").children;
+    assert.deepEqual(
+      statusLegend?.children.map((item) => [
+        item.dataset.status,
+        item.textContent,
+      ]),
+      [
+        ["todo", "To do"],
+        ["in_progress", "In progress"],
+        ["done", "Done"],
+      ],
+    );
     assert.deepEqual(
       recentRows.map((row) => [row.textContent, row.dataset.status]),
       [
