@@ -326,6 +326,7 @@ request, and never falls back to a direct connection. Select **Use VS Code proxy
 
 ## Appearance and layout
 
+- Hover over any dashboard button to see what it does.
 - The header greets you using your connected Jira display name and shows local time.
 - Use the floating bottom-right zoom widget to scale from 80% to 150%; minimize
   it with the minus icon and expand with the plus icon. Click the percentage

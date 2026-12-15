@@ -6,6 +6,15 @@ import { createWebviewHtml } from "../../src/webview/app/shell";
 import { dashboardInteractionsScript } from "../../src/webview/app/dashboardInteractionsScript";
 
 void describe("Webview shell", () => {
+  void it("gives each button in the dashboard markup a nonempty hover hint", () => {
+    const html = createWebviewHtml("vscode-webview://test");
+    const buttons = [...html.matchAll(/<button\b[^>]*>/gu)];
+    assert.ok(buttons.length > 0);
+    for (const [button] of buttons) {
+      assert.match(button, /\btitle="[^"]+"/u, button);
+    }
+  });
+
   void it("runs saved-filter loading, text-only labels, selection, failure recovery and connection clearing", () => {
     const harness = String.raw`
       const controls=new Map(),messages=[],handlers={};

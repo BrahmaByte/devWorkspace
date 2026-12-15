@@ -5,7 +5,7 @@ export const walkthroughStyles = String.raw`
 
 export const walkthroughScript = String.raw`
 const tourSteps=[
- {page:"home",title:"Review today's work",text:"Check the sprint deadline and progress in Recent Jira tasks. Select an issue there to highlight it on the board."},
+ {page:"home",title:"Review today's work",text:"Check sprint progress and select an issue to highlight it on the board. Hover over any dashboard button to see what it does."},
  {page:"settings",title:"Connect your services",text:"Enter the Jira or Confluence site URL in Connections, or configure GitHub there. Enter credentials in the native VS Code prompts."},
  {page:"jira",title:"Filter the work board",text:"Use Filter to add project, open sprint, or status conditions to the JQL field, then select Apply. Select an issue to view details or update it, and use Back to return."},
  {page:"calendar",title:"Plan your time and leave",text:"Select a date, time slot, or New entry to add a plan, holiday, or leave. Set allowances in Leave manager and check what's left in Leave balances."},
