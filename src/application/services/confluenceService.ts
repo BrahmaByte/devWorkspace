@@ -6,6 +6,7 @@ import type {
   ConfluenceReaderDocument,
   ConfluenceState,
 } from "../../domain/confluence/models";
+import { resolveConfluenceUrl } from "../../domain/confluence/urls";
 import type { ConfluenceRepository } from "../../infrastructure/database/confluenceRepository";
 import type { SecretStore } from "./jiraService";
 import type { Note } from "../../domain/notes/models";
@@ -270,15 +271,15 @@ export class ConfluenceService {
       };
     }
     if (!page) throw new Error("Confluence page was not found.");
+    const base = new URL(connection.baseUrl);
     let url: URL;
     try {
-      url = new URL(page.webUrl, connection.baseUrl);
+      url = resolveConfluenceUrl(page.webUrl, base);
     } catch {
       throw new Error(
         "Confluence bookmark URL is invalid. Save the page to Notes again.",
       );
     }
-    const base = new URL(connection.baseUrl);
     if (url.origin !== base.origin || url.username || url.password)
       throw new Error(
         "Confluence page URL is not trusted. Connect to the bookmark's original Confluence site in Settings.",
@@ -317,31 +318,32 @@ export class ConfluenceService {
     const pending = this.pendingReads.get(cacheKey);
     if (pending) return pending;
     const load = async (): Promise<ConfluenceReaderDocument> => {
+      const base = new URL(connection.baseUrl);
       const document = await this.clients
         .create(connection.baseUrl, deserializeCredential(storedCredential))
         .readPage(id, (content) => {
           if (
             generation !== this.cacheGeneration ||
             content.page.id !== page.id ||
-            new URL(content.page.webUrl, connection.baseUrl).origin !==
-              new URL(connection.baseUrl).origin
+            resolveConfluenceUrl(content.page.webUrl, base).origin !==
+              base.origin
           )
             return;
           onContent?.({
             ...content,
             page: {
               ...content.page,
-              webUrl: new URL(
+              webUrl: resolveConfluenceUrl(
                 content.page.webUrl,
-                connection.baseUrl,
+                base,
               ).toString(),
             },
           });
         });
       if (document.page.id !== page.id)
         throw new Error("Confluence returned an unexpected page.");
-      const webUrl = new URL(document.page.webUrl, connection.baseUrl);
-      if (webUrl.origin !== new URL(connection.baseUrl).origin)
+      const webUrl = resolveConfluenceUrl(document.page.webUrl, base);
+      if (webUrl.origin !== base.origin)
         throw new Error("Confluence page URL is not trusted.");
       const result = {
         ...document,

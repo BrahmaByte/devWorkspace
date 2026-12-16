@@ -169,17 +169,28 @@ void describe("Confluence integration", () => {
     const noteService = new NoteService(notes);
     await service.connect(
       "Docs",
-      "https://confluence.example.test",
+      "https://confluence.example.test/confluence",
       "fake-token",
     );
     await service.search("runbook");
     const url = service.getPageUrl(page.id);
+    assert.equal(
+      url,
+      "https://confluence.example.test/confluence/display/ENG/Runbook",
+    );
     const id = await noteService.createNote(
       page.title,
       `CONFLUENCE REFERENCE BOOKMARK\n\nDocument ID: ${page.id}\nURL: ${url}`,
     );
     let bookmark = notes.get(id);
     await service.readPage(page.id, undefined, bookmark);
+    assert.equal(
+      service.getPageUrl(page.id, {
+        ...bookmark,
+        content: bookmark.content.replace("/confluence/display/", "/display/"),
+      }),
+      url,
+    );
     await service.search("no matches");
     now += 300_001;
     assert.throws(() => service.getPageUrl(page.id), /not found/u);
@@ -419,16 +430,17 @@ void describe("Confluence integration", () => {
     );
     await service.connect(
       "Docs",
-      "https://confluence.example.test/",
+      "https://confluence.example.test/wiki/",
       "fake-confluence-pat",
     );
     const state = await service.search("runbook");
     assert.equal(state.pages[0]?.title, "Runbook");
     assert.equal(
       service.getPageUrl("42"),
-      "https://confluence.example.test/display/ENG/Runbook",
+      "https://confluence.example.test/wiki/display/ENG/Runbook",
     );
     const reader = await service.readPage("42");
+    assert.equal(reader.page.webUrl, service.getPageUrl("42"));
     assert.equal(reader.headings[0]?.text, "Runbook");
     const requests = factory.credentials.length;
     await Promise.all([service.readPage("42"), service.readPage("42")]);

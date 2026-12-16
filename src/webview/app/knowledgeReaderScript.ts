@@ -91,6 +91,12 @@ function renderReader(documentData) {
 }
 window.addEventListener("message",event=>{const message=event.data;
   if(message?.type==="confluence.state"&&message.state&&Array.isArray(message.state.pages))renderConfluence(message.state);
+  else if(message?.type==="confluence.reloadDocuments"){
+    selectedConfluenceDocument=undefined;
+    document.querySelector("#confluence-detail").dataset.loadingPage="";
+    if(selectedConfluencePage)renderConfluenceDetail(selectedConfluencePage);
+    if(readerDialog.open&&readerPageId)requestFocusReader(readerPageId,document.querySelector("#reader-title").textContent,readerNoteId);
+  }
   else if(message?.type==="confluence.preview"&&message.document&&Array.isArray(message.document.headings))renderWikiPreview(message.document);
   else if(message?.type==="confluence.reader"&&message.document&&Array.isArray(message.document.headings))renderReader(message.document);
   else if(message?.type==="confluence.readError"){

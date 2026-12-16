@@ -13,7 +13,7 @@ void afterEach(() => {
 });
 
 void describe("Confluence REST provider", () => {
-  void it("looks up numeric IDs directly and treats missing pages as empty results", async () => {
+  void it("looks up numeric pages directly and ignores missing or non-page content", async () => {
     const requests: string[] = [];
     globalThis.fetch = (input) => {
       const url = new URL(input instanceof Request ? input.url : input);
@@ -22,7 +22,8 @@ void describe("Confluence REST provider", () => {
         url.pathname.endsWith("/404")
           ? new Response(null, { status: 404 })
           : Response.json({
-              id: "42",
+              id: url.pathname.endsWith("/81") ? "81" : "42",
+              type: url.pathname.endsWith("/81") ? "blogpost" : "page",
               title: "Runbook",
               _links: { webui: "/wiki/pages/42" },
             }),
@@ -34,9 +35,11 @@ void describe("Confluence REST provider", () => {
     });
     assert.equal((await client.searchPages("42"))[0]?.title, "Runbook");
     assert.deepEqual(await client.searchPages("404"), []);
+    assert.deepEqual(await client.searchPages("81"), []);
     assert.deepEqual(requests, [
       "/wiki/rest/api/content/42?expand=space,version",
       "/wiki/rest/api/content/404?expand=space,version",
+      "/wiki/rest/api/content/81?expand=space,version",
     ]);
   });
 
@@ -54,7 +57,7 @@ void describe("Confluence REST provider", () => {
                 '<a href="#Runbook-Start">Jump</a>',
                 '<a href="/spaces/ENG/pages/43/Next">Next</a>',
                 '<a href="../43/Guide name">Relative</a>',
-                '<a href="https://example.test/?a=1&amp;b=2" onclick="bad()">External</a>',
+                '<a title="A > B" href="https://example.test/?a=1&amp;b=2" onclick="bad()">External</a>',
                 '<a href="jav&#97;script:bad()">Blocked</a>',
                 '<a href="https://user:password@example.test">Blocked</a>',
                 '<a title=\' href="https://fake.test"\' href="file:///local">Blocked</a>',
@@ -80,6 +83,7 @@ void describe("Confluence REST provider", () => {
     assert.match(document.html, /data-reader-fragment="Runbook-Start"/u);
     assert.equal(document.html.match(/data-reader-link=/gu)?.length, 4);
     assert.doesNotMatch(document.html, /href=|onclick|javascript|password/u);
+    assert.doesNotMatch(document.html, /A > B/u);
   });
   void it("identifies interactive macros instead of silently omitting them", async () => {
     globalThis.fetch = () =>

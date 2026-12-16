@@ -290,6 +290,15 @@ export async function activate(
         view.links.clear();
       }
     };
+    const configureProxy = async () => {
+      if (!(await extensionProxy.configure())) return;
+      confluenceSearchSequence++;
+      clearConfluenceLinks();
+      confluenceService.clearReaderCache();
+      await panel.webview.postMessage({
+        type: "confluence.reloadDocuments",
+      } satisfies ExtensionResponse);
+    };
     let noteQuery = "";
     let selectedCommandPath: string | undefined;
     const selectedProjectPaths = new SelectedPathAuthorizer();
@@ -848,10 +857,7 @@ export async function activate(
               return;
             }
             case "network.configure":
-              await extensionProxy.configure();
-              confluenceSearchSequence++;
-              clearConfluenceLinks();
-              confluenceService.clearReaderCache();
+              await configureProxy();
               return;
             case "walkthrough.open":
               await panel.webview.postMessage({
@@ -1810,8 +1816,7 @@ export async function activate(
                   "workbench.action.openSettings",
                   "proxy",
                 );
-              if (action === "Extension-only Proxy")
-                await extensionProxy.configure();
+              if (action === "Extension-only Proxy") await configureProxy();
             }
             return;
           }

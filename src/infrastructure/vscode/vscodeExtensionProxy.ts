@@ -13,7 +13,7 @@ export class VscodeExtensionProxy {
     const value = await this.secrets.get(KEY);
     return value ? (JSON.parse(value) as ExtensionProxyConfig) : undefined;
   }
-  public async configure(): Promise<void> {
+  public async configure(): Promise<boolean> {
     const previous = await this.load();
     const mode = await vscode.window.showQuickPick(
       [
@@ -36,9 +36,9 @@ export class VscodeExtensionProxy {
           (previous ? "extension-only" : "VS Code default"),
       },
     );
-    if (!mode) return;
+    if (!mode) return false;
     if (mode.label.startsWith("Use")) {
-      await this.secrets.delete(KEY);
+      if (previous) await this.secrets.delete(KEY);
       const action = await vscode.window.showInformationMessage(
         "Work Deck now delegates proxy discovery and authentication negotiation to VS Code. Available authentication depends on your VS Code version, OS and corporate policy. No global settings were changed.",
         "Open VS Code proxy settings",
@@ -48,7 +48,7 @@ export class VscodeExtensionProxy {
           "workbench.action.openSettings",
           "http.proxy",
         );
-      return;
+      return previous !== undefined;
     }
     const url = await vscode.window.showInputBox({
       title: "Extension-only proxy URL",
@@ -65,7 +65,7 @@ export class VscodeExtensionProxy {
         }
       },
     });
-    if (url === undefined) return;
+    if (url === undefined) return false;
     const username = await vscode.window.showInputBox({
       title: "Proxy username (optional)",
       prompt:
@@ -76,7 +76,7 @@ export class VscodeExtensionProxy {
           ? "Username cannot contain colon or control characters."
           : undefined,
     });
-    if (username === undefined) return;
+    if (username === undefined) return false;
     const password = username
       ? await vscode.window.showInputBox({
           title: "Proxy password",
@@ -86,12 +86,12 @@ export class VscodeExtensionProxy {
           ignoreFocusOut: true,
         })
       : undefined;
-    if (username && password === undefined) return;
+    if (username && password === undefined) return false;
     const certificate = await vscode.window.showQuickPick(
       ["Use default trusted certificates", "Select corporate CA bundle (PEM)"],
       { title: "Proxy and server TLS trust (verification always enabled)" },
     );
-    if (!certificate) return;
+    if (!certificate) return false;
     let ca: string | undefined;
     if (certificate.startsWith("Select")) {
       const files = await vscode.window.showOpenDialog({
@@ -100,7 +100,7 @@ export class VscodeExtensionProxy {
         filters: { "PEM certificates": ["pem", "crt", "cer"] },
         title: "Select your IT-approved corporate CA bundle",
       });
-      if (!files?.[0]) return;
+      if (!files?.[0]) return false;
       if ((await vscode.workspace.fs.stat(files[0])).size > 1_000_000)
         throw new Error("CA bundle is too large.");
       ca = Buffer.from(await vscode.workspace.fs.readFile(files[0])).toString(
@@ -108,16 +108,22 @@ export class VscodeExtensionProxy {
       );
       validateProxyCa(ca);
     }
-    await this.secrets.store(
-      KEY,
-      JSON.stringify({
-        url: validateProxyUrl(url),
-        ...(username ? { username, password } : {}),
-        ...(ca ? { ca } : {}),
-      }),
-    );
-    await vscode.window.showInformationMessage(
+    const config = {
+      url: validateProxyUrl(url),
+      ...(username ? { username, password } : {}),
+      ...(ca ? { ca } : {}),
+    };
+    if (
+      previous?.url === config.url &&
+      previous.username === config.username &&
+      previous.password === config.password &&
+      previous.ca === config.ca
+    )
+      return false;
+    await this.secrets.store(KEY, JSON.stringify(config));
+    void vscode.window.showInformationMessage(
       "Extension-only proxy saved. Sync Jira, refresh Confluence or reconnect GitHub to retry; no reload needed.",
     );
+    return true;
   }
 }

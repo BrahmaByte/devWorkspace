@@ -13,6 +13,7 @@ import {
 } from "../../application/services/atlassianAuth";
 import { VscodeHttpTransport } from "../http/vscodeHttpTransport";
 import { mediaDataUrl } from "./readerMedia";
+import { resolveConfluenceUrl } from "../../domain/confluence/urls";
 import { randomUUID } from "node:crypto";
 
 type JsonRecord = Record<string, unknown>;
@@ -49,13 +50,13 @@ export class FetchConfluenceClient implements ConfluenceClient {
     if (/^\d+$/u.test(query)) {
       if (query.length > 100) return [];
       try {
-        const page = toPage(
-          await this.request(
-            `/rest/api/content/${query}?expand=space,version`,
-            signal,
-          ),
+        const content = await this.request(
+          `/rest/api/content/${query}?expand=space,version`,
+          signal,
         );
-        return page.id === query ? [page] : [];
+        return content.type === "page" && content.id === query
+          ? [toPage(content)]
+          : [];
       } catch (error) {
         if (error instanceof ConfluenceRequestError && error.status === 404)
           return [];
@@ -120,11 +121,7 @@ export class FetchConfluenceClient implements ConfluenceClient {
     const warnings: string[] = [];
     const page = toPage(data);
     const base = new URL(this.baseUrl);
-    const contextualPath = (path: string): string =>
-      /^\/(?:spaces|display|pages|download)\//u.test(path)
-        ? base.pathname.replace(/\/$/u, "") + path
-        : path;
-    const pageUrl = new URL(contextualPath(page.webUrl), this.baseUrl + "/");
+    const pageUrl = resolveConfluenceUrl(page.webUrl, base);
     const links = new Map<string, string>();
     let sourceHtml = view.value;
     if (
@@ -217,9 +214,13 @@ export class FetchConfluenceClient implements ConfluenceClient {
           /[\\\r\n\t]/u.test(href)
         )
           return undefined;
-        const url = URL.parse(contextualPath(href), pageUrl);
+        let url: URL;
+        try {
+          url = resolveConfluenceUrl(href, base, pageUrl);
+        } catch {
+          return undefined;
+        }
         if (
-          !url ||
           url.username ||
           url.password ||
           (url.protocol !== "https:" &&
@@ -427,11 +428,12 @@ export function sanitizeConfluenceHtml(
       "",
     )
     .replace(/<!--?[\s\S]*?-->/gu, "");
-  const tokens = withoutActiveContent.match(/<[^>]*>|[^<]+/gu) ?? [];
+  const tokens =
+    withoutActiveContent.match(/<(?:[^<>"']|"[^"]*"|'[^']*')*>|[^<]+/gu) ?? [];
   const safe = tokens
     .map((token) => {
       if (!token.startsWith("<")) return token;
-      const match = /^<\s*(\/)?\s*([a-z][a-z0-9]*)\b[^>]*>$/iu.exec(token);
+      const match = /^<\s*(\/)?\s*([a-z][a-z0-9]*)(?=[\s/>])/iu.exec(token);
       if (!match) return "";
       const tag = match[2]?.toLowerCase() ?? "";
       if (tag === "img" && !match[1] && image) {

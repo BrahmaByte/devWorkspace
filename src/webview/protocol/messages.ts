@@ -283,6 +283,7 @@ export type ExtensionResponse =
       readonly message?: string;
     }
   | { readonly type: "confluence.state"; readonly state: ConfluenceState }
+  | { readonly type: "confluence.reloadDocuments" }
   | {
       readonly type: "confluence.reader" | "confluence.preview";
       readonly document: ConfluenceReaderDocument;
