@@ -115,7 +115,7 @@ void describe("Webview shell", () => {
   });
   void it("debounces full-text wiki suggestions and ignores obsolete results while progressively updating focus media", () => {
     const html = createWebviewHtml("vscode-webview://test");
-    assert.match(html, /Search titles, page text and labels/u);
+    assert.match(html, /Search by text or page ID/u);
     assert.match(html, /setTimeout\(\(\)=>searchWiki\(\),350\)/u);
     assert.match(html, /clearTimeout\(wikiSearchTimer\);searchWiki\(true\)/u);
     assert.match(

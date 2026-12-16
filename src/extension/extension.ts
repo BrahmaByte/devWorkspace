@@ -280,6 +280,16 @@ export async function activate(
         }
       | undefined;
     let confluenceSearchSequence = 0;
+    const confluenceLinks = {
+      preview: { request: 0, links: new Map<string, string>() },
+      reader: { request: 0, links: new Map<string, string>() },
+    };
+    const clearConfluenceLinks = () => {
+      for (const view of Object.values(confluenceLinks)) {
+        view.request++;
+        view.links.clear();
+      }
+    };
     let noteQuery = "";
     let selectedCommandPath: string | undefined;
     const selectedProjectPaths = new SelectedPathAuthorizer();
@@ -840,6 +850,7 @@ export async function activate(
             case "network.configure":
               await extensionProxy.configure();
               confluenceSearchSequence++;
+              clearConfluenceLinks();
               confluenceService.clearReaderCache();
               return;
             case "walkthrough.open":
@@ -994,6 +1005,7 @@ export async function activate(
                 ignoreFocusOut: true,
               });
               if (token === undefined) return;
+              clearConfluenceLinks();
               await panel.webview.postMessage({
                 type: "confluence.state",
                 state: await confluenceService.connect(
@@ -1007,11 +1019,13 @@ export async function activate(
             }
             case "confluence.refresh":
               confluenceSearchSequence++;
+              clearConfluenceLinks();
               confluenceService.clearReaderCache();
               await sendConfluence();
               return;
             case "confluence.disconnect":
               confluenceSearchSequence++;
+              clearConfluenceLinks();
               await confluenceService.disconnect();
               await sendConfluence();
               return;
@@ -1028,6 +1042,22 @@ export async function activate(
                 if (sequence !== confluenceSearchSequence) return;
                 throw error;
               }
+              return;
+            }
+            case "confluence.link.open": {
+              const url =
+                confluenceLinks.reader.links.get(request.linkId) ??
+                confluenceLinks.preview.links.get(request.linkId);
+              if (!url) {
+                void vscode.window.showWarningMessage(
+                  "This Confluence link is no longer available. Reopen the page and try again.",
+                );
+                return;
+              }
+              if (!(await vscode.env.openExternal(vscode.Uri.parse(url))))
+                void vscode.window.showWarningMessage(
+                  "Confluence could not open the default browser.",
+                );
               return;
             }
             case "confluence.open":
@@ -1053,36 +1083,48 @@ export async function activate(
               }
               return;
             case "confluence.reader":
-            case "confluence.preview":
+            case "confluence.preview": {
+              const responseType = request.type;
+              const target =
+                responseType === "confluence.preview" ? "preview" : "reader";
+              const view = confluenceLinks[target];
+              const sequence = ++view.request;
+              // Preview links can also be used when Focus Reader reuses that document.
+              view.links.clear();
+              const sendDocument = ({
+                links,
+                ...document
+              }: Awaited<ReturnType<ConfluenceService["readPage"]>>) => {
+                if (view.request !== sequence) return;
+                view.links = new Map(Object.entries(links ?? {}));
+                return panel.webview.postMessage({
+                  type: responseType,
+                  document,
+                } satisfies ExtensionResponse);
+              };
               try {
-                const responseType = request.type;
-                await panel.webview.postMessage({
-                  type: request.type,
-                  document: await confluenceService.readPage(
+                await sendDocument(
+                  await confluenceService.readPage(
                     request.id,
                     (document) => {
-                      void panel.webview.postMessage({
-                        type: responseType,
-                        document,
-                      } satisfies ExtensionResponse);
+                      void sendDocument(document);
                     },
                     request.noteId
                       ? noteRepository.get(request.noteId)
                       : undefined,
                   ),
-                } satisfies ExtensionResponse);
+                );
               } catch (error) {
+                if (view.request !== sequence) return;
                 await panel.webview.postMessage({
                   type: "confluence.readError",
                   id: request.id,
-                  target:
-                    request.type === "confluence.preview"
-                      ? "preview"
-                      : "reader",
+                  target,
                   message: connectionErrorMessage("confluence", error),
                 } satisfies ExtensionResponse);
               }
               return;
+            }
             case "confluence.bookmark": {
               const page = confluenceService.getPage(request.id);
               const content = [

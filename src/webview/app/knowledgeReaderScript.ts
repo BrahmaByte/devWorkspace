@@ -1,4 +1,10 @@
-/** Trusted UI code; untrusted documents are cloned through an element allowlist. */
+/** Trusted UI code for rendering sanitized reader content. */
+export const knowledgeReaderLinkStyles = String.raw`
+.reader-article a[href]{color:var(--vscode-textLink-foreground,var(--accent));text-decoration:underline}
+.reader-article a[href]:hover{color:var(--vscode-textLink-activeForeground,var(--accent))}
+.reader-article a[href]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+`;
+
 export const knowledgeReaderScript = String.raw`
 function wikiMetadata(documentData) {
   const dl=document.createElement("dl"),meta=documentData.metadata||{},page=documentData.page;
@@ -17,6 +23,20 @@ function cloneReaderNode(node,media,prefix,loading=false) {
     const img=document.createElement("img");img.src=image.dataUrl;img.alt=image.alt||"Embedded image or diagram";img.loading="lazy";img.decoding="async";return img;
   }
   const clone=document.createElement(node.tagName.toLowerCase());
+  const anchor=node.getAttribute("data-reader-anchor");
+  if(anchor&&prefix)clone.dataset.readerAnchor=anchor;
+  const linkId=node.tagName==="A"&&node.getAttribute("data-reader-link");
+  if(prefix&&linkId&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(linkId)){
+    const fragment=node.getAttribute("data-reader-fragment");
+    clone.href="#";
+    clone.addEventListener("click",event=>{
+      event.preventDefault();
+      const target=fragment&&[...(clone.closest("article")?.querySelectorAll("[data-reader-anchor]")||[])]
+        .find(element=>element.dataset.readerAnchor===fragment);
+      if(target)target.scrollIntoView({block:"start"});
+      else vscode.postMessage({type:"confluence.link.open",linkId});
+    });
+  }
   if(/^reader-macro-(panel|status|code)$/u.test(node.className))clone.className=node.className;
   if(/^H[1-6]$/u.test(node.tagName)){const id=node.getAttribute("data-reader-id");if(/^reader-section-[0-9]+$/u.test(id||""))clone.id=prefix+id}
   if(node.tagName==="TD"||node.tagName==="TH")["colspan","rowspan"].forEach(name=>{const value=node.getAttribute(name);if(/^[1-9][0-9]?$/u.test(value||""))clone.setAttribute(name,value)});
@@ -55,7 +75,7 @@ function renderConfluence(state) {
   else {const empty=document.createElement("p");empty.textContent="No Confluence connection. Credentials are handled by VS Code and never exposed to this page.";summary.append(empty)}
   (state.pages||[]).forEach(page=>{const row=document.createElement("button"),title=document.createElement("strong"),meta=document.createElement("small");row.type="button";row.className="knowledge-page-row";row.setAttribute("aria-label","View "+page.title);row.title="View "+page.title;row.classList.toggle("active",selectedConfluencePage?.id===page.id);title.textContent=page.title;meta.textContent=page.spaceName||new Date(page.updatedAt).toLocaleDateString();row.append(title,meta);row.addEventListener("click",()=>{document.querySelectorAll(".knowledge-page-row").forEach(item=>item.classList.toggle("active",item===row));renderConfluenceDetail(page)});pages.append(row)});
   if(selectedConfluencePage)renderConfluenceDetail((state.pages||[]).find(page=>page.id===selectedConfluencePage.id));
-  if(!state.pages?.length){renderConfluenceDetail();homeEmpty(pages,state.connection?"Search for a page to populate this view.":"No Confluence connection.")}
+  if(!state.pages?.length){renderConfluenceDetail();homeEmpty(pages,state.query?"No matching Confluence pages.":state.connection?"Search for a page to populate this view.":"No Confluence connection.")}
 }
 let readerNoteId;
 function requestFocusReader(id,title,noteId) {
@@ -82,8 +102,8 @@ document.querySelector("#reader-close").addEventListener("click",()=>{readerPage
 document.querySelector("#reader-browser").addEventListener("click",()=>{if(readerPageId)vscode.postMessage({type:"confluence.open",id:readerPageId,...(readerNoteId?{noteId:readerNoteId}:{})})});
 document.querySelector("#confluence-form").addEventListener("submit",event=>{event.preventDefault();vscode.postMessage({type:"confluence.connect",displayName:document.querySelector("#confluence-name").value,baseUrl:document.querySelector("#confluence-url").value})});
 let wikiSearchTimer,lastWikiQuery="";
-function searchWiki(force=false){const query=document.querySelector("#confluence-query").value.trim();if(!query||query.length>200||(!force&&(query.length<2||query===lastWikiQuery)))return;lastWikiQuery=query;vscode.postMessage({type:"confluence.search",query})}
-document.querySelector("#confluence-query").setAttribute("placeholder","Search titles, page text and labels");
+function searchWiki(force=false){const query=document.querySelector("#confluence-query").value.trim();if(!query||query.length>200||(!force&&((query.length<2&&!/^\d$/u.test(query))||query===lastWikiQuery)))return;lastWikiQuery=query;vscode.postMessage({type:"confluence.search",query})}
+document.querySelector("#confluence-query").setAttribute("placeholder","Search by text or page ID");
 document.querySelector("#confluence-query").setAttribute("autocomplete","off");
 document.querySelector("#confluence-search").addEventListener("submit",event=>{event.preventDefault();clearTimeout(wikiSearchTimer);searchWiki(true)});
 document.querySelector("#confluence-query").addEventListener("input",()=>{clearTimeout(wikiSearchTimer);wikiSearchTimer=setTimeout(()=>searchWiki(),350)});

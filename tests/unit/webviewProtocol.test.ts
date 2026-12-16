@@ -140,6 +140,19 @@ void describe("Webview protocol validation", () => {
       assert.equal(parseWebviewRequest(request).ok, false);
   });
   void it("validates Confluence preview identifiers and rejects additional fields", () => {
+    const link = {
+      type: "confluence.link.open",
+      linkId: "80f04dbc-20fb-4d1b-a40e-171d80b9b748",
+    };
+    assert.equal(parseWebviewRequest(link).ok, true);
+    assert.equal(
+      parseWebviewRequest({ ...link, url: "https://example.test" }).ok,
+      false,
+    );
+    assert.equal(
+      parseWebviewRequest({ ...link, linkId: "https://example.test" }).ok,
+      false,
+    );
     assert.equal(
       parseWebviewRequest({ type: "confluence.preview", id: "42" }).ok,
       true,

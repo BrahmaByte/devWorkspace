@@ -13,6 +13,74 @@ void afterEach(() => {
 });
 
 void describe("Confluence REST provider", () => {
+  void it("looks up numeric IDs directly and treats missing pages as empty results", async () => {
+    const requests: string[] = [];
+    globalThis.fetch = (input) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      requests.push(url.pathname + url.search);
+      return Promise.resolve(
+        url.pathname.endsWith("/404")
+          ? new Response(null, { status: 404 })
+          : Response.json({
+              id: "42",
+              title: "Runbook",
+              _links: { webui: "/wiki/pages/42" },
+            }),
+      );
+    };
+    const client = new FetchConfluenceClient("https://wiki.example.test/wiki", {
+      type: "bearer",
+      token: "fake-token",
+    });
+    assert.equal((await client.searchPages("42"))[0]?.title, "Runbook");
+    assert.deepEqual(await client.searchPages("404"), []);
+    assert.deepEqual(requests, [
+      "/wiki/rest/api/content/42?expand=space,version",
+      "/wiki/rest/api/content/404?expand=space,version",
+    ]);
+  });
+
+  void it("resolves safe reader links and preserves same-page targets", async () => {
+    globalThis.fetch = () =>
+      Promise.resolve(
+        Response.json({
+          id: "42",
+          title: "Runbook",
+          _links: { webui: "/spaces/ENG/pages/42/Runbook" },
+          body: {
+            export_view: {
+              value: [
+                '<h2 id="Runbook-Start">Start</h2>',
+                '<a href="#Runbook-Start">Jump</a>',
+                '<a href="/spaces/ENG/pages/43/Next">Next</a>',
+                '<a href="../43/Guide name">Relative</a>',
+                '<a href="https://example.test/?a=1&amp;b=2" onclick="bad()">External</a>',
+                '<a href="jav&#97;script:bad()">Blocked</a>',
+                '<a href="https://user:password@example.test">Blocked</a>',
+                '<a title=\' href="https://fake.test"\' href="file:///local">Blocked</a>',
+              ].join(""),
+            },
+          },
+        }),
+      );
+    const document = await new FetchConfluenceClient(
+      "https://wiki.example.test/wiki",
+      {
+        type: "bearer",
+        token: "fake-token",
+      },
+    ).readPage("42");
+    assert.deepEqual(Object.values(document.links ?? {}), [
+      "https://wiki.example.test/wiki/spaces/ENG/pages/42/Runbook#Runbook-Start",
+      "https://wiki.example.test/wiki/spaces/ENG/pages/43/Next",
+      "https://wiki.example.test/wiki/spaces/ENG/pages/43/Guide%20name",
+      "https://example.test/?a=1&b=2",
+    ]);
+    assert.match(document.html, /data-reader-anchor="Runbook-Start"/u);
+    assert.match(document.html, /data-reader-fragment="Runbook-Start"/u);
+    assert.equal(document.html.match(/data-reader-link=/gu)?.length, 4);
+    assert.doesNotMatch(document.html, /href=|onclick|javascript|password/u);
+  });
   void it("identifies interactive macros instead of silently omitting them", async () => {
     globalThis.fetch = () =>
       Promise.resolve(

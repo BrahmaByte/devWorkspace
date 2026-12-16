@@ -24,6 +24,7 @@ export interface ConfluenceReaderDocument {
   readonly page: ConfluencePage;
   readonly html: string;
   readonly headings: readonly ConfluenceReaderHeading[];
+  readonly links?: Readonly<Record<string, string>>;
   readonly media?: readonly {
     readonly id: string;
     readonly dataUrl: string;

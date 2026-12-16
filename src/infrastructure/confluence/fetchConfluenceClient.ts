@@ -13,6 +13,7 @@ import {
 } from "../../application/services/atlassianAuth";
 import { VscodeHttpTransport } from "../http/vscodeHttpTransport";
 import { mediaDataUrl } from "./readerMedia";
+import { randomUUID } from "node:crypto";
 
 type JsonRecord = Record<string, unknown>;
 export class ConfluenceRequestError extends Error {
@@ -45,6 +46,22 @@ export class FetchConfluenceClient implements ConfluenceClient {
     query: string,
     signal?: AbortSignal,
   ): Promise<readonly ConfluencePage[]> {
+    if (/^\d+$/u.test(query)) {
+      if (query.length > 100) return [];
+      try {
+        const page = toPage(
+          await this.request(
+            `/rest/api/content/${query}?expand=space,version`,
+            signal,
+          ),
+        );
+        return page.id === query ? [page] : [];
+      } catch (error) {
+        if (error instanceof ConfluenceRequestError && error.status === 404)
+          return [];
+        throw error;
+      }
+    }
     const escaped = query.replace(/\\/gu, "\\\\").replace(/"/gu, '\\"');
     const parameters = new URLSearchParams({
       cql: `type=page AND text ~ "${escaped}"`,
@@ -101,6 +118,14 @@ export class FetchConfluenceClient implements ConfluenceClient {
       inline?: string;
     }> = [];
     const warnings: string[] = [];
+    const page = toPage(data);
+    const base = new URL(this.baseUrl);
+    const contextualPath = (path: string): string =>
+      /^\/(?:spaces|display|pages|download)\//u.test(path)
+        ? base.pathname.replace(/\/$/u, "") + path
+        : path;
+    const pageUrl = new URL(contextualPath(page.webUrl), this.baseUrl + "/");
+    const links = new Map<string, string>();
     let sourceHtml = view.value;
     if (
       /<(?:script|iframe|object|embed)\b|data-macro-name\s*=\s*["'](?:jira|widget|include|excerpt-include)["']/iu.test(
@@ -130,56 +155,90 @@ export class FetchConfluenceClient implements ConfluenceClient {
         }
       },
     );
-    const sanitized = sanitizeConfluenceHtml(sourceHtml, (src, alt) => {
-      if (!src.trim()) return undefined;
-      let inlineData = inline.get(src);
-      const embedded =
-        /^data:(image\/(?:png|jpeg|gif|webp|svg\+xml));base64,([A-Za-z0-9+/=]+)$/u.exec(
-          src,
-        );
-      if (embedded) {
-        if (src.length > 2_700_000) return undefined;
-        try {
-          inlineData = mediaDataUrl(
-            Buffer.from(embedded[2] ?? "", "base64"),
-            embedded[1] ?? "",
+    const sanitized = sanitizeConfluenceHtml(
+      sourceHtml,
+      (src, alt) => {
+        if (!src.trim()) return undefined;
+        let inlineData = inline.get(src);
+        const embedded =
+          /^data:(image\/(?:png|jpeg|gif|webp|svg\+xml));base64,([A-Za-z0-9+/=]+)$/u.exec(
+            src,
           );
-        } catch {
-          warnings.push("An invalid embedded image was blocked.");
+        if (embedded) {
+          if (src.length > 2_700_000) return undefined;
+          try {
+            inlineData = mediaDataUrl(
+              Buffer.from(embedded[2] ?? "", "base64"),
+              embedded[1] ?? "",
+            );
+          } catch {
+            warnings.push("An invalid embedded image was blocked.");
+            return undefined;
+          }
+        } else if (src.length > 4000) return undefined;
+        if (sources.length >= 20) {
+          warnings.push("Additional images were omitted (20-image limit).");
           return undefined;
         }
-      } else if (src.length > 4000) return undefined;
-      if (sources.length >= 20) {
-        warnings.push("Additional images were omitted (20-image limit).");
-        return undefined;
-      }
-      let url: URL;
-      try {
-        url = new URL(src, this.baseUrl + "/");
-      } catch {
-        return undefined;
-      }
-      if (
-        !inlineData &&
-        (url.origin !== new URL(this.baseUrl).origin ||
+        let url: URL;
+        try {
+          url = new URL(src, this.baseUrl + "/");
+        } catch {
+          return undefined;
+        }
+        if (
+          !inlineData &&
+          (url.origin !== new URL(this.baseUrl).origin ||
+            url.username ||
+            url.password ||
+            url.protocol !== "https:")
+        ) {
+          warnings.push("An external image was blocked for privacy.");
+          return undefined;
+        }
+        const existing = sources.find(
+          (source) => source.url === url.toString(),
+        );
+        if (existing) return existing.id;
+        const mediaId = `reader-media-${sources.length + 1}`;
+        sources.push({
+          id: mediaId,
+          url: url.toString(),
+          alt,
+          ...(inlineData ? { inline: inlineData } : {}),
+        });
+        return mediaId;
+      },
+      (href) => {
+        if (
+          !href ||
+          href.length > 4000 ||
+          links.size >= 500 ||
+          /[\\\r\n\t]/u.test(href)
+        )
+          return undefined;
+        const url = URL.parse(contextualPath(href), pageUrl);
+        if (
+          !url ||
           url.username ||
           url.password ||
-          url.protocol !== "https:")
-      ) {
-        warnings.push("An external image was blocked for privacy.");
-        return undefined;
-      }
-      const existing = sources.find((source) => source.url === url.toString());
-      if (existing) return existing.id;
-      const mediaId = `reader-media-${sources.length + 1}`;
-      sources.push({
-        id: mediaId,
-        url: url.toString(),
-        alt,
-        ...(inlineData ? { inline: inlineData } : {}),
-      });
-      return mediaId;
-    });
+          (url.protocol !== "https:" &&
+            !(url.protocol === "http:" && url.origin === base.origin))
+        )
+          return undefined;
+        const id = randomUUID();
+        links.set(id, url.href);
+        let fragment: string | undefined;
+        if (href.startsWith("#")) {
+          try {
+            fragment = decodeURIComponent(url.hash.slice(1));
+          } catch {
+            // The original fragment can still be opened in the browser.
+          }
+        }
+        return { id, fragment };
+      },
+    );
     const space = isRecord(data.space) ? data.space : {};
     const version = isRecord(data.version) ? data.version : {};
     const history = isRecord(data.history) ? data.history : {};
@@ -194,8 +253,9 @@ export class FetchConfluenceClient implements ConfluenceClient {
             .slice(0, 50)
         : [];
     const document: ConfluenceReaderDocument = {
-      page: toPage(data),
+      page,
       ...sanitized,
+      links: Object.fromEntries(links),
       metadata: {
         ...(typeof space.key === "string" ? { spaceKey: space.key } : {}),
         ...(typeof version.number === "number"
@@ -356,6 +416,7 @@ const voidTags = new Set(["br", "hr"]);
 export function sanitizeConfluenceHtml(
   value: string,
   image?: (src: string, alt: string) => string | undefined,
+  link?: (href: string) => { id: string; fragment?: string } | undefined,
 ): {
   readonly html: string;
   readonly headings: readonly ConfluenceReaderHeading[];
@@ -391,6 +452,19 @@ export function sanitizeConfluenceHtml(
       }
       if (!allowedTags.has(tag)) return "";
       if (match[1]) return voidTags.has(tag) ? "" : `</${tag}>`;
+      const anchor =
+        link &&
+        (readAttribute(token, "id") ||
+          (tag === "a" ? readAttribute(token, "name") : ""));
+      const target =
+        anchor && anchor.length <= 500
+          ? ` data-reader-anchor="${escapeAttribute(anchor)}"`
+          : "";
+      if (tag === "a" && link) {
+        const destination = link(readAttribute(token, "href").trim());
+        const fragment = destination?.fragment;
+        return `<a${target}${destination ? ` data-reader-link="${destination.id}"` : ""}${fragment && fragment.length <= 500 ? ` data-reader-fragment="${escapeAttribute(fragment)}"` : ""}>`;
+      }
       if (tag === "div" || tag === "span") {
         const classes = /\sclass\s*=\s*(?:"([^"]*)"|'([^']*)')/iu.exec(token);
         const known = (classes?.[1] ?? classes?.[2] ?? "").split(/\s+/u);
@@ -403,7 +477,7 @@ export function sanitizeConfluenceHtml(
               : known.includes("code")
                 ? "code"
                 : undefined;
-        return `<${tag}${kind ? ` class="reader-macro-${kind}"` : ""}>`;
+        return `<${tag}${target}${kind ? ` class="reader-macro-${kind}"` : ""}>`;
       }
       if (tag === "td" || tag === "th") {
         const spans: string[] = [];
@@ -414,16 +488,16 @@ export function sanitizeConfluenceHtml(
           if (count > 0 && count < 100)
             spans.push(`${attribute[1]?.toLowerCase()}="${count}"`);
         }
-        return `<${tag}${spans.length ? " " + spans.join(" ") : ""}>`;
+        return `<${tag}${target}${spans.length ? " " + spans.join(" ") : ""}>`;
       }
-      return `<${tag}>`;
+      return `<${tag}${target}>`;
     })
     .join("");
   const headings: ConfluenceReaderHeading[] = [];
   let index = 0;
   const html = safe.replace(
-    /<h([1-6])>([\s\S]*?)<\/h\1>/giu,
-    (_whole, level: string, content: string) => {
+    /<h([1-6])([^>]*)>([\s\S]*?)<\/h\1>/giu,
+    (_whole, level: string, attributes: string, content: string) => {
       const text = decodeEntities(content.replace(/<[^>]+>/gu, " "))
         .replace(/\s+/gu, " ")
         .trim();
@@ -433,10 +507,28 @@ export function sanitizeConfluenceHtml(
         level: Number(level),
         text: text || `Section ${index}`,
       });
-      return `<h${level} data-reader-id="${id}">${content}</h${level}>`;
+      return `<h${level}${attributes} data-reader-id="${id}">${content}</h${level}>`;
     },
   );
   return { html, headings };
+}
+
+function readAttribute(token: string, name: "id" | "name" | "href"): string {
+  for (const attribute of token.matchAll(
+    /\s([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/gu,
+  )) {
+    if (attribute[1]?.toLowerCase() === name)
+      return decodeEntities(attribute[2] ?? attribute[3] ?? attribute[4] ?? "");
+  }
+  return "";
+}
+
+function escapeAttribute(value: string): string {
+  return value
+    .replace(/&/gu, "&amp;")
+    .replace(/"/gu, "&quot;")
+    .replace(/</gu, "&lt;")
+    .replace(/>/gu, "&gt;");
 }
 
 function decodeEntities(value: string): string {

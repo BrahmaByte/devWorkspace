@@ -353,6 +353,13 @@ export function parseWebviewRequest(value: unknown): ParseResult {
       ? { ok: true, value: { type: "confluence.search", query: value.query } }
       : { ok: false, error: "confluence.search is invalid." };
   }
+  if (value.type === "confluence.link.open") {
+    return hasOnlyKeys(value, ["type", "linkId"]) &&
+      typeof value.linkId === "string" &&
+      /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(value.linkId)
+      ? { ok: true, value: { type: value.type, linkId: value.linkId } }
+      : { ok: false, error: "confluence.link.open is invalid." };
+  }
   if (
     value.type === "confluence.open" ||
     value.type === "confluence.reader" ||
