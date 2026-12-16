@@ -1,0 +1,5 @@
+Work Deck 0.1.32
+
+- Embedded links work in the Confluence preview and Focus Reader. Same-page links jump to their section when it is available.
+- Enter a numeric page ID in Knowledge search to find the exact Confluence page.
+- Jira and Confluence setup asks for the site URL. Settings includes step-by-step setup guides for Jira and GitHub, token help for Confluence, and matching refresh icons for Jira and Confluence.

@@ -39,8 +39,8 @@ void describe("Dashboard walkthrough", () => {
     assert.match(html, /\.walkthrough\[hidden\]\{display:none\}/u);
     assert.doesNotMatch(walkthroughScript, /innerHTML|fetch\(|eval\(/u);
     assert.doesNotMatch(walkthroughScript, /Set a reminder/u);
-    assert.match(walkthroughScript, /Work Deck opens in the editor/u);
-    assert.match(walkthroughScript, /Spot scheduling conflicts/u);
+    assert.match(walkthroughScript, /Find a Confluence page by ID/u);
+    assert.match(walkthroughScript, /Open connection help/u);
     assert.doesNotMatch(walkthroughScript, /Find settings by category/u);
     const script = /<script nonce="[^"]+">([\s\S]*?)<\/script>/u.exec(
       html,
@@ -192,17 +192,14 @@ void describe("Dashboard walkthrough", () => {
     assert.equal(page, "notes");
     send("update");
     assert.match(panel.children[0]!.textContent, /What's new.*1 of 3/u);
-    assert.equal(page, "home");
-    assert.match(
-      panel.children[2]!.textContent,
-      /when your VS Code window starts/u,
-    );
+    assert.equal(page, "knowledge");
+    assert.match(panel.children[2]!.textContent, /numeric page ID/u);
     next!.click();
-    assert.equal(page, "home");
-    assert.match(panel.children[2]!.textContent, /Overlapping meeting/u);
+    assert.equal(page, "knowledge");
+    assert.match(panel.children[2]!.textContent, /Focus Reader/u);
     next!.click();
-    assert.equal(page, "calendar");
-    assert.match(panel.children[2]!.textContent, /Leave balances/u);
+    assert.equal(page, "settings");
+    assert.match(panel.children[2]!.textContent, /question-mark buttons/u);
     assert.equal(next!.textContent, "Finish");
     next!.click();
     assert.equal(page, "notes");

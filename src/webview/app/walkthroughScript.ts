@@ -17,9 +17,9 @@ const tourSteps=[
 ];
 // Keep these highlights aligned with the published version's release notes.
 const updateSteps=[
- {page:"home",title:"Start in Work Deck",text:"Work Deck opens in the editor when your VS Code window starts. Use the Activity Bar icon to return to the same tab."},
- {page:"home",title:"Spot scheduling conflicts",text:"Look for Overlapping meeting in Today's schedule. Recent Jira tasks shows full days remaining in your sprint."},
- {page:"calendar",title:"Check another year's leave balance",text:"Switch the Planner to Year and use the arrows to change years. Leave balances follows the year you select."}
+ {page:"knowledge",title:"Find a Confluence page by ID",text:"Enter the numeric page ID in Knowledge search, then select the matching page."},
+ {page:"knowledge",title:"Follow Confluence links",text:"Select a link in the page preview or Focus Reader. Links to sections on the same page jump to the section when available."},
+ {page:"settings",title:"Open connection help",text:"Use the question-mark buttons for Jira or GitHub setup. For Confluence, expand How to get a token."}
 ];
 const walkthroughPanel=document.createElement("section"),walkthroughProgress=document.createElement("div"),walkthroughTitle=document.createElement("h2"),walkthroughText=document.createElement("p"),walkthroughActions=document.createElement("div");
 walkthroughPanel.className="walkthrough";walkthroughPanel.hidden=true;walkthroughPanel.tabIndex=-1;walkthroughPanel.setAttribute("role","region");walkthroughPanel.setAttribute("aria-labelledby","walkthrough-title");walkthroughTitle.id="walkthrough-title";walkthroughProgress.className="walkthrough-progress";walkthroughProgress.setAttribute("aria-live","polite");walkthroughActions.className="walkthrough-actions";
