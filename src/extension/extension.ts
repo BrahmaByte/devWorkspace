@@ -983,9 +983,12 @@ export async function activate(
               }
               return;
             case "atlassian.tokenHelp":
+            case "github.tokenHelp":
               await vscode.env.openExternal(
                 vscode.Uri.parse(
-                  "https://id.atlassian.com/manage-profile/security/api-tokens",
+                  request.type === "atlassian.tokenHelp"
+                    ? "https://id.atlassian.com/manage-profile/security/api-tokens"
+                    : "https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens",
                 ),
               );
               return;

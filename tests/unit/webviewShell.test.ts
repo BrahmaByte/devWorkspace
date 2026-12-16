@@ -6,26 +6,41 @@ import { createWebviewHtml } from "../../src/webview/app/shell";
 import { dashboardInteractionsScript } from "../../src/webview/app/dashboardInteractionsScript";
 
 void describe("Webview shell", () => {
-  void it("shows credential help beside the URL-only Atlassian connection forms", () => {
+  void it("keeps Jira and GitHub setup in dialogs and uses the refresh icon in both Atlassian forms", () => {
     const html = createWebviewHtml("vscode-webview://test");
     assert.doesNotMatch(html, /id="(?:jira|confluence)-name"/u);
-    for (const [provider, menu] of [
-      ["jira", "Profile"],
-      ["confluence", "Settings"],
-    ]) {
+    for (const provider of ["jira", "confluence"]) {
       const form = html.match(
         new RegExp(`<form id="${provider}-form"[^>]*>(.*?)</form>`, "u"),
       )?.[1];
       assert.ok(form);
       assert.equal([...form.matchAll(/<input\b/gu)].length, 1);
-      assert.match(form, /How to get a token/u);
-      assert.ok(
-        form.includes(
-          `<strong>${menu}</strong> → <strong>Personal access tokens</strong>`,
+      assert.match(
+        form,
+        new RegExp(
+          `id="${provider}-refresh"[^>]*><svg[^>]*><use href="#i-refresh"`,
+          "u",
         ),
       );
-      assert.match(form, /Open Atlassian API tokens in your browser/u);
+      if (provider === "jira") {
+        assert.match(
+          form,
+          /id="jira-connection-help"[^>]*><svg[^>]*><use href="#i-help"/u,
+        );
+        assert.doesNotMatch(form, /Personal access tokens/u);
+      } else {
+        assert.match(form, /How to get a token/u);
+      }
     }
+    assert.match(
+      html,
+      /<dialog id="jira-connection-guide"[^>]*>.*?<strong>Profile<\/strong> → <strong>Personal access tokens<\/strong>/u,
+    );
+    assert.match(
+      html,
+      /<dialog id="github-connection-guide"[^>]*>.*?<strong>Configure GitHub PAT<\/strong>/u,
+    );
+    assert.match(html, /iconButton\('help','How to connect GitHub'/u);
   });
   void it("gives each button in the dashboard markup a nonempty hover hint", () => {
     const html = createWebviewHtml("vscode-webview://test");
