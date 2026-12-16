@@ -121,11 +121,11 @@ export type WebviewRequest =
     }
   | {
       readonly type: "confluence.connect";
-      readonly displayName: string;
       readonly baseUrl: string;
     }
   | { readonly type: "confluence.refresh" | "confluence.disconnect" }
   | { readonly type: "confluence.search"; readonly query: string }
+  | { readonly type: "atlassian.tokenHelp" }
   | { readonly type: "confluence.link.open"; readonly linkId: string }
   | {
       readonly type:
@@ -138,7 +138,6 @@ export type WebviewRequest =
     }
   | {
       readonly type: "jira.connect";
-      readonly displayName: string;
       readonly baseUrl: string;
     }
   | { readonly type: "jira.refresh" | "jira.disconnect" | "jira.more" }

@@ -982,6 +982,13 @@ export async function activate(
                 );
               }
               return;
+            case "atlassian.tokenHelp":
+              await vscode.env.openExternal(
+                vscode.Uri.parse(
+                  "https://id.atlassian.com/manage-profile/security/api-tokens",
+                ),
+              );
+              return;
             case "confluence.connect": {
               const cloud = isAtlassianCloud(request.baseUrl);
               const email = cloud
@@ -1009,7 +1016,7 @@ export async function activate(
               await panel.webview.postMessage({
                 type: "confluence.state",
                 state: await confluenceService.connect(
-                  request.displayName,
+                  "Confluence",
                   request.baseUrl,
                   token,
                   email,
@@ -1172,7 +1179,7 @@ export async function activate(
               await panel.webview.postMessage({
                 type: "jira.state",
                 state: await jiraService.connect(
-                  request.displayName,
+                  "Jira",
                   request.baseUrl,
                   token,
                   email,

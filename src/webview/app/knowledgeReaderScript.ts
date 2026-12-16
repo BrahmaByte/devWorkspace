@@ -69,10 +69,10 @@ function renderConfluenceDetail(page) {
 }
 function renderConfluence(state) {
   if(state.query&&state.query!==document.querySelector("#confluence-query").value.trim())return;
-  const summary=document.querySelector("#confluence-summary"),pages=document.querySelector("#confluence-pages"),message=document.querySelector("#confluence-message"),name=document.querySelector("#confluence-name"),url=document.querySelector("#confluence-url");
+  const summary=document.querySelector("#confluence-summary"),pages=document.querySelector("#confluence-pages"),message=document.querySelector("#confluence-message"),url=document.querySelector("#confluence-url");
   summary.replaceChildren();pages.replaceChildren();message.textContent=state.message||(!state.connection?"Configure Confluence from Settings to search pages.":"");
-  if(state.connection){name.value=state.connection.displayName;url.value=state.connection.baseUrl;const heading=document.createElement("strong"),connectionState=document.createElement("span");heading.textContent=state.connection.displayName;connectionState.textContent=state.status==="connected"?"Connected":state.status==="expired"?"Credentials required":"Connection unavailable";summary.append(heading,connectionState)}
-  else {const empty=document.createElement("p");empty.textContent="No Confluence connection. Credentials are handled by VS Code and never exposed to this page.";summary.append(empty)}
+  if(state.connection){url.value=state.connection.baseUrl;const connectionState=document.createElement("span");connectionState.textContent=state.status==="connected"?"Connected":state.status==="expired"?"Credentials required":"Connection unavailable";summary.append(connectionState)}
+  else {const empty=document.createElement("p");empty.textContent="No Confluence connection.";summary.append(empty)}
   (state.pages||[]).forEach(page=>{const row=document.createElement("button"),title=document.createElement("strong"),meta=document.createElement("small");row.type="button";row.className="knowledge-page-row";row.setAttribute("aria-label","View "+page.title);row.title="View "+page.title;row.classList.toggle("active",selectedConfluencePage?.id===page.id);title.textContent=page.title;meta.textContent=page.spaceName||new Date(page.updatedAt).toLocaleDateString();row.append(title,meta);row.addEventListener("click",()=>{document.querySelectorAll(".knowledge-page-row").forEach(item=>item.classList.toggle("active",item===row));renderConfluenceDetail(page)});pages.append(row)});
   if(selectedConfluencePage)renderConfluenceDetail((state.pages||[]).find(page=>page.id===selectedConfluencePage.id));
   if(!state.pages?.length){renderConfluenceDetail();homeEmpty(pages,state.query?"No matching Confluence pages.":state.connection?"Search for a page to populate this view.":"No Confluence connection.")}
@@ -100,7 +100,7 @@ window.addEventListener("message",event=>{const message=event.data;
 });
 document.querySelector("#reader-close").addEventListener("click",()=>{readerPageId=undefined;readerDialog.close()});readerDialog.addEventListener("cancel",()=>{readerPageId=undefined});
 document.querySelector("#reader-browser").addEventListener("click",()=>{if(readerPageId)vscode.postMessage({type:"confluence.open",id:readerPageId,...(readerNoteId?{noteId:readerNoteId}:{})})});
-document.querySelector("#confluence-form").addEventListener("submit",event=>{event.preventDefault();vscode.postMessage({type:"confluence.connect",displayName:document.querySelector("#confluence-name").value,baseUrl:document.querySelector("#confluence-url").value})});
+document.querySelector("#confluence-form").addEventListener("submit",event=>{event.preventDefault();vscode.postMessage({type:"confluence.connect",baseUrl:document.querySelector("#confluence-url").value})});
 let wikiSearchTimer,lastWikiQuery="";
 function searchWiki(force=false){const query=document.querySelector("#confluence-query").value.trim();if(!query||query.length>200||(!force&&((query.length<2&&!/^\d$/u.test(query))||query===lastWikiQuery)))return;lastWikiQuery=query;vscode.postMessage({type:"confluence.search",query})}
 document.querySelector("#confluence-query").setAttribute("placeholder","Search by text or page ID");

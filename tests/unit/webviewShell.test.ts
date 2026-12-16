@@ -6,6 +6,27 @@ import { createWebviewHtml } from "../../src/webview/app/shell";
 import { dashboardInteractionsScript } from "../../src/webview/app/dashboardInteractionsScript";
 
 void describe("Webview shell", () => {
+  void it("shows credential help beside the URL-only Atlassian connection forms", () => {
+    const html = createWebviewHtml("vscode-webview://test");
+    assert.doesNotMatch(html, /id="(?:jira|confluence)-name"/u);
+    for (const [provider, menu] of [
+      ["jira", "Profile"],
+      ["confluence", "Settings"],
+    ]) {
+      const form = html.match(
+        new RegExp(`<form id="${provider}-form"[^>]*>(.*?)</form>`, "u"),
+      )?.[1];
+      assert.ok(form);
+      assert.equal([...form.matchAll(/<input\b/gu)].length, 1);
+      assert.match(form, /How to get a token/u);
+      assert.ok(
+        form.includes(
+          `<strong>${menu}</strong> → <strong>Personal access tokens</strong>`,
+        ),
+      );
+      assert.match(form, /Open Atlassian API tokens in your browser/u);
+    }
+  });
   void it("gives each button in the dashboard markup a nonempty hover hint", () => {
     const html = createWebviewHtml("vscode-webview://test");
     const buttons = [...html.matchAll(/<button\b[^>]*>/gu)];

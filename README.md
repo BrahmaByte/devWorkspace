@@ -40,7 +40,7 @@ Open global search from the header or press **Ctrl+Alt+K** (**Cmd+Alt+K** on mac
 | **Jira or Confluence Data Center** | The HTTPS product root, including its installation path if present, and a personal access token (PAT). |
 | **GitHub.com** | A PAT with repository metadata access and Contents read permission for private clones. Authorize organization SSO if required. |
 
-Enter credentials in the masked VS Code prompts. They are stored in VS Code SecretStorage.
+In Settings, enter the site URL and expand **How to get a token** for Cloud and Data Center instructions. Enter credentials in the VS Code prompts. The token prompt is masked, and Work Deck stores credentials in VS Code SecretStorage.
 
 **Jira filters.** With blank JQL, the board shows your assigned issues in open sprints. Use **Filter** or select a **Saved filter** to populate editable JQL. Select **Apply** to run it. Work Deck restores your last successful query. Use the sync icon to refresh it or clear the JQL and apply to return to the default. Posting comments, assigning issues, and changing status require Jira permission and VS Code confirmation.
 

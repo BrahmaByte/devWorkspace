@@ -191,13 +191,24 @@ void describe("Webview protocol validation", () => {
       parseWebviewRequest({ type: "home.search", query: "runbook" }),
       { ok: true, value: { type: "home.search", query: "runbook" } },
     );
+    for (const type of ["jira.connect", "confluence.connect"]) {
+      const request = { type, baseUrl: "https://atlassian.example.test" };
+      assert.deepEqual(parseWebviewRequest(request), {
+        ok: true,
+        value: request,
+      });
+      assert.equal(
+        parseWebviewRequest({ ...request, displayName: "Custom" }).ok,
+        false,
+      );
+    }
+    assert.equal(parseWebviewRequest({ type: "atlassian.tokenHelp" }).ok, true);
     assert.equal(
       parseWebviewRequest({
-        type: "jira.connect",
-        displayName: "Corporate Jira",
-        baseUrl: "https://jira.example.test",
+        type: "atlassian.tokenHelp",
+        url: "https://example.test",
       }).ok,
-      true,
+      false,
     );
     assert.equal(
       parseWebviewRequest({ type: "confluence.search", query: "runbook" }).ok,
@@ -378,7 +389,6 @@ void describe("Webview protocol validation", () => {
       { type: "home.search", query: "x".repeat(201) },
       {
         type: "jira.connect",
-        displayName: "Jira",
         baseUrl: "x",
         token: "secret",
       },
@@ -405,7 +415,6 @@ void describe("Webview protocol validation", () => {
       { type: "search.open", resultType: "url", id: "https://evil.test" },
       {
         type: "confluence.connect",
-        displayName: "Docs",
         baseUrl: "https://docs.test",
         token: "secret",
       },

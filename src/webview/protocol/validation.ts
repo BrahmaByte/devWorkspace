@@ -321,15 +321,18 @@ export function parseWebviewRequest(value: unknown): ParseResult {
         }
       : { ok: false, error: "search.open is invalid." };
   }
+  if (value.type === "atlassian.tokenHelp") {
+    return hasOnlyKeys(value, ["type"])
+      ? { ok: true, value: { type: value.type } }
+      : { ok: false, error: "atlassian.tokenHelp contains unknown fields." };
+  }
   if (value.type === "confluence.connect") {
-    return hasOnlyKeys(value, ["type", "displayName", "baseUrl"]) &&
-      isString(value.displayName, confluenceLimits.name) &&
+    return hasOnlyKeys(value, ["type", "baseUrl"]) &&
       isString(value.baseUrl, confluenceLimits.url)
       ? {
           ok: true,
           value: {
             type: "confluence.connect",
-            displayName: value.displayName,
             baseUrl: value.baseUrl,
           },
         }
@@ -385,14 +388,12 @@ export function parseWebviewRequest(value: unknown): ParseResult {
       : { ok: false, error: `${value.type} is invalid.` };
   }
   if (value.type === "jira.connect") {
-    return hasOnlyKeys(value, ["type", "displayName", "baseUrl"]) &&
-      isString(value.displayName, jiraLimits.name) &&
+    return hasOnlyKeys(value, ["type", "baseUrl"]) &&
       isString(value.baseUrl, jiraLimits.url)
       ? {
           ok: true,
           value: {
             type: "jira.connect",
-            displayName: value.displayName,
             baseUrl: value.baseUrl,
           },
         }

@@ -14,7 +14,7 @@ void describe("security boundaries", () => {
       { type: "projects.create", name: "x", localPath: "/tmp", shell: "sh" },
       { type: "confluence.open", id: "https://attacker.invalid" },
       { type: "navigation.select", page: "home", __proto__: { admin: true } },
-      { type: "jira.connect", displayName: "x", baseUrl: "x", pat: "fake" },
+      { type: "jira.connect", baseUrl: "x", pat: "fake" },
       { type: "jira.more", nextPageToken: "provider-only" },
       { type: "jira.more", pages: 1000 },
       { type: "jira.more", url: "https://example.test" },
