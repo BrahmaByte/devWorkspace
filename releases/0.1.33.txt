@@ -1,0 +1,6 @@
+Work Deck 0.1.33
+
+- Confluence links remain clickable when quoted HTML attributes contain angle brackets.
+- Browser links and bookmarks preserve the Confluence installation path. Older bookmarks are corrected when opened.
+- Knowledge preview and Focus Reader reload after a proxy change. Canceling or saving the same settings keeps working links intact.
+- Numeric lookups return Confluence pages only.

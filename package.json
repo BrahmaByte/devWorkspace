@@ -3,7 +3,7 @@
   "displayName": "Work Deck — Jira, Confluence & Dev Planner",
   "description": "Plan your day in VS Code with Jira boards, Confluence search, GitHub repositories, a calendar, notes, and project shortcuts.",
   "icon": "assets/devdashboardv1-icon.png",
-  "version": "0.1.32",
+  "version": "0.1.33",
   "publisher": "BrahmaByte",
   "private": true,
   "license": "Apache-2.0",
