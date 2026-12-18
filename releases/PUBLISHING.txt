@@ -1,87 +1,54 @@
-Marketplace publishing: GitHub OIDC + Microsoft Entra ID
-======================================================
+Work Deck Marketplace publishing
+=================================
 
-Publisher: BrahmaByte; repository: BrahmaByte/devWorkspace.
-The repository’s current workflow uses vsce publish --azure-credential with
-short-lived Microsoft Entra credentials. The Marketplace job uses the verified
-release VSIX. Marketplace publication remains opt-in.
+One-time setup
 
-ONE-TIME SETUP
+1. In GitHub, open BrahmaByte/devWorkspace → Settings → Environments →
+   marketplace. Restrict deployments to the main branch and v* tags.
+   Protect main and release tags from untrusted changes. Add a required
+   reviewer if you want approval before deployment. Reviewers must approve
+   verification runs that use this environment too.
 
-1. In Microsoft Entra admin center > App registrations > New registration,
-   create a single-tenant app (for example devdashboard-marketplace). Leave
-   Redirect URI empty. Record Application (client) ID and Directory (tenant) ID.
-   Do not create a client secret or grant broad Azure/Graph roles. An Entra
-   tenant and permission to configure identities are required; a personal
-   Marketplace account alone is insufficient. A federated user-assigned managed
-   identity is an alternative. No Azure subscription role or Azure-hosted runner
-   is required by these workflows.
+2. Sign in at https://marketplace.visualstudio.com/manage and open the
+   BrahmaByte publisher. Select Trusted Publishing → Create. Use these values
+   exactly and save the policy.
 
-2. In the app's Certificates & secrets > Federated credentials > Add credential,
-   select GitHub Actions deploying Azure resources. Use organization BrahmaByte,
-   repository devWorkspace, entity type Environment, environment marketplace.
-   Confirm the exact, case-sensitive trust values:
-     Issuer: https://token.actions.githubusercontent.com
-     Subject: repo:BrahmaByte/devWorkspace:environment:marketplace
-     Audience: api://AzureADTokenExchange
+   Policy name       Work Deck releases
+   Repository owner  BrahmaByte
+   Repository        devWorkspace
+   Workflow          release.yml
+   Environment       marketplace
 
-3. GitHub repository Settings > Environments > create marketplace. Restrict
-   deployments to branch main (for identity setup) and release tags v*.
-   Require reviewers/prevent self-review where available. Protect main/release
-   tags with rulesets restricting modifications to trusted owners. Environment
-   trust does not itself restrict which branches can use that environment.
-   Add ENVIRONMENT VARIABLES (not secrets):
-     AZURE_CLIENT_ID = Application (client) ID
-     AZURE_TENANT_ID = Directory (tenant) ID
-   These IDs are not credentials. Never store access tokens here.
+   The publishing job uses GitHub OIDC and the locked VSCE 4 CLI on Node 22.
+   No Marketplace PAT, Azure app registration or Azure IDs are needed.
+   Treat workflow changes and tag creation as release privileges.
 
-4. Push the workflow changes to main. In Actions run "Marketplace identity
-   setup" on main and approve its environment gate. Its summary returns the
-   Marketplace profile ID without publishing or displaying access tokens.
-   If profile lookup requires registration (e.g. TF401444), add the identity
-   under Organization settings > Users in an Azure DevOps organization connected
-   to the same Entra tenant. If an Object ID is required, use the service
-   principal's Object ID from Enterprise applications, not App registrations.
-   Grant only needed access; this workflow does not require Azure Repos access.
+Publish an existing release
 
-5. Open https://marketplace.visualstudio.com/manage/publishers/BrahmaByte
-   and add the returned profile ID under Members with Contributor role.
-   This is NOT the Entra client ID, object ID or Azure resource path. Identity
-   setup proves login/profile lookup, not permission to publish; membership
-   is a separate required grant.
+Open https://github.com/BrahmaByte/devWorkspace/actions/workflows/release.yml
+and select Run workflow. Choose main. The workflow selects the release matching
+the current package.json version. Leave the publish checkbox clear to verify
+the download, checksum, package identity and images without uploading. This
+does not test the Marketplace trust policy. Check the box to publish.
+Use main for v0.1.37 because its tag predates Trusted Publishing.
+The manual main path does not recreate the release or rebuild the VSIX.
 
-6. For automatic publication, add REPOSITORY Actions variable
-   MARKETPLACE_PUBLISH_ENABLED=true. For manual publication leave it unset/false
-   and dispatch Release against a release tag with publish_marketplace=true.
-   The opt-in must be repository-level: job conditions run before environment
-   variables load. Remove/revoke obsolete VSCE_PAT after identity setup succeeds.
+Future releases
 
-RELEASE AND DEBUGGING
+Update package.json, package-lock.json and releases/VERSION.txt. Run
+npm run validate. Commit and push main, then push the matching new vVERSION
+tag. The tag workflow validates on four platforms, builds the universal VSIX
+and publishes it to GitHub Releases with SHA256SUMS.txt. Never move a released
+tag. Marketplace versions are immutable.
 
-Prepare a new stable version in package.json/both root lockfile versions and
-releases/VERSION.txt. Update the README and the version’s in-app update tour
-with shipped changes. Run npm run validate, commit and push the release, then
-push its matching vVERSION tag. A tag runs the workflows from its own commit.
-Use a fresh version for changes to a published release.
-Release validates Windows/Linux/Intel Mac/Apple Silicon, audits dependencies,
-packages a universal VSIX with tag-pinned image links, verifies it, creates a
-GitHub release and optionally publishes. Environment approval still applies.
+For automatic publication on future tag pushes, set the repository Actions
+variable MARKETPLACE_PUBLISH_ENABLED to true under Settings → Secrets and
+variables → Actions → Variables. Otherwise use the manual path above.
+A push to main alone does not publish. Duplicate Marketplace versions are
+skipped. Check the actual listing before assuming a new upload occurred.
 
-- Missing IDs: check environment variables, not repository secrets.
-- Federation mismatch: check issuer/subject/audience, case and environment name.
-- Profile lookup/TF401444: check Azure DevOps registration and tenant association.
-- Marketplace 401/403: check profile ID's Contributor membership in BrahmaByte;
-  allow time for new configuration to apply. Azure roles do not grant membership.
-- Skipped job: enable repository opt-in or dispatch a tag with publishing on.
-- Duplicate version: retry skips the existing version; ship changes as a new one.
-Never enable shell tracing or print bearer tokens into logs.
+If authentication fails, verify the publisher policy values and GitHub
+environment rules. Rerun from main after correcting them. Never paste tokens
+into a workflow, log, issue or chat.
 
-MARKETPLACE GUIDANCE (checked 2026-12-14)
-Microsoft lists December 1, 2026 as the retirement date for global Azure DevOps
-PATs. It now recommends Marketplace Trusted Publishing for GitHub Actions.
-The steps above describe this repository’s existing Entra-based workflow.
-Trusted Publishing requires its own Marketplace policy and workflow change.
 https://code.visualstudio.com/api/working-with-extensions/publishing-extension#secure-automated-publishing-to-visual-studio-marketplace
-https://github.com/Azure/login
-https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect
-https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/service-principal-managed-identity

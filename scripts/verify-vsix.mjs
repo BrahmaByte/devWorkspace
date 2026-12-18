@@ -138,6 +138,13 @@ const packagedManifest = JSON.parse(
   readEntry("extension/package.json").toString("utf8"),
 );
 const sourceManifest = JSON.parse(readFileSync("package.json", "utf8"));
+if (
+  packagedManifest.publisher !== sourceManifest.publisher ||
+  packagedManifest.name !== sourceManifest.name
+)
+  throw new Error(
+    "VSIX publisher or extension name does not match package.json.",
+  );
 if (packagedManifest.version !== sourceManifest.version)
   throw new Error("VSIX version does not match package.json.");
 const vsixManifest = readEntry("extension.vsixmanifest").toString("utf8");

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_marketplace:
-        description: Publish this tagged release to Marketplace
+        description: Publish to Marketplace (on main, use the existing GitHub release for package.json)
         type: boolean
         default: false
 
@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   preflight:
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -104,15 +105,19 @@ jobs:
 
   marketplace:
     needs: github-release
-    if: vars.MARKETPLACE_PUBLISH_ENABLED == 'true' || (github.event_name == 'workflow_dispatch' && inputs.publish_marketplace)
+    # Dispatch from main to publish an existing release without rewriting its tag.
+    if: >-
+      ${{ !cancelled() &&
+      ((github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && needs.github-release.result == 'skipped') ||
+       (github.ref_type == 'tag' && needs.github-release.result == 'success' &&
+        ((github.event_name == 'push' && vars.MARKETPLACE_PUBLISH_ENABLED == 'true') || inputs.publish_marketplace))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: marketplace
+    concurrency: work-deck-marketplace
     permissions:
       contents: read
       id-token: write
-    env:
-      AZURE_CORE_OUTPUT: none
     steps:
       - uses: actions/checkout@v4
         with:
@@ -121,29 +126,27 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
+      - name: Download the current version from GitHub Releases
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          node scripts/verify-release.mjs "v$version"
+          gh release download "v$version" -D release-assets -p "devdashboardv1-$version.vsix" -p SHA256SUMS.txt
       - uses: actions/download-artifact@v4
+        if: github.ref_type == 'tag'
         with:
           name: release-assets
           path: release-assets
-      - name: Verify checksum
-        working-directory: release-assets
-        run: sha256sum --check SHA256SUMS.txt
-      - name: Check Marketplace identity configuration
-        env:
-          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      - name: Verify exact Marketplace package
         run: |
-          test -n "$AZURE_CLIENT_ID" && test -n "$AZURE_TENANT_ID" || { echo "Set AZURE_CLIENT_ID and AZURE_TENANT_ID in the marketplace environment variables."; exit 1; }
-      - name: Sign in with GitHub OIDC
-        uses: azure/login@v3
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          allow-no-subscriptions: true
-      - name: Publish the exact verified VSIX using Microsoft Entra ID
-        env:
-          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          npx --no-install vsce publish --azure-credential --packagePath "release-assets/devdashboardv1-${RELEASE_TAG#v}.vsix" --skip-duplicate
+          version=$(node -p 'require("./package.json").version')
+          file="devdashboardv1-$version.vsix"
+          (cd release-assets && sha256sum "$file" | cmp - SHA256SUMS.txt)
+          node scripts/verify-vsix.mjs "release-assets/$file" --check-public-images
+          echo "VSIX_PATH=release-assets/$file" >> "$GITHUB_ENV"
+      - name: Publish via Marketplace Trusted Publishing
+        if: github.event_name == 'push' || inputs.publish_marketplace
+        run: ./node_modules/.bin/vsce publish --oidc --packagePath "$VSIX_PATH" --skip-duplicate

@@ -8,10 +8,6 @@ import { spawnSync } from "node:child_process";
 const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
 const releaseWorkflow = readFileSync(".github/workflows/release.yml", "utf8");
 const packageIgnore = readFileSync(".vscodeignore", "utf8");
-const identityWorkflow = readFileSync(
-  ".github/workflows/marketplace-identity.yml",
-  "utf8",
-);
 const manifest = JSON.parse(readFileSync("package.json", "utf8")) as {
   readonly scripts: Readonly<Record<string, string>>;
   readonly version: string;
@@ -94,10 +90,7 @@ void describe("Release validation configuration", () => {
     assert.match(releaseWorkflow, /sha256sum --check SHA256SUMS\.txt/u);
     assert.match(releaseWorkflow, /--verify-tag/u);
     assert.match(releaseWorkflow, /environment: marketplace/u);
-    assert.match(
-      releaseWorkflow,
-      /vsce publish --azure-credential --packagePath/u,
-    );
+    assert.match(releaseWorkflow, /vsce publish --oidc --packagePath/u);
     assert.doesNotMatch(releaseWorkflow, /pull_request_target/u);
   });
   void it("uses environment-protected OIDC without publishing secrets or CI identity access", () => {
@@ -106,23 +99,27 @@ void describe("Release validation configuration", () => {
     assert.doesNotMatch(nonPublishingJobs ?? "", /id-token: write/u);
     assert.match(marketplaceJob ?? "", /id-token: write/u);
     assert.doesNotMatch(workflow, /id-token: write/u);
-    for (const publishingWorkflow of [releaseWorkflow, identityWorkflow]) {
-      assert.match(publishingWorkflow, /environment: marketplace/u);
-      assert.match(publishingWorkflow, /uses: azure\/login@v3/u);
-      assert.match(publishingWorkflow, /vars\.AZURE_CLIENT_ID/u);
-      assert.match(publishingWorkflow, /vars\.AZURE_TENANT_ID/u);
-      assert.match(publishingWorkflow, /allow-no-subscriptions: true/u);
-      assert.doesNotMatch(
-        publishingWorkflow,
-        /VSCE_PAT|AZURE_CLIENT_SECRET|secrets\.|pull_request_target/u,
-      );
-    }
-    assert.match(identityWorkflow, /workflow_dispatch:/u);
-    assert.doesNotMatch(identityWorkflow, /vsce publish|gh release|push:/u);
-    assert.match(identityWorkflow, /--query id --output tsv/u);
-    assert.match(identityWorkflow, /499b84ac-1321-427f-aa17-267ca6975798/u);
-    assert.match(identityWorkflow, /GITHUB_STEP_SUMMARY/u);
-    assert.doesNotMatch(identityWorkflow, /get-access-token|Authorization/u);
+    assert.doesNotMatch(
+      releaseWorkflow,
+      /azure\/login|AZURE_|VSCE_PAT|secrets\.|pull_request_target/u,
+    );
+    assert.match(marketplaceJob ?? "", /gh release download/u);
+    assert.match(
+      marketplaceJob ?? "",
+      /sha256sum "\$file" \| cmp - SHA256SUMS\.txt/u,
+    );
+    assert.match(
+      marketplaceJob ?? "",
+      /github\.event_name == 'push' \|\| inputs\.publish_marketplace/u,
+    );
+    assert.match(
+      marketplaceJob ?? "",
+      /needs\.github-release\.result == 'success'/u,
+    );
+    assert.match(
+      lockfile.packages["node_modules/@vscode/vsce"]?.version ?? "",
+      /^4\./u,
+    );
   });
   void it("pins all supported operating-system and architecture targets", () => {
     for (const target of [
