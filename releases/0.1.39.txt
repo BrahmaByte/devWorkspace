@@ -1,0 +1,8 @@
+Work Deck 0.1.39
+
+- Count weekdays for Jira sprint time and show work days remaining.
+- Show next-weekday holidays and leave in Calendar. Remove individual imported holidays without editing the original JSON file.
+- Keep holiday removals synchronized across windows and cached years. Clean up exclusions when a source is removed.
+- Check upstream commits in trusted workspace repositories while preserving SSH settings and isolating Git repository selection.
+- Improve calendar settings, circular color pickers and Jira and Confluence Data Center token instructions.
+- Recognize Windows short and long paths for the same trusted project.

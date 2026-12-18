@@ -36,8 +36,7 @@ export class NodeGitRunner implements GitRunner {
     branch: string,
   ): Promise<UpstreamStatus> {
     const root = await git(cwd, ["rev-parse", "--show-toplevel"]);
-    if (!root || (await realpath(root)) !== (await realpath(cwd)))
-      return "failed";
+    if (!root || !(await sameDirectory(root, cwd))) return "failed";
     // Resolve the tracked branch even when its name differs from the local one.
     const local = "refs/heads/" + branch;
     const refs = await git(cwd, [
@@ -89,16 +88,28 @@ export class NodeGitRunner implements GitRunner {
   }
 }
 
+// Windows may return both an 8.3 alias and a full path for the same directory.
+async function sameDirectory(left: string, right: string): Promise<boolean> {
+  const [a, b] = await Promise.all([
+    stat(left, { bigint: true }),
+    stat(right, { bigint: true }),
+  ]);
+  if (!a.isDirectory() || !b.isDirectory()) return false;
+  if (a.ino === 0n || b.ino === 0n)
+    return (await realpath(left)) === (await realpath(right));
+  return a.dev === b.dev && a.ino === b.ino;
+}
+
 export async function isTrustedProject(
   project: string,
   trustedRoots: readonly string[],
 ): Promise<boolean> {
   try {
     const path = await realpath(project);
-    const roots = await Promise.all(
-      trustedRoots.map((root) => realpath(root).catch(() => undefined)),
+    const matches = await Promise.all(
+      trustedRoots.map((root) => sameDirectory(path, root).catch(() => false)),
     );
-    if (!roots.includes(path)) return false;
+    if (!matches.includes(true)) return false;
     // Prevent Git discovering an unrelated repository above the trusted folder.
     const metadata = await stat(join(path, ".git"));
     return metadata.isFile() || metadata.isDirectory();

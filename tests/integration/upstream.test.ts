@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
-import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -76,7 +75,7 @@ void it("only trusts an open repository root and never inherits trust from a sib
         GIT_WORK_TREE: child,
       }),
     });
-    assert.equal(realpathSync(selected.trim()), realpathSync(root));
+    assert.equal(await isTrustedProject(selected.trim(), [root]), true);
     execFileSync("git", ["init", "-q", child]);
     assert.equal(await isTrustedProject(child, [root]), false);
   } finally {
