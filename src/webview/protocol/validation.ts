@@ -321,10 +321,7 @@ export function parseWebviewRequest(value: unknown): ParseResult {
         }
       : { ok: false, error: "search.open is invalid." };
   }
-  if (
-    value.type === "atlassian.tokenHelp" ||
-    value.type === "github.tokenHelp"
-  ) {
+  if (value.type === "github.tokenHelp") {
     return hasOnlyKeys(value, ["type"])
       ? { ok: true, value: { type: value.type } }
       : { ok: false, error: `${value.type} contains unknown fields.` };

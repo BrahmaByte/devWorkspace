@@ -401,3 +401,90 @@ void it("renders a local calendar with a valid script and no unsafe HTML inserti
     true,
   );
 });
+
+void it("announces only next-weekday holidays and leave with a healthy holiday source", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "calendar-notice-"));
+  const database = await LocalDatabase.open(join(directory, "calendar.sqlite"));
+  try {
+    const source = {
+      id: "team",
+      name: "Office holidays",
+      format: "json",
+      holidays: true,
+      color: "#3378e6",
+    } as const;
+    const holiday = {
+      ...plan,
+      id: "new-year",
+      sourceId: source.id,
+      kind: "holiday",
+      title: "New Year",
+      startDate: "2027-01-01",
+      endDate: "2027-01-01",
+      startTime: "",
+      endTime: "",
+    } as const;
+    const repository = new CalendarRepository(database);
+    const imported = (year: number) =>
+      year === 2027 ? [holiday, holiday] : [];
+    const service = new CalendarService(repository, imported, () => [source]);
+    const thursday = new Date("2026-12-31T22:00:00");
+    assert.deepEqual(service.getPlannerState(2026, thursday).nextWorkday, {
+      date: "2027-01-01",
+      items: ["Holiday · New Year"],
+    });
+    assert.equal(
+      service.getPlannerState(2027, new Date("2026-12-30T12:00")).nextWorkday,
+      undefined,
+    );
+    await service.saveType({
+      name: "Annual",
+      unit: "days",
+      count: 20,
+      color: "teal",
+    });
+    const type = service
+      .getState(2027)
+      .leaveTypes.find((t) => t.name === "Annual")!;
+    await service.save({
+      ...plan,
+      kind: "leave",
+      title: "Family trip",
+      startDate: "2027-01-04",
+      endDate: "2027-01-06",
+      startTime: "",
+      endTime: "",
+      leaveTypeId: type.id,
+      quantity: 3,
+    });
+    for (const day of ["01", "02", "03"]) {
+      const now = new Date("2027-01-" + day + "T12:00");
+      assert.deepEqual(service.getPlannerState(2027, now).nextWorkday, {
+        date: "2027-01-04",
+        items: ["Leave · Family trip"],
+      });
+    }
+    const monday = new Date("2027-01-04T15:30");
+    assert.deepEqual(service.getPlannerState(2026, monday).nextWorkday, {
+      date: "2027-01-05",
+      items: ["Leave · Family trip"],
+    });
+    for (const sources of [
+      [],
+      [{ ...source, holidays: false }],
+      [{ ...source, error: "Unavailable" }],
+    ]) {
+      assert.equal(
+        new CalendarService(
+          repository,
+          imported,
+          () => sources,
+        ).getPlannerState(2027, monday).nextWorkday,
+        undefined,
+      );
+    }
+  } finally {
+    database.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

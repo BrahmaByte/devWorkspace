@@ -7,6 +7,11 @@ import {
 } from "../../src/application/services/gitBranchService";
 
 class FakeGitRunner implements GitRunner {
+  public asyncFetches = 0;
+  public fetchUpstream(): Promise<number> {
+    this.asyncFetches++;
+    return Promise.resolve(3);
+  }
   public constructor(private readonly result: string | Error) {}
   public branch(cwd: string): Promise<string | undefined> {
     assert.equal(cwd, "/work/project");
@@ -40,4 +45,17 @@ void describe("Git branch service", () => {
       undefined,
     );
   });
+});
+
+void it("coalesces in-flight checks, refreshes on demand and invalidates on branch changes", async () => {
+  const runner = new FakeGitRunner("main");
+  const service = new GitBranchService(runner);
+  const first = service.upstream("project", "main");
+  assert.equal(service.upstream("project", "main", true), first);
+  assert.equal(await first, 3);
+  await service.upstream("project", "main");
+  assert.equal(runner.asyncFetches, 1);
+  await service.upstream("project", "main", true);
+  await service.upstream("project", "other");
+  assert.equal(runner.asyncFetches, 3);
 });

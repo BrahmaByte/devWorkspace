@@ -37,8 +37,6 @@ export const dashboardInteractionsStyles = String.raw`
 .settings-category-body .jira-controls.jira-summary{margin:0}
 .settings-category-body .workspace-list,.settings-category-body .ide-settings-list{min-width:0;padding:0;margin:0 0 .6rem}
 .settings-category-body .ide-settings-list{display:grid;gap:.45rem}
-.settings-category-body #json-calendar-card .json-calendar-controls{flex-wrap:wrap;padding:0;margin-bottom:.65rem}
-.settings-category-body #json-calendar-card .json-calendar-controls label,.settings-category-body #json-calendar-card .json-calendar-controls select{min-width:0;max-width:100%}
 @container settings (max-width:420px){.settings-category{--settings-inset:.7rem}}
 .app{grid-template-rows:3.75rem minmax(0,1fr)}.app-header{min-height:3.75rem}.dashboard-card-header{margin-bottom:.35rem;padding:.7rem .9rem}.workspace-panel>h2,.jira-card>h2{padding:.72rem .9rem}.dashboard-grid>.dashboard-card{height:auto;min-height:var(--saved-card-height,20rem)}
 .notes-browser-title{justify-content:flex-end}
@@ -52,7 +50,7 @@ export const dashboardInteractionsStyles = String.raw`
 #home-jira .home-row[data-status]{border-inline-start:3px solid var(--jira-status-color)}
 .home-jira-legend{display:flex;flex-wrap:wrap;gap:.25rem .65rem;margin:0;padding:0;list-style:none;color:var(--muted);font-size:.73rem}
 .home-jira-legend li{display:flex;align-items:center;gap:.3rem}
-.home-jira-legend li::before{content:"";width:.55rem;height:.55rem;flex:none;border-radius:50%;background:var(--jira-status-color,var(--sprint-color))}
+.home-jira-legend li::before{content:"";width:.55rem;height:.55rem;flex:none;border-radius:50%;background:var(--jira-status-color)}
 #home-jira .home-row[data-status="done"] strong{text-decoration:line-through}
 .home-sprint{display:grid;gap:.7rem;padding:.8rem;border:1px solid var(--border);border-inline-start:3px solid var(--accent);border-radius:.6rem;background:var(--panel);min-width:0;margin-bottom:.2rem}
 .home-sprint-heading,.home-sprint-label{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.15rem .5rem}
@@ -240,6 +238,17 @@ function homeJiraLegend(label,attribute,entries){
   }
   return legend;
 }
+// Map local calendar time onto a five-day week. UTC arithmetic on the local
+// fields keeps daylight-saving changes from adding or removing work hours.
+function sprintWorkClock(timestamp){
+  const date=new Date(timestamp);
+  const day=86400000;
+  const localDay=Date.UTC(date.getFullYear(),date.getMonth(),date.getDate());
+  const weeks=Math.floor((localDay-Date.UTC(1970,0,5))/(7*day)); // Monday baseline
+  const weekday=(date.getDay()+6)%7;
+  const time=((date.getHours()*60+date.getMinutes())*60+date.getSeconds())*1000+date.getMilliseconds();
+  return weeks*5*day+Math.min(weekday*day+time,5*day);
+}
 function renderHomeSprint(sprints){
   if(!sprints.length)return;
   const byEnd=(a,b)=>(Date.parse(a.endDate)||Infinity)-(Date.parse(b.endDate)||Infinity);
@@ -267,16 +276,15 @@ function renderHomeSprint(sprints){
     }
     metrics.append(wrapper);
   };
-  const hoursLeft=(end-now)/3600000;
-  const daysLeft=Math.floor(hoursLeft/24);
-  const timeLeft=!Number.isFinite(end)?"Unavailable":hoursLeft<=0?"Ended":daysLeft===0?"Under 1 day left":daysLeft===1?"1 day left":daysLeft+" days left";
-  const elapsed=(now-start)/(end-start);
-  metric("Sprint time",timeLeft,now-start,end-start,elapsed>=.85?"late":elapsed>=.6?"soon":"time");
+  const workStart=sprintWorkClock(start),workNow=sprintWorkClock(now),workEnd=sprintWorkClock(end);
+  const total=workEnd-workStart,used=workNow-workStart;
+  const daysLeft=Math.floor((workEnd-workNow)/86400000);
+  const timeLeft=!Number.isFinite(end)?"Unavailable":now>=end?"Ended":workEnd===workNow?"0 work days left":daysLeft===0?"Under 1 work day left":daysLeft===1?"1 work day left":daysLeft+" work days left";
+  const elapsed=used/total;
+  metric("Sprint time",timeLeft,used,total,elapsed>=.85?"late":elapsed>=.6?"soon":"time");
   const remaining=sprint.total-sprint.done;
   metric(sprint.partial?"Sprint tasks":"Assigned tasks",remaining+" of "+sprint.total+" left",sprint.done,sprint.total,"tasks");
-  section.append(heading,metrics,homeJiraLegend("Sprint time elapsed","tone",[
-    ["time","Under 60% elapsed"],["soon","60% to under 85%"],["late","85% or more"]
-  ]));
+  section.append(heading,metrics);
   return section;
 }
 function renderRecentJira(issues,message,sprints=[]){

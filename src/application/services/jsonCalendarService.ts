@@ -211,7 +211,7 @@ export function parseJsonCalendar(
         .update(
           JSON.stringify([
             clipped(item.id || item.iCalUId, 2000),
-            title,
+            source.holidays ? "" : title,
             startDate,
             endDate,
             startTime,
@@ -268,6 +268,11 @@ export class JsonCalendarService {
       startDate: string,
       endDate: string,
     ) => readonly CalendarEntry[] = () => [],
+    private readonly exclusions?: {
+      list(): Promise<Set<string>>;
+      add(id: string): Promise<void>;
+      removeSource(sourceId: string): Promise<void>;
+    },
   ) {}
   private saved(): SavedSource[] {
     const value: unknown = this.store.get(key, []);
@@ -330,7 +335,16 @@ export class JsonCalendarService {
     } catch {
       throw new Error("Choose a valid UTF-8 JSON calendar file.");
     }
-    const entries = parseJsonCalendar(data, source);
+    const removed = source.holidays ? await this.exclusions?.list() : undefined;
+    // Apply exclusions before checking overlaps so leave can replace a removed holiday.
+    const entries = parseJsonCalendar(data, source).filter(
+      (entry) =>
+        !source.holidays ||
+        !(
+          removed?.has(entry.id) ??
+          this.store.get("calendar.removed." + entry.id, false)
+        ),
+    );
     if (source.holidays) {
       const otherHolidays = [...this.cache.entries()]
         .filter(([id]) => id !== source.id)
@@ -376,8 +390,26 @@ export class JsonCalendarService {
     ]);
     this.errors.delete(source.id);
   }
+  public syncExclusions(): Promise<void> {
+    return this.enqueue(async () => {
+      if (!this.exclusions || !this.saved().some((source) => source.holidays))
+        return;
+      const removed = await this.exclusions.list();
+      for (const [sourceId, entries] of this.cache) {
+        if (entries[0]?.kind === "holiday")
+          this.cache.set(
+            sourceId,
+            entries.filter((entry) => !removed.has(entry.id)),
+          );
+      }
+    });
+  }
   private async loadAllSaved(): Promise<void> {
-    for (const source of this.saved()) {
+    const sources = this.saved();
+    for (const id of this.cache.keys()) {
+      if (!sources.some((source) => source.id === id)) this.clear(id);
+    }
+    for (const source of sources) {
       try {
         await this.load(source);
       } catch {
@@ -450,6 +482,21 @@ export class JsonCalendarService {
       }
     });
   }
+  public removeHoliday(id: string): Promise<void> {
+    return this.enqueue(async () => {
+      const entry = this.event(id);
+      const sources = this.saved();
+      const source = sources.find((item) => item.id === entry?.sourceId);
+      if (!source?.holidays || entry?.kind !== "holiday")
+        throw new Error("Holiday no longer available. Refresh the calendar.");
+      if (this.exclusions) await this.exclusions.add(id);
+      else await this.store.update("calendar.removed." + id, true);
+      this.cache.set(
+        source.id,
+        (this.cache.get(source.id) ?? []).filter((item) => item.id !== id),
+      );
+    });
+  }
   public async remove(id: string): Promise<void> {
     await this.enqueue(async () => {
       const sources = this.saved();
@@ -460,6 +507,8 @@ export class JsonCalendarService {
         sources.filter((source) => source.id !== id),
       );
       this.clear(id);
+      if (sources.some((source) => source.id === id && source.holidays))
+        await this.exclusions?.removeSource(id);
     });
   }
 

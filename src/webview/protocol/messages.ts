@@ -1,3 +1,4 @@
+import type { UpstreamStatus } from "../../application/services/gitBranchService";
 import type { Note, StickyNote } from "../../domain/notes/models";
 import type {
   CalendarInput,
@@ -125,7 +126,6 @@ export type WebviewRequest =
     }
   | { readonly type: "confluence.refresh" | "confluence.disconnect" }
   | { readonly type: "confluence.search"; readonly query: string }
-  | { readonly type: "atlassian.tokenHelp" }
   | { readonly type: "github.tokenHelp" }
   | { readonly type: "confluence.link.open"; readonly linkId: string }
   | {
@@ -254,6 +254,7 @@ export type WebviewRequest =
   | { readonly type: "environments.delete"; readonly id: string };
 
 export type ExtensionResponse =
+  | { readonly type: "calendar.invalidated" }
   | { readonly type: "github.state"; readonly state: GitHubState }
   | {
       readonly type: "calendar.state" | "calendar.saved";
@@ -389,4 +390,12 @@ export type ExtensionResponse =
     }
   | ({
       readonly type: "workspace.state";
-    } & WorkspaceState);
+      readonly revision: number;
+      readonly checkUpstream: boolean;
+    } & WorkspaceState)
+  | {
+      readonly type: "workspace.upstream";
+      readonly revision: number;
+      readonly id: string;
+      readonly status: UpstreamStatus;
+    };

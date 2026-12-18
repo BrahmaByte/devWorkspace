@@ -202,7 +202,10 @@ void describe("Webview protocol validation", () => {
         false,
       );
     }
-    assert.equal(parseWebviewRequest({ type: "atlassian.tokenHelp" }).ok, true);
+    assert.equal(
+      parseWebviewRequest({ type: "atlassian.tokenHelp" }).ok,
+      false,
+    );
     assert.equal(
       parseWebviewRequest({
         type: "atlassian.tokenHelp",

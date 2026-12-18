@@ -6,7 +6,7 @@ import { createWebviewHtml } from "../../src/webview/app/shell";
 import { dashboardInteractionsScript } from "../../src/webview/app/dashboardInteractionsScript";
 
 void describe("Webview shell", () => {
-  void it("keeps Jira and GitHub setup in dialogs and uses the refresh icon in both Atlassian forms", () => {
+  void it("uses matching inline Data Center token guides and keeps GitHub help in a dialog", () => {
     const html = createWebviewHtml("vscode-webview://test");
     assert.doesNotMatch(html, /id="(?:jira|confluence)-name"/u);
     for (const provider of ["jira", "confluence"]) {
@@ -22,19 +22,33 @@ void describe("Webview shell", () => {
           "u",
         ),
       );
-      if (provider === "jira") {
-        assert.match(
-          form,
-          /id="jira-connection-help"[^>]*><svg[^>]*><use href="#i-help"/u,
-        );
-        assert.doesNotMatch(form, /Personal access tokens/u);
-      } else {
-        assert.match(form, /How to get a token/u);
-      }
+      assert.ok(
+        form.includes(`aria-describedby="${provider}-credential-help"`),
+      );
+      assert.ok(
+        form.includes(
+          `<details class="atlassian-credential-help" id="${provider}-credential-help"><summary>How to get a token</summary>`,
+        ),
+      );
+      assert.match(form, /Data Center \/ Enterprise/u);
+      assert.match(
+        form,
+        provider === "jira"
+          ? /<strong>Profile<\/strong>/u
+          : /<strong>Settings<\/strong>/u,
+      );
+      assert.match(
+        form,
+        /Personal access tokens.*Create token.*masked VS Code prompt/u,
+      );
+      assert.doesNotMatch(
+        form,
+        /Cloud|Atlassian API tokens|atlassian-token-link/iu,
+      );
     }
-    assert.match(
+    assert.doesNotMatch(
       html,
-      /<dialog id="jira-connection-guide"[^>]*>.*?<strong>Profile<\/strong> → <strong>Personal access tokens<\/strong>/u,
+      /jira-connection-guide|jira-connection-help|atlassian\.tokenHelp/u,
     );
     assert.match(
       html,
@@ -339,6 +353,26 @@ void describe("Webview shell", () => {
       /team-calendar-connect|Confluence Team Calendars|calendar\.source\.connect/u,
     );
     assert.match(html, /Local JSON calendars/u);
+    assert.match(html, /Imported calendars/u);
+    assert.match(html, /Choose file/u);
+    assert.match(html, /@container json-import/u);
+    assert.match(html, /json-source-actions/u);
+  });
+
+  void it("uses circular native color inputs and labelled sticky note swatches", () => {
+    const html = createWebviewHtml("vscode-webview://test");
+    assert.match(
+      html,
+      /input\[type="color"\]::-webkit-color-swatch\{[^}]*border-radius:50%/u,
+    );
+    assert.match(html, /#sticky-color input\{[^}]*border-radius:50%/u);
+    for (const color of ["yellow", "blue", "green", "pink"]) {
+      assert.ok(
+        html.includes(
+          `type="radio" name="stickyColor" value="${color}" aria-label=`,
+        ),
+      );
+    }
   });
 
   void it("provides secure developer application lifecycle controls", () => {

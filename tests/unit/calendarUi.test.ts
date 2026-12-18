@@ -386,6 +386,31 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
     ],
   };
   onMessage({ data: { type: "calendar.state", state } });
+  const notice = get("#calendar-next-workday");
+  const reenter = () => {
+    onMessage({ data: { type: "shell.state", page: "home" } });
+    onMessage({ data: { type: "shell.state", page: "calendar" } });
+    assert.equal(requests.at(-1)?.type, "calendar.refresh");
+  };
+  reenter();
+  onMessage({
+    data: {
+      type: "calendar.state",
+      state: {
+        ...state,
+        nextWorkday: { date: "2027-01-04", items: ["Holiday · Office closed"] },
+      },
+    },
+  });
+  assert.equal(notice.hidden, false);
+  assert.equal(notice.children[1]?.textContent, "Holiday · Office closed");
+  const before = requests.length;
+  reenter();
+  assert.ok(requests.length > before);
+  onMessage({ data: { type: "calendar.state", state } });
+  assert.equal(notice.hidden, true);
+  assert.equal(notice.children.length, 0);
+
   assert.equal(
     get("#calendar-totals").children[0]?.children[3]?.textContent,
     "18",
@@ -572,6 +597,26 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
     get("#calendar-totals").children[0]?.children[3]?.textContent,
     "18",
   );
+  onMessage({ data: { type: "calendar.invalidated" } });
+  assert.deepEqual(
+    [requests.at(-1)?.type, requests.at(-1)?.year],
+    ["calendar.refresh", year],
+  );
+  onMessage({ data: { type: "calendar.state", state } });
+  const beforeNext = requests.length;
+  get("#calendar-next").fire("click");
+  assert.ok(
+    requests
+      .slice(beforeNext)
+      .some((r) => r.type === "calendar.refresh" && r.year === year + 1),
+  );
+  onMessage({
+    data: {
+      type: "calendar.state",
+      state: { ...state, year: year + 1, entries: [] },
+    },
+  });
+  get("#calendar-prev").fire("click");
   for (const offset of [2, 3, 4]) {
     onMessage({
       data: {

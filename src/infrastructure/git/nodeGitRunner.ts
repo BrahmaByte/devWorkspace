@@ -1,16 +1,133 @@
+import { realpath, stat } from "node:fs/promises";
+import { join } from "node:path";
 import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 
-import type { GitRunner } from "../../application/services/gitBranchService";
+import type {
+  GitRunner,
+  UpstreamStatus,
+} from "../../application/services/gitBranchService";
+
+const run = promisify(execFile);
+
+async function git(
+  cwd: string,
+  args: string[],
+  timeout = 3000,
+): Promise<string> {
+  const { stdout } = await run("git", args, {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 65536,
+    timeout,
+    windowsHide: true,
+    env: gitEnvironment(process.env),
+  });
+  return stdout.trim();
+}
 
 export class NodeGitRunner implements GitRunner {
-  public branch(cwd: string): Promise<string | undefined> {
-    return new Promise((resolve) => {
-      execFile(
-        "git",
-        ["branch", "--show-current"],
-        { cwd, encoding: "utf8", maxBuffer: 4_096, timeout: 3_000 },
-        (error, stdout) => resolve(error ? undefined : stdout),
-      );
-    });
+  public branch(cwd: string): Promise<string> {
+    return git(cwd, ["branch", "--show-current"]);
   }
+
+  public async fetchUpstream(
+    cwd: string,
+    branch: string,
+  ): Promise<UpstreamStatus> {
+    const root = await git(cwd, ["rev-parse", "--show-toplevel"]);
+    if (!root || (await realpath(root)) !== (await realpath(cwd)))
+      return "failed";
+    // Resolve the tracked branch even when its name differs from the local one.
+    const local = "refs/heads/" + branch;
+    const refs = await git(cwd, [
+      "for-each-ref",
+      "--format=%(refname)%09%(upstream:remotename)%09%(upstream:remoteref)%09%(upstream)",
+      "--",
+      local,
+    ]);
+    const [, remote, source, target] =
+      refs
+        .split("\n")
+        .find((row) => row.startsWith(local + "\t"))
+        ?.split("\t") ?? [];
+    if (!remote || !source || !target) return "untracked";
+    if (remote !== ".") {
+      if (
+        !source.startsWith("refs/heads/") ||
+        !target.startsWith("refs/remotes/")
+      )
+        return "failed";
+      // Only update this remote-tracking ref. Do not touch FETCH_HEAD, tags or submodules.
+      await git(
+        cwd,
+        [
+          "-c",
+          "credential.interactive=false",
+          "-c",
+          "fetch.prune=false",
+          "fetch",
+          "--quiet",
+          "--no-tags",
+          "--no-prune",
+          "--no-recurse-submodules",
+          "--no-auto-maintenance",
+          "--no-write-fetch-head",
+          "--refmap=",
+          "--",
+          remote,
+          "+" + source + ":" + target,
+        ],
+        15000,
+      );
+    }
+    if ((await this.branch(cwd)) !== branch) return "failed";
+    const count = Number(
+      await git(cwd, ["rev-list", "--count", local + ".." + target, "--"]),
+    );
+    return Number.isSafeInteger(count) && count >= 0 ? count : "failed";
+  }
+}
+
+export async function isTrustedProject(
+  project: string,
+  trustedRoots: readonly string[],
+): Promise<boolean> {
+  try {
+    const path = await realpath(project);
+    const roots = await Promise.all(
+      trustedRoots.map((root) => realpath(root).catch(() => undefined)),
+    );
+    if (!roots.includes(path)) return false;
+    // Prevent Git discovering an unrelated repository above the trusted folder.
+    const metadata = await stat(join(path, ".git"));
+    return metadata.isFile() || metadata.isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+export function gitEnvironment(
+  environment: NodeJS.ProcessEnv,
+): NodeJS.ProcessEnv {
+  // A VS Code process launched from a Git hook can inherit a different repository.
+  const clean = { ...environment };
+  for (const key of Object.keys(clean)) {
+    if (
+      /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|SHALLOW_FILE|GRAFT_FILE|NAMESPACE|PREFIX|IMPLICIT_WORK_TREE|CONFIG|CONFIG_PARAMETERS|CONFIG_COUNT|CONFIG_(KEY|VALUE)_\d+)$/iu.test(
+        key,
+      )
+    )
+      delete clean[key];
+  }
+  return {
+    ...clean,
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_ASKPASS: "",
+    SSH_ASKPASS: "",
+    GCM_INTERACTIVE: "Never",
+    SSH_ASKPASS_REQUIRE: "never",
+    GIT_ALLOW_PROTOCOL:
+      environment.GIT_ALLOW_PROTOCOL ?? "https:http:ssh:git:file",
+  };
 }

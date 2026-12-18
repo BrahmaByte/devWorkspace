@@ -37,6 +37,10 @@ export type CalendarInput = Omit<
   readonly id?: string;
 };
 export interface CalendarState {
+  readonly nextWorkday?: {
+    readonly date: string;
+    readonly items: readonly string[];
+  };
   readonly year: number;
   readonly entries: readonly CalendarEntry[];
   readonly leaveTypes: readonly LeaveType[];

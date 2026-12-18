@@ -1,3 +1,4 @@
+import { HolidayExclusions } from "../infrastructure/calendar/holidayExclusions";
 import * as vscode from "vscode";
 import { basename } from "node:path";
 
@@ -63,7 +64,10 @@ import { JiraRepository } from "../infrastructure/database/jiraRepository";
 import { WorkspaceRepository } from "../infrastructure/database/workspaceRepository";
 import { UrlGroupRepository } from "../infrastructure/database/urlGroupRepository";
 import { DeveloperApplicationRepository } from "../infrastructure/database/developerApplicationRepository";
-import { NodeGitRunner } from "../infrastructure/git/nodeGitRunner";
+import {
+  NodeGitRunner,
+  isTrustedProject,
+} from "../infrastructure/git/nodeGitRunner";
 import { FetchJiraClientFactory } from "../infrastructure/jira/fetchJiraClient";
 import { FetchConfluenceClientFactory } from "../infrastructure/confluence/fetchConfluenceClient";
 import {
@@ -237,6 +241,7 @@ export async function activate(
     },
     (startDate, endDate) =>
       calendarRepository.listOverlapping(startDate, endDate),
+    new HolidayExclusions(context.globalStorageUri.fsPath),
   );
   const calendarService = new CalendarService(
     calendarRepository,
@@ -427,7 +432,11 @@ export async function activate(
         ...state,
       } satisfies ExtensionResponse);
     };
-    const sendWorkspace = async (): Promise<boolean> => {
+    let workspaceRevision = 0;
+    const sendWorkspace = async (
+      force: boolean | string = false,
+    ): Promise<boolean> => {
+      const revision = ++workspaceRevision;
       const state = workspaceService.getState();
       const projects = await Promise.all(
         state.projects.map(async (project) => ({
@@ -435,11 +444,56 @@ export async function activate(
           gitBranch: await gitBranchService.getBranch(project.localPath),
         })),
       );
-      return panel.webview.postMessage({
+      if (revision !== workspaceRevision || panelDisposed) return false;
+      const checkUpstream =
+        activePage === "workspace" && vscode.workspace.isTrusted;
+      const sent = await panel.webview.postMessage({
         type: "workspace.state",
         ...state,
         projects,
+        revision,
+        checkUpstream,
       } satisfies ExtensionResponse);
+      if (sent && checkUpstream) {
+        const queue = projects.filter((project) => !!project.gitBranch);
+        const worker = async () => {
+          while (
+            revision === workspaceRevision &&
+            activePage === "workspace" &&
+            !panelDisposed
+          ) {
+            const project = queue.shift();
+            if (!project?.gitBranch) return;
+            const trusted =
+              vscode.workspace.isTrusted &&
+              (await isTrustedProject(
+                project.localPath,
+                (vscode.workspace.workspaceFolders ?? [])
+                  .filter((folder) => folder.uri.scheme === "file")
+                  .map((folder) => folder.uri.fsPath),
+              ));
+            const status = trusted
+              ? await gitBranchService.upstream(
+                  project.localPath,
+                  project.gitBranch,
+                  force === true || force === project.id,
+                )
+              : "restricted";
+            if (revision !== workspaceRevision || panelDisposed) return;
+            await panel.webview.postMessage({
+              type: "workspace.upstream",
+              revision,
+              id: project.id,
+              status,
+            } satisfies ExtensionResponse);
+          }
+        };
+        // Publish each result independently without delaying IDE launch or other cards.
+        void Promise.allSettled(
+          Array.from({ length: Math.min(3, queue.length) }, worker),
+        );
+      }
+      return sent;
     };
     const sendIdeState = (): Thenable<boolean> =>
       panel.webview.postMessage({
@@ -514,7 +568,6 @@ export async function activate(
         },
       } satisfies ExtensionResponse);
     };
-    let displayedYear = new Date().getFullYear();
     let calendarRefreshPending = false;
     const refreshConfiguredCalendars = async (): Promise<void> => {
       if (calendarRefreshPending) return;
@@ -527,8 +580,7 @@ export async function activate(
         } satisfies ExtensionResponse);
         if (activePage === "calendar") {
           await panel.webview.postMessage({
-            type: "calendar.state",
-            state: calendarService.getState(new Date().getFullYear()),
+            type: "calendar.invalidated",
           } satisfies ExtensionResponse);
         }
         await sendCalendarCards();
@@ -597,6 +649,7 @@ export async function activate(
       // Hidden webviews reload and process the requested action on shell.ready.
       if (!alreadyVisible || !webviewReady) return;
       if (page) await sendState();
+      if (page === "workspace") await sendWorkspace();
       if (page === "search" && activePage === "search") await sendSearch();
       if (replay && replayPending) await sendWalkthrough();
     };
@@ -622,7 +675,6 @@ export async function activate(
             case "calendar.delete":
             case "calendar.type.save":
             case "calendar.type.delete":
-              displayedYear = request.year;
               try {
                 if (request.type === "calendar.save")
                   await calendarService.save(request.entry);
@@ -653,7 +705,7 @@ export async function activate(
                     request.type === "calendar.refresh"
                       ? "calendar.state"
                       : "calendar.saved",
-                  state: calendarService.getState(request.year),
+                  state: calendarService.getPlannerState(request.year),
                 } satisfies ExtensionResponse);
               } catch (error) {
                 await panel.webview.postMessage({
@@ -702,7 +754,7 @@ export async function activate(
                 } satisfies ExtensionResponse);
                 await panel.webview.postMessage({
                   type: "calendar.saved",
-                  state: calendarService.getState(request.year),
+                  state: calendarService.getPlannerState(request.year),
                 } satisfies ExtensionResponse);
                 await sendHome();
               } catch (error) {
@@ -737,10 +789,30 @@ export async function activate(
                 entry.title,
                 {
                   modal: true,
-                  detail: `Source: ${entry.sourceName} · Read-only\n${entry.startDate}${entry.startTime ? " " + entry.startTime + " – " + entry.endDate + " " + entry.endTime : (entry.endDate === entry.startDate ? "" : " – " + entry.endDate) + " · All day"}\n\n${entry.agenda}`,
+                  detail: `Source: ${entry.sourceName}${entry.kind === "holiday" ? "" : " · Read-only"}\n${entry.startDate}${entry.startTime ? " " + entry.startTime + " – " + entry.endDate + " " + entry.endTime : (entry.endDate === entry.startDate ? "" : " – " + entry.endDate) + " · All day"}\n\n${entry.kind === "holiday" ? "Remove this holiday from Work Deck only. The JSON file will stay unchanged and refreshing will keep it removed.\n\n" : ""}${entry.agenda}`,
                 },
-                ...(link ? ["Open meeting link"] : []),
+                ...(entry.kind === "holiday"
+                  ? ["Remove holiday"]
+                  : link
+                    ? ["Open meeting link"]
+                    : []),
               );
+              if (choice === "Remove holiday" && entry.kind === "holiday") {
+                try {
+                  await jsonCalendars.removeHoliday(entry.id);
+                } catch {
+                  await vscode.window.showErrorMessage(
+                    "Could not remove this holiday. Refresh the calendar and try again.",
+                  );
+                  return;
+                }
+                await panel.webview.postMessage({
+                  type: "calendar.saved",
+                  state: calendarService.getPlannerState(request.year),
+                } satisfies ExtensionResponse);
+                await sendCalendarCards();
+                return;
+              }
               if (choice === "Open meeting link" && link) {
                 if (jsonCalendars.link(entry.id) === link)
                   await vscode.env.openExternal(vscode.Uri.parse(link));
@@ -1012,13 +1084,10 @@ export async function activate(
                 );
               }
               return;
-            case "atlassian.tokenHelp":
             case "github.tokenHelp":
               await vscode.env.openExternal(
                 vscode.Uri.parse(
-                  request.type === "atlassian.tokenHelp"
-                    ? "https://id.atlassian.com/manage-profile/security/api-tokens"
-                    : "https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens",
+                  "https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens",
                 ),
               );
               return;
@@ -1570,7 +1639,7 @@ export async function activate(
               await noteService.deleteStickyNote(request.id, request.expected);
               break;
             case "workspace.refresh":
-              await sendWorkspace();
+              await sendWorkspace(true);
               return;
             case "ide.configure":
               await projectWorkspace.configure();
@@ -1648,6 +1717,8 @@ export async function activate(
             case "projects.open": {
               const project = workspaceRepository.getProject(request.id);
               if (!project) throw new Error("Project was not found.");
+              if (activePage === "workspace" && vscode.workspace.isTrusted)
+                void sendWorkspace(project.id).catch(() => undefined);
               await projectWorkspace.openProject(project.localPath);
               return;
             }
@@ -1892,14 +1963,14 @@ export async function activate(
       try {
         await database.refresh();
         if (!webviewReady || !panel.visible) return;
+        await jsonCalendars.syncExclusions();
         await sendNotes(noteQuery);
         if (activePage === "workspace") await sendWorkspace();
         if (activePage === "jira") await sendLocalJira();
         if (activePage === "search") await sendSearch(searchQuery);
         if (activePage === "calendar")
           await panel.webview.postMessage({
-            type: "calendar.state",
-            state: calendarService.getState(displayedYear),
+            type: "calendar.invalidated",
           } satisfies ExtensionResponse);
         await sendHome();
       } catch (error) {
@@ -1921,6 +1992,7 @@ export async function activate(
       panelDisposed = true;
       focusSubscription.dispose();
       viewStateSubscription.dispose();
+      workspaceRevision++;
       clearTimeout(nextMeetingTimer);
       clearInterval(calendarRefreshTimer);
       messageSubscription.dispose();

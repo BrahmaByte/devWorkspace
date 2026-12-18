@@ -201,9 +201,9 @@ void describe("dashboard interactions", () => {
         context,
       ),
       JSON.stringify([
-        "8 days left",
-        "1 day left",
-        "Under 1 day left",
+        "6 work days left",
+        "1 work day left",
+        "Under 1 work day left",
         "Ended",
       ]),
     );
@@ -228,6 +228,31 @@ void describe("dashboard interactions", () => {
         ]),
       ),
     );
+    // Local times span the US daylight-saving weekend in March.
+    assert.equal(
+      runInContext(
+        `(() => {
+      const originalNow = Date.now;
+      try {
+        const sprint={name:"Weekdays",startDate:"2026-03-04T00:00",endDate:"2026-03-11T00:00",total:4,done:2};
+        return JSON.stringify(["06T00:00","07T00:00","08T18:00","09T00:00","10T12:00"].map(time=>{
+          Date.now=()=>Date.parse("2026-03-"+time);
+          const [clock,tasks]=renderHomeSprint([sprint]).children[1].children;
+          const bar=clock.children[1];
+          return [clock.children[0].children[1].textContent,bar.value/bar.max,bar.dataset.tone,tasks.children[1].dataset.tone];
+        }));
+      } finally { Date.now=originalNow }
+    })()`,
+        context,
+      ),
+      JSON.stringify([
+        ["3 work days left", 0.4, "time", "tasks"],
+        ["2 work days left", 0.6, "soon", "tasks"],
+        ["2 work days left", 0.6, "soon", "tasks"],
+        ["2 work days left", 0.6, "soon", "tasks"],
+        ["Under 1 work day left", 0.9, "late", "tasks"],
+      ]),
+    );
     const partialSprint = runInContext(
       'renderHomeSprint([{name:"Sprint",total:8,done:8,partial:true}])',
       context,
@@ -238,16 +263,10 @@ void describe("dashboard interactions", () => {
           element.attributes["aria-label"] === "Sprint tasks · 0 of 8 left",
       ),
     );
-    assert.deepEqual(
-      partialSprint.children[2]?.children.map((item) => [
-        item.dataset.tone,
-        item.textContent,
-      ]),
-      [
-        ["time", "Under 60% elapsed"],
-        ["soon", "60% to under 85%"],
-        ["late", "85% or more"],
-      ],
+    assert.equal(
+      partialSprint.children.length,
+      2,
+      "No sprint percentage legend",
     );
     runInContext("jiraBoardSelections={}", context);
     const renderLine = createWebviewHtml("vscode-webview://test")

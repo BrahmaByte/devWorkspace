@@ -40,6 +40,48 @@ export class CalendarService {
       sources: this.sources(),
     };
   }
+  public getPlannerState(year: number, now = new Date()): CalendarState {
+    const state = this.getState(year);
+    const synced = new Set(
+      state.sources
+        ?.filter((source) => source.holidays && !source.error)
+        .map((source) => source.id),
+    );
+    if (!synced.size) return state;
+
+    // Skip weekends only so a holiday on the next weekday is itself announced.
+    const next = new Date(now);
+    next.setHours(12, 0, 0, 0);
+    do {
+      next.setDate(next.getDate() + 1);
+    } while (next.getDay() === 0 || next.getDay() === 6);
+    const targetYear = next.getFullYear();
+    const date = [
+      targetYear,
+      String(next.getMonth() + 1).padStart(2, "0"),
+      String(next.getDate()).padStart(2, "0"),
+    ].join("-");
+    const entries =
+      year === targetYear
+        ? state.entries
+        : [
+            ...this.repository.listOverlapping(date, date),
+            ...this.imported(targetYear),
+          ];
+    const items = new Set<string>();
+    for (const entry of entries) {
+      if (entry.startDate > date || entry.endDate < date) continue;
+      if (
+        entry.kind === "holiday" &&
+        (!entry.sourceId || synced.has(entry.sourceId))
+      )
+        items.add("Holiday · " + entry.title);
+      if (entry.kind === "leave") items.add("Leave · " + entry.title);
+    }
+    if (!items.size) return state;
+    return { ...state, nextWorkday: { date, items: [...items] } };
+  }
+
   public save(input: CalendarInput | CalendarEntry): Promise<void> {
     return this.enqueue(() => this.saveEntry(input));
   }

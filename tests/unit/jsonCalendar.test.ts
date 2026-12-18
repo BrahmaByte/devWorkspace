@@ -536,3 +536,52 @@ void it("keeps separate start times for occurrences sharing a calendar UID", () 
     entries.map((entry) => entry.id).sort(),
   );
 });
+
+void it("removes just one imported holiday across refresh and restart before checking leave conflicts", async () => {
+  const saved = new Map<string, unknown>();
+  let rejectWrite = false;
+  const store = {
+    get<T>(key: string, fallback: T): T {
+      return (saved.get(key) as T) ?? fallback;
+    },
+    update(key: string, value: unknown) {
+      if (rejectWrite) return Promise.reject(new Error("storage unavailable"));
+      saved.set(key, value);
+      return Promise.resolve();
+    },
+  };
+  const file = JSON.stringify({
+    holidays: [
+      { date: "2027-01-01", title: "First" },
+      { date: "2027-01-04", title: "Second" },
+    ],
+  });
+  const read = () => Promise.resolve(Buffer.from(file));
+  const service = new JsonCalendarService(store, read);
+  await service.add("file:///annual.json", "Annual", "#3378e6", true);
+  const holiday = service.entries(2027)[0]!;
+  rejectWrite = true;
+  await assert.rejects(
+    service.removeHoliday(holiday.id),
+    /storage unavailable/u,
+  );
+  assert.equal(service.entries(2027).length, 2);
+  rejectWrite = false;
+  await service.removeHoliday(holiday.id);
+  assert.equal(service.event(holiday.id), undefined);
+  await assert.rejects(service.removeHoliday(holiday.id), /no longer/u);
+  await service.refresh(holiday.sourceId!);
+  assert.deepEqual(
+    service.entries(2027).map((entry) => entry.title),
+    ["Second"],
+  );
+  const reopened = new JsonCalendarService(store, read, () => [
+    { ...holiday, kind: "leave" },
+  ]);
+  await reopened.loadSaved();
+  assert.equal(reopened.sources()[0]?.error, undefined);
+  assert.deepEqual(
+    reopened.entries(2027).map((entry) => entry.title),
+    ["Second"],
+  );
+});
