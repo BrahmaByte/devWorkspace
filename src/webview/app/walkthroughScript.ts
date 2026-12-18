@@ -1,12 +1,12 @@
 export const walkthroughStyles = String.raw`
 .walkthrough{position:fixed;right:1.5rem;top:6rem;z-index:50;width:min(24rem,calc(100vw - 2rem));max-height:calc(100vh - 8rem);overflow:auto;padding:1.4rem;border:1px solid var(--border);border-top:4px solid var(--accent);border-radius:16px;background:var(--panelGradient);box-shadow:var(--shadow)}
-.walkthrough[hidden]{display:none}.walkthrough h2{margin:.7rem 0;font-size:1.2rem}.walkthrough p{line-height:1.6;color:var(--muted)}.walkthrough-progress{font-size:.8rem;color:var(--accent);font-weight:700}.walkthrough-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1.2rem}.walkthrough-actions button{border:1px solid var(--border);border-radius:8px;padding:.55rem .8rem;background:var(--panel2);color:var(--text)}.walkthrough-actions .walkthrough-next{background:var(--accent);color:var(--accentText);border-color:var(--accent)}.walkthrough-target{outline:2px dashed var(--accent);outline-offset:4px}
+.walkthrough[hidden]{display:none}.walkthrough h2{margin:.7rem 0;font-size:1.2rem}.walkthrough p{line-height:1.6;color:var(--muted)}.walkthrough-progress{font-size:.8rem;color:var(--accent);font-weight:700}.walkthrough-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1.2rem}.walkthrough-actions button{border:1px solid var(--border);border-radius:8px;padding:.55rem .8rem;background:var(--panel2);color:var(--text)}.walkthrough-target{outline:2px dashed var(--accent);outline-offset:4px}
 `;
 
 export const walkthroughScript = String.raw`
 const tourSteps=[
  {page:"home",title:"Review today's work",text:"Work Deck opens when your VS Code window starts. Check the sprint deadline in Recent Jira tasks and look for overlaps in Today's schedule."},
- {page:"settings",title:"Connect your services",text:"Expand How to get a token for Jira or Confluence Data Center. Use the question-mark button for GitHub setup. Enter credentials in the VS Code prompts."},
+ {page:"settings",title:"Connect your services",text:"Expand How to get a token for Jira Data Center, Confluence Data Center or GitHub. Enter credentials in the VS Code prompts."},
  {page:"jira",title:"Filter the work board",text:"In Filter, choose Open sprints to add the active-sprint condition, then select Apply to fetch matches. Select an issue for details and use the back arrow to return."},
  {page:"calendar",title:"Plan your time and leave",text:"Select a date, time slot, or New entry to add a plan, holiday, or leave. Set allowances in Leave manager and check the selected year's remaining allowance in Leave balances."},
  {page:"settings",title:"Import a JSON calendar",text:"In Local JSON calendars, choose Meetings and events or Yearly holidays and select a file. On Calendar, open Filters to choose a source or refresh it."},

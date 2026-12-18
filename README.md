@@ -40,7 +40,7 @@ Open global search from the header or press **Ctrl+Alt+K** (**Cmd+Alt+K** on mac
 | **Jira or Confluence Data Center** | The HTTPS product root, including its installation path if present, and a personal access token (PAT). |
 | **GitHub.com** | A PAT with repository metadata access and Contents read permission for private clones. Authorize organization SSO if required. |
 
-In Settings, expand **How to get a token** for Jira or Confluence Data Center. Use the question-mark button for GitHub setup. Enter credentials in the VS Code prompts. The token prompt is masked, and Work Deck stores credentials in VS Code SecretStorage.
+In Settings, expand **How to get a token** for Jira Data Center, Confluence Data Center or GitHub. Enter credentials in the VS Code prompts. The token prompt is masked, and Work Deck stores credentials in VS Code SecretStorage.
 
 **Jira filters.** With blank JQL, the board shows your assigned issues in open sprints. Use **Filter** or select a **Saved filter** to populate editable JQL. Select **Apply** to run it. Work Deck restores your last successful query. Use the sync icon to refresh it or clear the JQL and apply to return to the default. Posting comments, assigning issues, and changing status require Jira permission and VS Code confirmation.
 
@@ -55,7 +55,7 @@ In Settings, expand **How to get a token** for Jira or Confluence Data Center. U
 - In **Leave manager**, set a type, color, and optional annual allowance. Select dates in the Planner to calculate leave automatically. **Half day** uses one date. Uncheck **Include weekends** to skip Saturdays and Sundays.
 - Leave and holidays cannot overlap each other. Plans can share a date. **Leave balances** follows the Planner year. Each year starts with the full allowance, then deducts only leave booked in that year. Split cross-year leave into separate entries.
 - In **Settings → Local JSON calendars**, select **Meetings and events** or **Yearly holidays**, then select **Choose file**. Work Deck never edits your source file. Files refresh when the dashboard opens and every five minutes while it stays open. Use **Planner → Filters** to choose or refresh a source.
-- With a synced holiday calendar, opening Calendar shows holidays and leave on the next weekday. Friday, Saturday and Sunday look ahead to Monday.
+- Opening Calendar shows planned leave and local holidays for the next weekday even without a connected calendar. Imported holidays appear only when their source is synced successfully. Friday, Saturday and Sunday look ahead to Monday.
 - Select an imported holiday in the planner and choose **Remove holiday** to exclude it from Work Deck, including reminders and leave calculations. Refreshing keeps it removed. Removing and reimporting the source resets all its exclusions.
 
 ### JSON examples

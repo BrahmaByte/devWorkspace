@@ -6,7 +6,7 @@ import { createWebviewHtml } from "../../src/webview/app/shell";
 import { dashboardInteractionsScript } from "../../src/webview/app/dashboardInteractionsScript";
 
 void describe("Webview shell", () => {
-  void it("uses matching inline Data Center token guides and keeps GitHub help in a dialog", () => {
+  void it("uses matching inline token guides for Jira, Confluence and GitHub", () => {
     const html = createWebviewHtml("vscode-webview://test");
     assert.doesNotMatch(html, /id="(?:jira|confluence)-name"/u);
     for (const provider of ["jira", "confluence"]) {
@@ -27,7 +27,7 @@ void describe("Webview shell", () => {
       );
       assert.ok(
         form.includes(
-          `<details class="atlassian-credential-help" id="${provider}-credential-help"><summary>How to get a token</summary>`,
+          `<details class="credential-help" id="${provider}-credential-help"><summary>How to get a token</summary>`,
         ),
       );
       assert.match(form, /Data Center \/ Enterprise/u);
@@ -52,9 +52,42 @@ void describe("Webview shell", () => {
     );
     assert.match(
       html,
-      /<dialog id="github-connection-guide"[^>]*>.*?<strong>Configure GitHub PAT<\/strong>/u,
+      /<article id="github-settings"[^>]*>.*?<details class="credential-help" id="github-credential-help"><summary>How to get a token<\/summary>.*?id="github-token-docs".*?<strong>Configure GitHub PAT<\/strong>.*?<\/details>/u,
     );
-    assert.match(html, /iconButton\('help','How to connect GitHub'/u);
+    assert.doesNotMatch(html, /github-connection-guide|How to connect GitHub/u);
+  });
+  void it("keeps calendar import controls grouped on wide cards", () => {
+    const html = createWebviewHtml("vscode-webview://test");
+    assert.ok(
+      html.includes(
+        "grid-template-columns:minmax(0,15rem) auto auto;justify-content:start",
+      ),
+    );
+    assert.ok(html.includes("@container json-import (max-width:26rem)"));
+  });
+  void it("shares the Choose file gradient across primary actions", () => {
+    const html = createWebviewHtml("vscode-webview://test");
+    const selector = html.match(
+      /(:is\([^{}]+\))\{background:var\(--primary-gradient\)/u,
+    )?.[1];
+    assert.ok(selector);
+    for (const action of [
+      ".primary-icon-button",
+      ".workspace-item-actions .icon-button",
+      ".home-action",
+      ".meeting-action",
+      ".walkthrough-next",
+      '.calendar-form button[type="submit"]',
+      '.calendar-types button[type="submit"]',
+    ])
+      assert.ok(selector.includes(action), action);
+    assert.ok(
+      html.includes(
+        selector +
+          ":hover:not(:disabled){background:var(--primary-hover-gradient)",
+      ),
+    );
+    assert.ok(html.includes(selector + ":disabled{opacity:"));
   });
   void it("gives each button in the dashboard markup a nonempty hover hint", () => {
     const html = createWebviewHtml("vscode-webview://test");

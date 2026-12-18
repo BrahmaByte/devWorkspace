@@ -1,0 +1,6 @@
+Work Deck 0.1.40
+
+- Show next-weekday leave and local holidays even when no holiday calendar is connected or a sync fails.
+- Expand GitHub token instructions directly in Settings, just like Jira and Confluence.
+- Keep the calendar import selector compact on wide screens.
+- Use the Choose file gradient consistently across purple actions in light and dark themes.

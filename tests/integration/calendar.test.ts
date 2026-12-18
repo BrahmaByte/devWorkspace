@@ -402,7 +402,7 @@ void it("renders a local calendar with a valid script and no unsafe HTML inserti
   );
 });
 
-void it("announces only next-weekday holidays and leave with a healthy holiday source", async () => {
+void it("announces next-weekday leave independently of holiday sync", async () => {
   const directory = await mkdtemp(join(tmpdir(), "calendar-notice-"));
   const database = await LocalDatabase.open(join(directory, "calendar.sqlite"));
   try {
@@ -474,12 +474,13 @@ void it("announces only next-weekday holidays and leave with a healthy holiday s
       [{ ...source, holidays: false }],
       [{ ...source, error: "Unavailable" }],
     ]) {
+      const planner = new CalendarService(repository, imported, () => sources);
+      assert.deepEqual(planner.getPlannerState(2027, monday).nextWorkday, {
+        date: "2027-01-05",
+        items: ["Leave · Family trip"],
+      });
       assert.equal(
-        new CalendarService(
-          repository,
-          imported,
-          () => sources,
-        ).getPlannerState(2027, monday).nextWorkday,
+        planner.getPlannerState(2026, thursday).nextWorkday,
         undefined,
       );
     }

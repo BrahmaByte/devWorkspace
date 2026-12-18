@@ -47,7 +47,6 @@ export class CalendarService {
         ?.filter((source) => source.holidays && !source.error)
         .map((source) => source.id),
     );
-    if (!synced.size) return state;
 
     // Skip weekends only so a holiday on the next weekday is itself announced.
     const next = new Date(now);
