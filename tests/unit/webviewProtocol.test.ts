@@ -555,3 +555,20 @@ void describe("Webview protocol validation", () => {
     );
   });
 });
+
+void it("requires the displayed version for note and sticky changes", () => {
+  const id = "00000000-0000-0000-0000-000000000000";
+  for (const request of [
+    { type: "notes.update", title: "Test", content: "edit" },
+    { type: "sticky.update", content: "edit", color: "blue", sortOrder: 0 },
+    { type: "notes.delete" },
+    { type: "sticky.delete" },
+  ]) {
+    assert.equal(parseWebviewRequest({ ...request, id }).ok, false);
+    const versioned = { ...request, id, expected: "2026-01-01T00:00:00.000Z" };
+    assert.deepEqual(parseWebviewRequest(versioned), {
+      ok: true,
+      value: versioned,
+    });
+  }
+});

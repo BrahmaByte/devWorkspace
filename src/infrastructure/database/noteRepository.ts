@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { DatabaseWriteConflict } from "./localDatabase";
 import type { Note, StickyColor, StickyNote } from "../../domain/notes/models";
 import type { LocalDatabase, SqlValue } from "./localDatabase";
 
@@ -96,19 +98,49 @@ export class NoteRepository {
     title: string,
     content: string,
     now: string,
-  ): Promise<void> {
+    expected = this.version("notes", id),
+  ): Promise<{ id: string; updatedAt: string }> {
+    let savedId = id;
+    let updatedAt = now;
     await this.database.write(() => {
-      this.requireNote(id);
+      const current = this.version("notes", id);
+      if (current !== expected) {
+        savedId = randomUUID();
+        this.database.run(
+          "INSERT INTO notes(id, title, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?);",
+          [
+            savedId,
+            ("Conflict copy — " + title).slice(0, 200),
+            content,
+            now,
+            now,
+          ],
+        );
+        return;
+      }
+      if (!current) throw new Error("Note not found.");
+      // Two edits can share a clock tick, or come from clocks that disagree.
+      if (Date.parse(now) <= Date.parse(current))
+        updatedAt = new Date(Date.parse(current) + 1).toISOString();
       this.database.run(
         "UPDATE notes SET title = ?, content = ?, updated_at = ? WHERE id = ?;",
-        [title, content, now, id],
+        [title, content, updatedAt, id],
       );
     });
+    return { id: savedId, updatedAt };
   }
 
-  public async delete(id: string): Promise<void> {
+  public async delete(
+    id: string,
+    expected = this.version("notes", id),
+  ): Promise<void> {
     await this.database.write(() => {
-      this.requireNote(id);
+      const current = this.version("notes", id);
+      if (current !== expected)
+        throw new DatabaseWriteConflict(
+          "This note changed in another window. Review the latest version before deleting.",
+        );
+      if (!current) throw new Error("Note not found.");
       this.database.run("DELETE FROM notes WHERE id = ?;", [id]);
     });
   }
@@ -134,44 +166,56 @@ export class NoteRepository {
     color: StickyColor,
     sortOrder: number,
     now: string,
-  ): Promise<void> {
+    expected = this.version("sticky_notes", id),
+  ): Promise<{ id: string; updatedAt: string }> {
+    let savedId = id;
+    let updatedAt = now;
     await this.database.write(() => {
-      this.requireStickyNote(id);
+      const current = this.version("sticky_notes", id);
+      if (current !== expected) {
+        savedId = randomUUID();
+        this.database.run(
+          "INSERT INTO sticky_notes(id, content, color, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?);",
+          [savedId, content, color, sortOrder, now, now],
+        );
+        return;
+      }
+      if (!current) throw new Error("Note not found.");
+      // Two edits can share a clock tick, or come from clocks that disagree.
+      if (Date.parse(now) <= Date.parse(current))
+        updatedAt = new Date(Date.parse(current) + 1).toISOString();
       this.database.run(
         "UPDATE sticky_notes SET content = ?, color = ?, sort_order = ?, updated_at = ? WHERE id = ?;",
-        [content, color, sortOrder, now, id],
+        [content, color, sortOrder, updatedAt, id],
       );
     });
+    return { id: savedId, updatedAt };
   }
 
-  public async deleteStickyNote(id: string): Promise<void> {
+  public async deleteStickyNote(
+    id: string,
+    expected = this.version("sticky_notes", id),
+  ): Promise<void> {
     await this.database.write(() => {
-      this.requireStickyNote(id);
+      const current = this.version("sticky_notes", id);
+      if (current !== expected)
+        throw new DatabaseWriteConflict(
+          "This note changed in another window. Review the latest version before deleting.",
+        );
+      if (!current) throw new Error("Note not found.");
       this.database.run("DELETE FROM sticky_notes WHERE id = ?;", [id]);
     });
   }
 
-  private requireNote(id: string): void {
-    if (
-      Number(
-        this.database.getScalar("SELECT COUNT(*) FROM notes WHERE id = ?;", [
-          id,
-        ]),
-      ) !== 1
-    )
-      throw new Error("Note not found.");
-  }
-
-  private requireStickyNote(id: string): void {
-    if (
-      Number(
-        this.database.getScalar(
-          "SELECT COUNT(*) FROM sticky_notes WHERE id = ?;",
-          [id],
-        ),
-      ) !== 1
-    )
-      throw new Error("Sticky note not found.");
+  private version(
+    table: "notes" | "sticky_notes",
+    id: string,
+  ): string | undefined {
+    const value = this.database.getScalar(
+      `SELECT updated_at FROM ${table} WHERE id = ?;`,
+      [id],
+    );
+    return typeof value === "string" ? value : undefined;
   }
 
   private likePattern(query: string): string {

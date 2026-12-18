@@ -33,7 +33,12 @@ export class NoteService {
     return id;
   }
 
-  public updateNote(id: string, title: string, content: string): Promise<void> {
+  public updateNote(
+    id: string,
+    title: string,
+    content: string,
+    expected?: string,
+  ) {
     this.requireId(id);
     this.validateNote(title, content);
     return this.repository.update(
@@ -41,12 +46,13 @@ export class NoteService {
       title.trim(),
       content,
       new Date().toISOString(),
+      expected,
     );
   }
 
-  public deleteNote(id: string): Promise<void> {
+  public deleteNote(id: string, expected?: string): Promise<void> {
     this.requireId(id);
-    return this.repository.delete(id);
+    return this.repository.delete(id, expected);
   }
 
   public createStickyNote(
@@ -70,7 +76,8 @@ export class NoteService {
     content: string,
     color: StickyColor,
     sortOrder: number,
-  ): Promise<void> {
+    expected?: string,
+  ) {
     this.requireId(id);
     this.validateSticky(content, sortOrder);
     return this.repository.updateStickyNote(
@@ -79,12 +86,13 @@ export class NoteService {
       color,
       sortOrder,
       new Date().toISOString(),
+      expected,
     );
   }
 
-  public deleteStickyNote(id: string): Promise<void> {
+  public deleteStickyNote(id: string, expected?: string): Promise<void> {
     this.requireId(id);
-    return this.repository.deleteStickyNote(id);
+    return this.repository.deleteStickyNote(id, expected);
   }
 
   private validateNote(title: string, content: string): void {

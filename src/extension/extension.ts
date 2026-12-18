@@ -300,6 +300,7 @@ export async function activate(
       } satisfies ExtensionResponse);
     };
     let noteQuery = "";
+    let searchQuery = "";
     let selectedCommandPath: string | undefined;
     const selectedProjectPaths = new SelectedPathAuthorizer();
     const panel = vscode.window.createWebviewPanel(
@@ -495,6 +496,7 @@ export async function activate(
         },
       } satisfies ExtensionResponse);
     };
+    let displayedYear = new Date().getFullYear();
     let calendarRefreshPending = false;
     const refreshConfiguredCalendars = async (): Promise<void> => {
       if (calendarRefreshPending) return;
@@ -540,11 +542,13 @@ export async function activate(
         type: "confluence.state",
         state: await confluenceService.refresh(),
       } satisfies ExtensionResponse);
-    const sendSearch = (query = ""): Thenable<boolean> =>
-      panel.webview.postMessage({
+    const sendSearch = (query = ""): Thenable<boolean> => {
+      searchQuery = query;
+      return panel.webview.postMessage({
         type: "search.state",
         state: searchService.search(query),
       } satisfies ExtensionResponse);
+    };
 
     const sendWalkthrough = async (): Promise<void> => {
       const mode = replayPending
@@ -600,6 +604,7 @@ export async function activate(
             case "calendar.delete":
             case "calendar.type.save":
             case "calendar.type.delete":
+              displayedYear = request.year;
               try {
                 if (request.type === "calendar.save")
                   await calendarService.save(request.entry);
@@ -870,6 +875,7 @@ export async function activate(
               await toggleDashboardFocusMode();
               return;
             case "shell.ready":
+              await database.refresh();
               await jsonCalendars.loadSaved();
               webviewReady = true;
               await sendState();
@@ -1488,24 +1494,38 @@ export async function activate(
             case "notes.refresh":
               await sendNotes(request.query);
               return;
-            case "notes.create":
-              await panel.webview.postMessage({
-                type: "notes.created",
-                id: await noteService.createNote(
-                  request.title,
-                  request.content,
-                ),
-              } satisfies ExtensionResponse);
-              break;
-            case "notes.update":
-              await noteService.updateNote(
-                request.id,
+            case "notes.create": {
+              const id = await noteService.createNote(
                 request.title,
                 request.content,
               );
+              await panel.webview.postMessage({
+                type: "notes.created",
+                id,
+                updatedAt: noteRepository.get(id).updatedAt,
+              } satisfies ExtensionResponse);
               break;
+            }
+            case "notes.update": {
+              const saved = await noteService.updateNote(
+                request.id,
+                request.title,
+                request.content,
+                request.expected,
+              );
+              await panel.webview.postMessage({
+                type: "notes.saved",
+                originalId: request.id,
+                ...saved,
+              } satisfies ExtensionResponse);
+              if (saved.id !== request.id)
+                void vscode.window.showWarningMessage(
+                  "Another window changed or deleted this note. Your edits were saved as a conflict copy in Notes.",
+                );
+              break;
+            }
             case "notes.delete":
-              await noteService.deleteNote(request.id);
+              await noteService.deleteNote(request.id, request.expected);
               break;
             case "sticky.create":
               await noteService.createStickyNote(
@@ -1514,16 +1534,22 @@ export async function activate(
                 request.sortOrder,
               );
               break;
-            case "sticky.update":
-              await noteService.updateStickyNote(
+            case "sticky.update": {
+              const saved = await noteService.updateStickyNote(
                 request.id,
                 request.content,
                 request.color,
                 request.sortOrder,
+                request.expected,
               );
+              if (saved.id !== request.id)
+                void vscode.window.showWarningMessage(
+                  "Another window changed or deleted this sticky note. Your edits were saved as a separate sticky note.",
+                );
               break;
+            }
             case "sticky.delete":
-              await noteService.deleteStickyNote(request.id);
+              await noteService.deleteStickyNote(request.id, request.expected);
               break;
             case "workspace.refresh":
               await sendWorkspace();
@@ -1740,12 +1766,27 @@ export async function activate(
           await sendHome();
         } catch (error) {
           if (error instanceof JiraBoardRequestSuperseded) return;
+          if (request.type === "notes.update") {
+            await panel.webview.postMessage({
+              type: "notes.saveFailed",
+              id: request.id,
+            } satisfies ExtensionResponse);
+          }
           if (error instanceof DatabaseWriteConflict) {
             await panel.webview.postMessage({
               type: "protocol.error",
               code: "operation_failed",
               message: error.message,
             } satisfies ExtensionResponse);
+            if (
+              request.type === "notes.delete" ||
+              request.type === "sticky.delete"
+            ) {
+              await database
+                .refresh()
+                .then(() => sendNotes(noteQuery))
+                .catch(() => undefined);
+            }
             await vscode.window.showErrorMessage(error.message);
             return;
           }
@@ -1829,11 +1870,37 @@ export async function activate(
       },
     );
 
+    const refreshWindow = async (): Promise<void> => {
+      try {
+        await database.refresh();
+        if (!webviewReady || !panel.visible) return;
+        await sendNotes(noteQuery);
+        if (activePage === "workspace") await sendWorkspace();
+        if (activePage === "jira") await sendLocalJira();
+        if (activePage === "search") await sendSearch(searchQuery);
+        if (activePage === "calendar")
+          await panel.webview.postMessage({
+            type: "calendar.state",
+            state: calendarService.getState(displayedYear),
+          } satisfies ExtensionResponse);
+        await sendHome();
+      } catch (error) {
+        void vscode.window.showErrorMessage(
+          error instanceof DatabaseWriteConflict
+            ? error.message
+            : "Work Deck could not refresh local data.",
+        );
+      }
+    };
+    const focusSubscription = vscode.window.onDidChangeWindowState((state) => {
+      if (state.focused) void refreshWindow();
+    });
     const viewStateSubscription = panel.onDidChangeViewState(() => {
       if (!panel.visible) webviewReady = false;
     });
     panel.onDidDispose(() => {
       showExistingDashboard = undefined;
+      focusSubscription.dispose();
       viewStateSubscription.dispose();
       clearInterval(calendarRefreshTimer);
       messageSubscription.dispose();

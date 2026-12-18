@@ -1,0 +1,6 @@
+Work Deck 0.1.34
+
+- Open Work Deck in multiple VS Code windows. Saves wait for other writers and use the latest local data.
+- Refresh local data when returning to a window while keeping unsaved note drafts.
+- Keep both versions when two windows edit the same note or sticky note. Work Deck warns before a stale deletion can remove newer edits.
+- Protect restored snapshots by requiring older windows to reload before saving.

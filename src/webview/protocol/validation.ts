@@ -572,11 +572,14 @@ export function parseWebviewRequest(value: unknown): ParseResult {
   if (value.type === "notes.create" || value.type === "notes.update") {
     const isUpdate = value.type === "notes.update";
     const keys = isUpdate
-      ? ["type", "id", "title", "content"]
+      ? ["type", "id", "expected", "title", "content"]
       : ["type", "title", "content"];
     if (
       !hasOnlyKeys(value, keys) ||
-      (isUpdate && !isId(value.id)) ||
+      (isUpdate &&
+        (!isId(value.id) ||
+          !isString(value.expected, 64) ||
+          !value.expected)) ||
       !isString(value.title, noteLimits.title) ||
       !isString(value.content, noteLimits.content)
     )
@@ -587,6 +590,7 @@ export function parseWebviewRequest(value: unknown): ParseResult {
           value: {
             type: "notes.update",
             id: value.id as string,
+            expected: value.expected as string,
             title: value.title,
             content: value.content,
           },
@@ -601,18 +605,27 @@ export function parseWebviewRequest(value: unknown): ParseResult {
         };
   }
   if (value.type === "notes.delete" || value.type === "sticky.delete") {
-    return hasOnlyKeys(value, ["type", "id"]) && isId(value.id)
-      ? { ok: true, value: { type: value.type, id: value.id } }
+    return hasOnlyKeys(value, ["type", "id", "expected"]) &&
+      isId(value.id) &&
+      isString(value.expected, 64) &&
+      value.expected
+      ? {
+          ok: true,
+          value: { type: value.type, id: value.id, expected: value.expected },
+        }
       : { ok: false, error: `${value.type} is invalid.` };
   }
   if (value.type === "sticky.create" || value.type === "sticky.update") {
     const isUpdate = value.type === "sticky.update";
     const keys = isUpdate
-      ? ["type", "id", "content", "color", "sortOrder"]
+      ? ["type", "id", "expected", "content", "color", "sortOrder"]
       : ["type", "content", "color", "sortOrder"];
     if (
       !hasOnlyKeys(value, keys) ||
-      (isUpdate && !isId(value.id)) ||
+      (isUpdate &&
+        (!isId(value.id) ||
+          !isString(value.expected, 64) ||
+          !value.expected)) ||
       !isString(value.content, noteLimits.stickyContent) ||
       !isStickyColor(value.color) ||
       !Number.isSafeInteger(value.sortOrder) ||
@@ -626,6 +639,7 @@ export function parseWebviewRequest(value: unknown): ParseResult {
           value: {
             type: "sticky.update",
             id: value.id as string,
+            expected: value.expected as string,
             content: value.content,
             color: value.color,
             sortOrder: value.sortOrder as number,

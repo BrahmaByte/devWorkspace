@@ -57,7 +57,30 @@ void afterEach(async () => {
 });
 
 void describe("Local SQLite database", () => {
-  void it("rejects stale writers across database instances and after a restore", async () => {
+  void it("serializes first launch and concurrent writes across windows", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "work-deck-windows-"));
+    temporaryDirectories.push(directory);
+    const path = getDatabasePath(directory);
+    const windows = await Promise.all([
+      LocalDatabase.open(path),
+      LocalDatabase.open(path),
+    ]);
+    await Promise.all(
+      windows.map((db, i) =>
+        new LocalStateRepository(db).createNote({
+          id: String(i),
+          title: "Window",
+          content: "Saved",
+        }),
+      ),
+    );
+    for (const db of windows) db.close();
+    const reopened = await LocalDatabase.open(path);
+    assert.equal(new LocalStateRepository(reopened).count("notes"), 2);
+    reopened.close();
+  });
+
+  void it("uses current data for snapshots and edits but rejects stale full saves after restore", async () => {
     const { database, filePath } = await createDatabase();
     const peer = await LocalDatabase.open(filePath);
     const snapshot = await database.createSnapshot();
@@ -66,18 +89,20 @@ void describe("Local SQLite database", () => {
       title: "Winner",
       content: "Saved",
     });
-    await assert.rejects(
-      new LocalStateRepository(peer).createNote({
-        id: "stale",
-        title: "Stale",
-        content: "Unsaved",
-      }),
-      /changed in another window/u,
+    const manual = await peer.createSnapshot();
+    assert.deepEqual(
+      await readFile(join(dirname(filePath), "snapshots", manual)),
+      await readFile(filePath),
     );
-    await assert.rejects(peer.createSnapshot(), /changed in another window/u);
+    await new LocalStateRepository(peer).createNote({
+      id: "peer",
+      title: "Peer",
+      content: "Saved",
+    });
+    assert.equal(new LocalStateRepository(peer).count("notes"), 2);
     peer.close();
     const beforeRestore = await LocalDatabase.open(filePath);
-    assert.equal(new LocalStateRepository(beforeRestore).count("notes"), 1);
+    assert.equal(new LocalStateRepository(beforeRestore).count("notes"), 2);
     await database.restoreSnapshot(snapshot);
     await assert.rejects(beforeRestore.persist(), /changed in another window/u);
     const restored = await LocalDatabase.open(filePath);
@@ -528,4 +553,43 @@ void describe("Local SQLite database", () => {
       DatabaseInitializationError,
     );
   });
+});
+
+void it("invalidates existing windows after a restore even with identical data", async () => {
+  const { database, filePath } = await createDatabase();
+  const snapshot = await database.createSnapshot();
+  const peer = await LocalDatabase.open(filePath);
+  const reader = await LocalDatabase.open(filePath);
+  await database.restoreSnapshot(snapshot);
+  let called = false;
+  await assert.rejects(
+    peer.write(() => {
+      called = true;
+    }),
+    /restored in another window/u,
+  );
+  assert.equal(called, false);
+  await assert.rejects(reader.refresh(), /restored in another window/u);
+  const reopened = await LocalDatabase.open(filePath);
+  await new LocalStateRepository(reopened).createNote({
+    id: "fresh",
+    title: "Fresh",
+    content: "Saved",
+  });
+  for (const db of [database, peer, reader, reopened]) db.close();
+});
+
+void it("waits for longer operations without stealing the lock or replaying edits", async () => {
+  const { database, filePath } = await createDatabase();
+  await mkdir(filePath + ".lock");
+  let calls = 0;
+  const save = database.write(() => {
+    calls++;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 2150));
+  assert.equal(calls, 0);
+  await rm(filePath + ".lock", { recursive: true });
+  await save;
+  assert.equal(calls, 1);
+  database.close();
 });

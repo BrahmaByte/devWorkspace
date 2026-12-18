@@ -188,11 +188,16 @@ export type WebviewRequest =
     }
   | {
       readonly type: "notes.update";
+      readonly expected: string;
       readonly id: string;
       readonly title: string;
       readonly content: string;
     }
-  | { readonly type: "notes.delete"; readonly id: string }
+  | {
+      readonly type: "notes.delete";
+      readonly expected: string;
+      readonly id: string;
+    }
   | {
       readonly type: "sticky.create";
       readonly content: string;
@@ -201,12 +206,17 @@ export type WebviewRequest =
     }
   | {
       readonly type: "sticky.update";
+      readonly expected: string;
       readonly id: string;
       readonly content: string;
       readonly color: "yellow" | "blue" | "green" | "pink";
       readonly sortOrder: number;
     }
-  | { readonly type: "sticky.delete"; readonly id: string }
+  | {
+      readonly type: "sticky.delete";
+      readonly expected: string;
+      readonly id: string;
+    }
   | { readonly type: "workspace.refresh" }
   | { readonly type: "environment.search"; readonly query: string }
   | { readonly type: "environment.configure"; readonly name?: string }
@@ -349,7 +359,18 @@ export type ExtensionResponse =
       readonly stickyNotes: readonly StickyNote[];
     }
   | {
+      readonly type: "notes.saveFailed";
+      readonly id: string;
+    }
+  | {
+      readonly type: "notes.saved";
+      readonly originalId: string;
+      readonly updatedAt: string;
+      readonly id: string;
+    }
+  | {
       readonly type: "notes.created";
+      readonly updatedAt: string;
       readonly id: string;
     }
   | {

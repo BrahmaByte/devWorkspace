@@ -8,6 +8,7 @@ import {
   lstat,
   rmdir,
 } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { dirname, join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 
@@ -31,6 +32,16 @@ const MIGRATION_TABLE = `CREATE TABLE IF NOT EXISTS schema_migrations (
 const digest = (bytes: Uint8Array) =>
   createHash("sha256").update(bytes).digest("hex");
 
+// SQLite stores PRAGMA user_version at byte 60 in the file header.
+// Schema versions live in schema_migrations, leaving this field for restores.
+function restoreGeneration(bytes: Uint8Array | undefined): number {
+  return bytes && bytes.length >= 64
+    ? new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(
+        60,
+      )
+    : 0;
+}
+
 export class DatabaseWriteConflict extends Error {}
 
 async function withWriteLock<T>(
@@ -39,14 +50,21 @@ async function withWriteLock<T>(
 ): Promise<T> {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const lock = path + ".lock";
-  try {
-    await mkdir(lock, { mode: 0o700 });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST")
-      throw new DatabaseWriteConflict(
-        "Work Deck database is locked. Close other windows and retry.",
-      );
-    throw error;
+  const deadline = Date.now() + 10_000;
+  let backoff = 20;
+  for (;;) {
+    try {
+      await mkdir(lock, { mode: 0o700 });
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (Date.now() >= deadline)
+        throw new DatabaseWriteConflict(
+          "Work Deck database is locked. Close other windows and retry.",
+        );
+      await delay(backoff + Math.random() * 20);
+      backoff = Math.min(backoff * 2, 200);
+    }
   }
   try {
     return await operation();
@@ -127,6 +145,7 @@ export class LocalDatabase {
   private restoring = false;
   private revision: string | undefined;
   private stale = false;
+  private generation = 0;
   private lastAutomaticSnapshot = 0;
   private constructor(
     private readonly filePath: string,
@@ -134,6 +153,10 @@ export class LocalDatabase {
   ) {}
 
   public static async open(filePath: string): Promise<LocalDatabase> {
+    return withWriteLock(filePath, () => this.openLocked(filePath));
+  }
+
+  private static async openLocked(filePath: string): Promise<LocalDatabase> {
     let localDatabase: LocalDatabase | undefined;
     try {
       const SQL = await loadSqlite();
@@ -142,6 +165,7 @@ export class LocalDatabase {
         filePath,
         bytes === undefined ? new SQL.Database() : await this.validate(bytes),
       );
+      localDatabase.generation = restoreGeneration(bytes);
       localDatabase.revision = bytes && digest(bytes);
       localDatabase.database.run("PRAGMA foreign_keys = ON;");
       const snapshots = await this.listSnapshots(filePath);
@@ -157,7 +181,11 @@ export class LocalDatabase {
         ) < migrations.length
       )
         await this.saveSnapshot(filePath, bytes, "migration");
-      await localDatabase.applyMigrations();
+      if (localDatabase.applyMigrations()) {
+        const migrated = localDatabase.database.export();
+        localDatabase.database.run("PRAGMA foreign_keys = ON;");
+        await localDatabase.saveLocked(migrated, bytes);
+      }
       return localDatabase;
     } catch {
       localDatabase?.close();
@@ -231,58 +259,107 @@ export class LocalDatabase {
     this.ensureWritable();
     const bytes = this.database.export();
     this.database.run("PRAGMA foreign_keys = ON;");
-    await this.enqueue(() => this.persistBytes(bytes));
+    await this.enqueue(() =>
+      withWriteLock(this.filePath, async () => {
+        const previous = await readDatabaseFile(this.filePath);
+        if ((previous && digest(previous)) !== this.revision) {
+          this.stale = true;
+          this.ensureWritable();
+        }
+        await this.saveLocked(bytes, previous);
+      }),
+    );
+  }
+
+  private checkGeneration(bytes: Uint8Array): void {
+    if (restoreGeneration(bytes) !== this.generation) {
+      this.stale = true;
+      throw new DatabaseWriteConflict(
+        "Work Deck was restored in another window. Reload VS Code before saving again.",
+      );
+    }
+  }
+
+  public refresh(): Promise<boolean> {
+    return this.enqueue(() =>
+      withWriteLock(this.filePath, async () => {
+        this.ensureWritable();
+        const disk = await readDatabaseFile(this.filePath);
+        if (!disk)
+          throw new DatabaseWriteConflict("Work Deck database is missing.");
+        this.checkGeneration(disk);
+        const revision = digest(disk);
+        if (revision === this.revision) return false;
+        const latest = await LocalDatabase.validate(disk);
+        latest.run("PRAGMA foreign_keys = ON;");
+        const previous = this.database;
+        this.database = latest;
+        this.revision = revision;
+        previous.close();
+        return true;
+      }),
+    );
   }
 
   public write(mutate: () => void): Promise<void> {
-    return this.enqueue(async () => {
-      this.ensureWritable();
-      const SQL = await loadSqlite();
-      const previous = this.database;
-      const snapshot = previous.export();
-      previous.run("PRAGMA foreign_keys = ON;");
-      const candidate = new SQL.Database(snapshot);
-      // Readers keep the previous copy until the candidate reaches disk.
-      try {
-        candidate.run("PRAGMA foreign_keys = ON;");
-        this.database = candidate;
-        let bytes: Uint8Array;
+    return this.enqueue(() =>
+      withWriteLock(this.filePath, async () => {
+        this.ensureWritable();
+        // Read under the same lock as the commit so the callback runs exactly once.
+        const disk = await readDatabaseFile(this.filePath);
+        if (!disk)
+          throw new DatabaseWriteConflict("Work Deck database is missing.");
+        const previous = this.database;
+        this.checkGeneration(disk);
+        const candidate = await this.currentCopy(disk);
+        // Readers keep the previous copy until the candidate reaches disk.
         try {
-          mutate();
-          bytes = candidate.export();
           candidate.run("PRAGMA foreign_keys = ON;");
-        } finally {
-          this.database = previous;
+          this.database = candidate;
+          let bytes: Uint8Array;
+          try {
+            mutate();
+            bytes = candidate.export();
+            candidate.run("PRAGMA foreign_keys = ON;");
+          } finally {
+            this.database = previous;
+          }
+          await this.saveLocked(bytes, disk);
+        } catch (error) {
+          candidate.close();
+          throw error;
         }
-        await this.persistBytes(bytes);
-      } catch (error) {
-        candidate.close();
-        throw error;
-      }
-      this.database = candidate;
-      previous.close();
-    });
+        this.database = candidate;
+        previous.close();
+      }),
+    );
   }
 
-  private async persistBytes(bytes: Uint8Array): Promise<void> {
+  private async currentCopy(disk: Uint8Array): Promise<Database> {
+    if (digest(disk) !== this.revision) return LocalDatabase.validate(disk);
+    const SQL = await loadSqlite();
+    const bytes = this.database.export();
+    this.database.run("PRAGMA foreign_keys = ON;");
+    return new SQL.Database(bytes);
+  }
+
+  private async saveLocked(
+    bytes: Uint8Array,
+    previous: Uint8Array | undefined,
+  ): Promise<void> {
     if (bytes.byteLength > MAX_DATABASE_BYTES)
       throw new Error("Database exceeds the supported size limit.");
-    await withWriteLock(this.filePath, async () => {
-      const previous = await readDatabaseFile(this.filePath);
-      const revision = previous && digest(previous);
-      if (revision !== this.revision) {
-        this.stale = true;
-        this.ensureWritable();
-      }
-      const nextRevision = digest(bytes);
-      if (revision === nextRevision) return;
-      if (previous && Date.now() - this.lastAutomaticSnapshot >= 3_600_000) {
-        await LocalDatabase.saveSnapshot(this.filePath, previous, "automatic");
-        this.lastAutomaticSnapshot = Date.now();
-      }
-      await atomicWrite(this.filePath, bytes);
+    const nextRevision = digest(bytes);
+    if (previous && digest(previous) === nextRevision) {
       this.revision = nextRevision;
-    });
+      return;
+    }
+    if (previous && Date.now() - this.lastAutomaticSnapshot >= 3_600_000) {
+      await LocalDatabase.saveSnapshot(this.filePath, previous, "automatic");
+      this.lastAutomaticSnapshot = Date.now();
+    }
+    await atomicWrite(this.filePath, bytes);
+    this.revision = nextRevision;
   }
 
   public async createSnapshot(): Promise<string> {
@@ -290,9 +367,13 @@ export class LocalDatabase {
     return this.enqueue(() =>
       withWriteLock(this.filePath, async () => {
         const previous = await readDatabaseFile(this.filePath);
-        if ((previous && digest(previous)) !== this.revision) {
-          this.stale = true;
-          this.ensureWritable();
+        if (!previous)
+          throw new DatabaseWriteConflict("Work Deck database is missing.");
+        this.checkGeneration(previous);
+        if (digest(previous) !== this.revision) {
+          const latest = await LocalDatabase.validate(previous);
+          latest.close();
+          return LocalDatabase.saveSnapshot(this.filePath, previous, "manual");
         }
         const bytes = this.database.export();
         this.database.run("PRAGMA foreign_keys = ON;");
@@ -309,7 +390,9 @@ export class LocalDatabase {
     this.ensureWritable();
     this.restoring = true;
     try {
-      await this.enqueue(() => LocalDatabase.restoreFile(this.filePath, name));
+      await this.enqueue(() =>
+        LocalDatabase.restoreFile(this.filePath, name, this.generation),
+      );
     } catch (error) {
       this.restoring = false;
       throw error;
@@ -357,6 +440,7 @@ export class LocalDatabase {
   public static async restoreFile(
     filePath: string,
     name: string,
+    expectedGeneration?: number,
   ): Promise<void> {
     if (!SNAPSHOT_NAME.test(name))
       throw new Error("Invalid snapshot selection.");
@@ -383,10 +467,20 @@ export class LocalDatabase {
     try {
       const candidate = new LocalDatabase(filePath, database);
       database.run("PRAGMA foreign_keys = ON;");
-      await candidate.applyMigrations(false);
-      const restored = database.export();
+      candidate.applyMigrations();
+
       await withWriteLock(filePath, async () => {
         const previous = await readDatabaseFile(filePath);
+        const generation = restoreGeneration(previous);
+        if (
+          expectedGeneration !== undefined &&
+          generation !== expectedGeneration
+        )
+          throw new DatabaseWriteConflict(
+            "Work Deck was restored in another window. Reload VS Code before restoring again.",
+          );
+        database.run(`PRAGMA user_version = ${(generation + 1) & 0x7fffffff};`);
+        const restored = database.export();
         if (previous)
           await this.saveSnapshot(filePath, previous, "before-restore");
         await atomicWrite(filePath, restored);
@@ -460,7 +554,9 @@ export class LocalDatabase {
     )
       throw new Error("Invalid SQLite snapshot.");
     const SQL = await loadSqlite();
-    const database = new SQL.Database(bytes);
+    // sql.js can mutate its backing buffer. Keep the original bytes intact
+    // for revision comparisons and snapshots.
+    const database = new SQL.Database(new Uint8Array(bytes));
     const reference = new SQL.Database();
     try {
       if (
@@ -515,7 +611,7 @@ export class LocalDatabase {
     this.database.close();
   }
 
-  private async applyMigrations(persist = true): Promise<void> {
+  private applyMigrations(): boolean {
     this.database.run(MIGRATION_TABLE);
     const currentVersion = Number(
       this.getScalar(
@@ -537,6 +633,6 @@ export class LocalDatabase {
         throw error;
       }
     }
-    if (persist && currentVersion < migrations.length) await this.persist();
+    return currentVersion < migrations.length;
   }
 }
