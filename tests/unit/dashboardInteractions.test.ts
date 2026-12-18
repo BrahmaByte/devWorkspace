@@ -207,6 +207,27 @@ void describe("dashboard interactions", () => {
         "Ended",
       ]),
     );
+    assert.equal(
+      runInContext(
+        `(() => {
+      const originalNow = Date.now;
+      try {
+        return JSON.stringify([0,59,60,84,85,100].map(percent => {
+          Date.now = () => percent * 1000;
+          const metrics = renderHomeSprint([{name:"Sprint",startDate:"1970-01-01T00:00:00Z",endDate:"1970-01-01T00:01:40Z",total:4,done:2}]).children[1];
+          return metrics.children.map(metric => metric.children[1].dataset.tone);
+        }));
+      } finally {Date.now = originalNow}
+    })()`,
+        context,
+      ),
+      JSON.stringify(
+        ["time", "time", "soon", "soon", "late", "late"].map((tone) => [
+          tone,
+          "tasks",
+        ]),
+      ),
+    );
     const partialSprint = runInContext(
       'renderHomeSprint([{name:"Sprint",total:8,done:8,partial:true}])',
       context,
@@ -223,9 +244,9 @@ void describe("dashboard interactions", () => {
         item.textContent,
       ]),
       [
-        ["time", "More than 48 h"],
-        ["soon", "48 h or less"],
-        ["late", "Ended"],
+        ["time", "Under 60% elapsed"],
+        ["soon", "60% to under 85%"],
+        ["late", "85% or more"],
       ],
     );
     runInContext("jiraBoardSelections={}", context);

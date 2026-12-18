@@ -1,0 +1,3 @@
+Work Deck 0.1.37
+
+- Show upcoming and in-progress meetings together. Refresh the meeting card at start and end times, refresh both calendar cards at midnight, and use consistent compact durations.

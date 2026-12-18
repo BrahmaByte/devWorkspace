@@ -12,7 +12,11 @@ import {
   GitHubError,
 } from "../application/services/githubService";
 import type { GitHubState } from "../domain/github";
-import { findMeetingConflicts } from "../domain/home/schedule";
+import {
+  findMeetingConflicts,
+  homeMeetings,
+  meetingDuration,
+} from "../domain/home/schedule";
 import { VscodeGitHubClone } from "../infrastructure/vscode/vscodeGitHubClone";
 import { CalendarRepository } from "../infrastructure/database/calendarRepository";
 import {
@@ -442,37 +446,55 @@ export async function activate(
         type: "ide.state",
         ides: projectWorkspace.ides(),
       } satisfies ExtensionResponse);
-    const sendHome = async (refreshRecent = false): Promise<boolean> => {
-      const recent = await jiraService.getRecentIssues(refreshRecent);
-      const state = homeService.getState();
+    let nextMeetingTimer: ReturnType<typeof setTimeout> | undefined;
+    let panelDisposed = false;
+    const calendarCards = (previousDay?: string) => {
       const now = new Date();
-      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-      const entries = [
-        ...new Map(
-          [now.getFullYear(), now.getFullYear() + 1]
-            .flatMap((year) => calendarService.getState(year).entries)
-            .map((entry) => [entry.id, entry]),
-        ).values(),
-      ];
+      const entries = calendarService.getState(now.getFullYear()).entries;
+      const { today, refreshAt, meetings } = homeMeetings(entries, now);
+      clearTimeout(nextMeetingTimer);
+      nextMeetingTimer = setTimeout(
+        () => {
+          if (webviewReady && !panelDisposed)
+            void sendCalendarCards(today).catch(() =>
+              vscode.window.showWarningMessage(
+                "Work Deck could not refresh today's meetings.",
+              ),
+            );
+        },
+        Math.max(1, refreshAt - Date.now()),
+      );
+      const cards = {
+        meetings: meetings.map((entry) => ({
+          ...entry,
+          canJoin: !!jsonCalendars.meetingLink(entry.id),
+        })),
+      };
+      if (previousDay === today) return cards;
       const todayEntries = entries.filter(
         (entry) => entry.startDate <= today && entry.endDate >= today,
       );
       const conflicts = findMeetingConflicts(todayEntries, today);
-      const schedule = todayEntries
+      const todaySchedule = todayEntries
         .sort((a, b) => a.startTime.localeCompare(b.startTime))
         .slice(0, 50)
-        .map((entry) => ({ ...entry, conflict: conflicts.has(entry.id) }));
-      const nextMeeting = entries
-        .filter(
-          (entry) =>
-            entry.kind === "event" &&
-            !!entry.startTime &&
-            new Date(`${entry.endDate}T${entry.endTime}:00`).getTime() >=
-              now.getTime(),
-        )
-        .sort((a, b) =>
-          (a.startDate + a.startTime).localeCompare(b.startDate + b.startTime),
-        )[0];
+        .map((entry) => ({
+          ...entry,
+          conflict: conflicts.has(entry.id),
+          duration: meetingDuration(entry),
+        }));
+      return { ...cards, todaySchedule };
+    };
+    const sendCalendarCards = async (previousDay?: string): Promise<void> => {
+      if (panelDisposed) return;
+      await panel.webview.postMessage({
+        type: "home.meetings",
+        state: calendarCards(previousDay),
+      } satisfies ExtensionResponse);
+    };
+    const sendHome = async (refreshRecent = false): Promise<boolean> => {
+      const recent = await jiraService.getRecentIssues(refreshRecent);
+      const state = homeService.getState();
       return panel.webview.postMessage({
         type: "home.state",
         state: {
@@ -480,11 +502,6 @@ export async function activate(
           recentJiraIssues: recent.issues,
           recentJiraSprints: recent.sprints,
           recentJiraMessage: recent.message,
-          todaySchedule: schedule,
-          nextMeeting,
-          nextMeetingLink: nextMeeting
-            ? !!jsonCalendars.meetingLink(nextMeeting.id)
-            : false,
           developerApplications: await Promise.all(
             state.developerApplications.map(async (application) => ({
               ...application,
@@ -493,6 +510,7 @@ export async function activate(
               ),
             })),
           ),
+          ...(panelDisposed ? {} : calendarCards()),
         },
       } satisfies ExtensionResponse);
     };
@@ -513,7 +531,7 @@ export async function activate(
             state: calendarService.getState(new Date().getFullYear()),
           } satisfies ExtensionResponse);
         }
-        await sendHome();
+        await sendCalendarCards();
       } finally {
         calendarRefreshPending = false;
       }
@@ -1900,8 +1918,10 @@ export async function activate(
     });
     panel.onDidDispose(() => {
       showExistingDashboard = undefined;
+      panelDisposed = true;
       focusSubscription.dispose();
       viewStateSubscription.dispose();
+      clearTimeout(nextMeetingTimer);
       clearInterval(calendarRefreshTimer);
       messageSubscription.dispose();
       appChangeSubscription.dispose();

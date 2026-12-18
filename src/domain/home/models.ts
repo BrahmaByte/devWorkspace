@@ -11,9 +11,13 @@ export interface HomeState {
   readonly recentJiraIssues?: readonly JiraIssue[];
   readonly recentJiraSprints?: readonly JiraSprintProgress[];
   readonly recentJiraMessage?: string;
-  readonly nextMeeting?: CalendarEntry;
-  readonly nextMeetingLink?: boolean;
+  readonly meetings?: readonly (CalendarEntry & {
+    readonly timeLabel: string;
+    readonly inProgress: boolean;
+    readonly canJoin: boolean;
+  })[];
   readonly todaySchedule?: readonly (CalendarEntry & {
     readonly conflict?: boolean;
+    readonly duration: string;
   })[];
 }

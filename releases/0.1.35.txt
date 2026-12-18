@@ -1,0 +1,3 @@
+Work Deck 0.1.35
+
+- Recent Jira Tasks now shows task completion in blue and sprint time in green, amber or red as the sprint progresses. Both bars have a subtle glow.

@@ -62,13 +62,13 @@ export const dashboardInteractionsStyles = String.raw`
 .home-sprint-metric{display:grid;align-content:space-between;gap:.35rem;min-width:0;padding:.5rem .6rem;background:var(--panel2);border-radius:.45rem}
 .home-sprint-label{font-size:.78rem;color:var(--text);overflow-wrap:anywhere}
 .home-sprint-label span{font-weight:650}
-.home-sprint progress{display:block;width:100%;height:.65rem;border:0;border-radius:999px;overflow:hidden;appearance:none;background:var(--panel);box-shadow:inset 0 0 0 1px var(--border)}
-.home-sprint [data-tone="time"]{--sprint-color:#3378e6}
-.home-sprint [data-tone="soon"]{--sprint-color:#d58a16}
-.home-sprint [data-tone="late"]{--sprint-color:#d65b79}
-.home-sprint [data-tone="tasks"]{--sprint-color:#159d89}
+.home-sprint progress{display:block;width:100%;height:.65rem;border:0;border-radius:999px;overflow:visible;appearance:none;background:var(--panel);box-shadow:inset 0 0 0 1px var(--border)}
+.home-sprint [data-tone="time"]{--sprint-color:#20b568}
+.home-sprint [data-tone="soon"]{--sprint-color:#eda521}
+.home-sprint [data-tone="late"]{--sprint-color:#ef4848}
+.home-sprint [data-tone="tasks"]{--sprint-color:#3987f7}
 .home-sprint progress::-webkit-progress-bar{background:transparent}
-.home-sprint progress::-webkit-progress-value{background:var(--sprint-color);border-radius:999px}
+.home-sprint progress::-webkit-progress-value{background:var(--sprint-color);border-radius:999px;box-shadow:0 0 7px color-mix(in srgb,var(--sprint-color) 42%,transparent)}
 
 .jira-reader-content .jira-workflow{max-width:70rem;margin:0 auto 1rem}.jira-workflow{align-items:end;background:var(--panel2);border:1px solid var(--border);border-radius:.65rem;display:grid;gap:.75rem;grid-template-columns:minmax(12rem,1fr) auto minmax(12rem,1fr) auto;padding:1rem}.jira-workflow[hidden]{display:none}.jira-workflow label{color:var(--muted);display:grid;font-size:.72rem;gap:.35rem}.jira-workflow select{background:var(--panel);border:1px solid var(--border);border-radius:.45rem;color:var(--text);min-width:0;padding:.6rem}.jira-workflow-message{color:var(--muted);font-size:.75rem;grid-column:1/-1;margin:0}
 @media(max-width:800px){.jira-workflow{grid-template-columns:1fr auto}}
@@ -270,11 +270,12 @@ function renderHomeSprint(sprints){
   const hoursLeft=(end-now)/3600000;
   const daysLeft=Math.floor(hoursLeft/24);
   const timeLeft=!Number.isFinite(end)?"Unavailable":hoursLeft<=0?"Ended":daysLeft===0?"Under 1 day left":daysLeft===1?"1 day left":daysLeft+" days left";
-  metric("Sprint time",timeLeft,now-start,end-start,hoursLeft<=0?"late":hoursLeft<=48?"soon":"time");
+  const elapsed=(now-start)/(end-start);
+  metric("Sprint time",timeLeft,now-start,end-start,elapsed>=.85?"late":elapsed>=.6?"soon":"time");
   const remaining=sprint.total-sprint.done;
   metric(sprint.partial?"Sprint tasks":"Assigned tasks",remaining+" of "+sprint.total+" left",sprint.done,sprint.total,"tasks");
-  section.append(heading,metrics,homeJiraLegend("Sprint timing colors","tone",[
-    ["time","More than 48 h"],["soon","48 h or less"],["late","Ended"]
+  section.append(heading,metrics,homeJiraLegend("Sprint time elapsed","tone",[
+    ["time","Under 60% elapsed"],["soon","60% to under 85%"],["late","85% or more"]
   ]));
   return section;
 }

@@ -50,3 +50,75 @@ export function findMeetingConflicts(
   }
   return conflicts;
 }
+
+function meetingBounds(entry: CalendarEntry) {
+  return {
+    start:
+      entry.meetingTiming?.start ??
+      Date.parse(entry.startDate + "T" + entry.startTime),
+    end:
+      entry.meetingTiming?.end ??
+      Date.parse(entry.endDate + "T" + entry.endTime),
+  };
+}
+
+export function meetingDuration(entry: CalendarEntry): string {
+  if (!entry.startTime || !entry.endTime) return "";
+  const { start, end } = meetingBounds(entry);
+  if (!(end > start)) return "";
+  const minutes = Math.max(1, Math.round((end - start) / 60000));
+  if (minutes <= 60) return minutes + " min";
+  const remainder = minutes % 60;
+  return (
+    Math.floor(minutes / 60) +
+    "hr" +
+    (remainder ? " " + remainder + " min" : "")
+  );
+}
+
+export function homeMeetings(entries: readonly CalendarEntry[], now: Date) {
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const timestamp = now.getTime();
+  let refreshAt = new Date(now).setHours(24, 0, 0, 0);
+  const active = [];
+  const upcoming = [];
+  for (const entry of entries) {
+    if (
+      entry.kind !== "event" ||
+      entry.startDate !== today ||
+      !entry.startTime ||
+      !entry.endTime
+    )
+      continue;
+    const { start, end } = meetingBounds(entry);
+    if (!(end > start && end > timestamp)) continue;
+    const inProgress = start <= timestamp;
+    refreshAt = Math.min(refreshAt, inProgress ? end : start);
+    const endDay = entry.endDate === today ? "" : " (" + entry.endDate + ")";
+    const item = {
+      ...entry,
+      inProgress,
+      start,
+      timeLabel:
+        entry.startTime +
+        " – " +
+        entry.endTime +
+        endDay +
+        " · " +
+        meetingDuration(entry),
+    };
+    if (inProgress) active.push(item);
+    else upcoming.push(item);
+  }
+  upcoming.sort((a, b) => a.start - b.start);
+  const nextStart = upcoming[0]?.start;
+  active.sort((a, b) => b.start - a.start);
+  return {
+    today,
+    refreshAt,
+    meetings: [
+      ...upcoming.filter((item) => item.start === nextStart),
+      ...active,
+    ],
+  };
+}
