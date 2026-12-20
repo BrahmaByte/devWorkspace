@@ -36,6 +36,7 @@ export function createWebviewHtml(cspSource: string, logoUri = ""): string {
   });
   const script = template("main.js", {
     homeScript: asset("features/home.js"),
+    workspaceScript: asset("features/workspace.js"),
     settingsScript: asset("features/settings.js"),
     buttonsScript: asset("components/buttons.js"),
     knowledgeReaderScript,
@@ -53,6 +54,7 @@ export function createWebviewHtml(cspSource: string, logoUri = ""): string {
     cspSource,
     logoUri,
     homeView: asset("views/home.html"),
+    workspaceView: asset("views/workspace.html"),
     icons: asset("components/icons.svg"),
     calendarHtml,
     styles,

@@ -500,27 +500,27 @@ void describe("Webview shell", () => {
     for (const id of ["project-form", "command-form", "environment-search"])
       assert.match(html, new RegExp(`id="${id}"`));
     assert.match(html, /message\?\.type==="workspace\.state"/);
-    assert.match(html, /type:"commands\.execute"/);
+    assert.match(html, /type:\s*"commands\.execute"/);
     assert.match(html, /aria-label="Save command" title="Save command"/);
     assert.match(
       html,
       /id="project-browse"[^>]*aria-label="Browse for project folder"/,
     );
-    assert.match(html, /type:"projects\.browse"/);
+    assert.match(html, /type:\s*"projects\.browse"/);
     assert.match(
       html,
       /id="command-browse"[^>]*aria-label="Browse for terminal folder"/,
     );
-    assert.match(html, /type:"commands\.browse"/);
+    assert.match(html, /type:\s*"commands\.browse"/);
     assert.match(html, /message\?\.type==="commands\.pathSelected"/);
     assert.match(html, /project\.gitBranch/);
-    assert.match(html, /className="git-branch"/);
+    assert.match(html, /className\s*=\s*"git-branch"/);
     assert.match(
       html,
-      /iconButton\("external","Open "\+project\.name\+" in an IDE"/,
+      /iconButton\(\s*"external",\s*"Open "\s*\+\s*project\.name\s*\+\s*" in an IDE"/,
     );
-    assert.match(html, /iconButton\("terminal","Open terminal"/);
-    assert.match(html, /type:"projects\.open"/);
+    assert.match(html, /iconButton\(\s*"terminal",\s*"Open terminal"/);
+    assert.match(html, /type:\s*"projects\.open"/);
     assert.match(html, /type:\s*"ide\.configure"/);
     assert.match(html, /message\?\.type\s*!==\s*"ide\.state"/);
     assert.doesNotMatch(html, /id="project-ide"|projects\.favourite/);

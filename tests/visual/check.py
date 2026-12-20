@@ -118,6 +118,30 @@ def capture(page, output, reference):
     assert page.evaluate("requests.at(-1)") == {"type": "urls.openAll", "id": "docs"}
     page.get_by_role("button", name="Launch Editor", exact=True).click()
     assert page.evaluate("requests.at(-1)") == {"type": "apps.launch", "id": "editor"}
+    # Changing the workspace invalidates results from a previous fetch.
+    page.evaluate("""() => {
+      const send = data => window.dispatchEvent(new MessageEvent("message", {data}));
+      send({type:"shell.state",page:"workspace",platform:"Test"});
+      send({type:"workspace.state",revision:2,checkUpstream:true,
+        projects:[{id:"demo",name:"Example",localPath:"/example",gitBranch:"main"}],
+        commands:[],environmentProfiles:[]});
+      send({type:"workspace.upstream",revision:1,id:"demo",status:7});
+    }""")
+    upstream = page.locator("#project-list .upstream")
+    assert "Checking" in upstream.inner_text()
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+        data:{type:"workspace.upstream",revision:2,id:"demo",status:2}
+    }))""")
+    assert "2 incoming commits" in upstream.inner_text()
+    page.get_by_role("button", name="Edit project", exact=True).click()
+    assert page.locator("#project-path").input_value() == "/example"
+    page.locator("#project-name").fill("Renamed")
+    page.locator("#project-form button[type=submit]").click()
+    assert page.evaluate("requests.at(-1)") == {
+        "type":"projects.update", "id":"demo", "name":"Renamed", "localPath":"/example"
+    }
+    page.locator("#project-fetch").click()
+    assert page.evaluate("requests.at(-1).type") == "workspace.refresh"
     # Render the same components that shipped, without adding a production route.
     page.evaluate("""() => {
       const gallery = document.createElement("section");
