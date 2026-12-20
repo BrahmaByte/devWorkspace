@@ -142,6 +142,35 @@ def capture(page, output, reference):
     }
     page.locator("#project-fetch").click()
     assert page.evaluate("requests.at(-1).type") == "workspace.refresh"
+    # Refresh must not replace a draft while a save is in flight.
+    page.evaluate("""() => {
+      const send = data => window.dispatchEvent(new MessageEvent("message",{data}));
+      send({type:"shell.state",page:"notes",platform:"Test"});
+      send({type:"notes.state",stickyNotes:[],notes:[{
+        id:"n",title:"<b>Literal</b>",content:"Original",updatedAt:"2026-01-01T12:00:00Z"
+      }]});
+    }""")
+    assert page.locator(".note-row-title").inner_text() == "<b>Literal</b>"
+    page.locator(".note-row").first.click()
+    page.locator("#note-content").fill("My draft")
+    # Playwright wait_for_function uses eval, which the webview CSP forbids.
+    for _ in range(60):
+        edit = page.evaluate("requests.at(-1)")
+        if edit["type"] == "notes.update":
+            break
+        page.wait_for_timeout(100)
+    assert edit["type"] == "notes.update"
+    assert edit["expected"] == "2026-01-01T12:00:00Z" and edit["content"] == "My draft"
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"notes.state",notes:[],stickyNotes:[]}
+    }))""")
+    assert page.locator("#note-content").input_value() == "My draft"
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"shell.state",page:"home",platform:"Test"}
+    }))""")
+    page.locator("#sticky-new").click()
+    assert page.locator("#sticky-dialog").is_visible()
+    page.locator("#sticky-close").click()
     # Render the same components that shipped, without adding a production route.
     page.evaluate("""() => {
       const gallery = document.createElement("section");

@@ -452,8 +452,8 @@ void describe("Webview shell", () => {
   void it("renders untrusted note content only as text", () => {
     const html = createWebviewHtml("vscode-webview://test");
 
-    assert.match(html, /heading\.textContent=.*note\.title/);
-    assert.match(html, /content\.textContent=note\.content/);
+    assert.match(html, /heading\.textContent\s*=\s*[^;]*note\.title/);
+    assert.match(html, /content\.textContent\s*=\s*note\.content/);
     assert.doesNotMatch(html, /innerHTML|insertAdjacentHTML|document\.write/);
   });
 
@@ -462,18 +462,14 @@ void describe("Webview shell", () => {
 
     assert.match(html, /id="sticky-dialog"/);
     assert.match(html, /stickyDialog\.showModal\(\)/);
+    assert.match(html, /const flushAutosave\s*=/);
     assert.match(
       html,
-      /setTimeout\(\(\)=>\{autosaveTimer=undefined;noteId\.value\?saveExisting\(\):createDraft\(\)/,
+      /noteContent\.addEventListener\("input",\s*scheduleAutosave\)/,
     );
-    assert.match(html, /const flushAutosave=/);
-    assert.match(
-      html,
-      /noteContent\.addEventListener\("input",scheduleAutosave\)/,
-    );
-    assert.match(html, /const createDraft=/);
-    assert.match(html, /message\?\.type==="notes\.created"/);
-    assert.match(html, /type:"notes\.create",\.\.\.creatingSnapshot/);
+    assert.match(html, /const createDraft\s*=/);
+    assert.match(html, /message\?\.type\s*===\s*"notes\.created"/);
+    assert.match(html, /type:\s*"notes\.create",\s*\.\.\.creatingSnapshot/);
     assert.match(html, /aria-label="Delete note" title="Delete note">/);
     assert.match(html, /<symbol id="i-trash"/);
     assert.match(html, /<use href="#i-trash"\/>/);
@@ -682,11 +678,11 @@ void describe("Webview shell", () => {
     assert.match(html, /Confluence reference bookmark/);
     assert.match(
       html,
-      /requestFocusReader\(details\.id,note\.title,note\.id\)/u,
+      /requestFocusReader\(details\.id,\s*note\.title,\s*note\.id\)/u,
     );
     assert.match(
       html,
-      /type:"confluence.open",id:details\.id,noteId:note\.id/u,
+      /type:\s*"confluence.open",\s*id:\s*details\.id,\s*noteId:\s*note\.id/u,
     );
     assert.match(html, /readerNoteId\?\{noteId:readerNoteId\}/u);
     assert.match(html, /id="note-delete"/);
