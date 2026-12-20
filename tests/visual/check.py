@@ -107,6 +107,17 @@ def capture(page, output, reference):
     page.screenshot(path=path / "populated-home.png", animations="disabled")
     page.locator(".meeting-action").first.click()
     assert page.evaluate("requests.at(-1).type") == "calendar.json.open"
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"home.state",state:{
+        stickyNotes:[], urlGroups:[{id:"docs",name:"Docs",urls:["https://example.test"]}],
+        developerApplications:[{id:"editor",name:"Editor",status:"stopped"}],
+        meetings:[],todaySchedule:[],recentJiraIssues:[]
+      }}
+    }))""")
+    page.locator(".url-group-name").click()
+    assert page.evaluate("requests.at(-1)") == {"type": "urls.openAll", "id": "docs"}
+    page.get_by_role("button", name="Launch Editor", exact=True).click()
+    assert page.evaluate("requests.at(-1)") == {"type": "apps.launch", "id": "editor"}
     # Render the same components that shipped, without adding a production route.
     page.evaluate("""() => {
       const gallery = document.createElement("section");

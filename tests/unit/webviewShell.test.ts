@@ -182,11 +182,11 @@ void describe("Webview shell", () => {
     );
     assert.match(
       html,
-      /summary\.append\(iconButton\("edit","Edit "\+group\.name/u,
+      /summary\.append\(\s*iconButton\(\s*"edit",\s*"Edit "\s*\+\s*group\.name/u,
     );
     assert.doesNotMatch(
       html,
-      /actions\.append\(iconButton\("edit","Edit "\+group\.name/u,
+      /actions\.append\(\s*iconButton\(\s*"edit",\s*"Edit "\s*\+\s*group\.name/u,
     );
     assert.doesNotMatch(
       html,
@@ -343,8 +343,8 @@ void describe("Webview shell", () => {
     assert.match(homeMarkup, /Next meeting/);
     assert.match(homeMarkup, /Today's schedule/);
     assert.match(html, /calendar\.json\.open/);
-    assert.match(html, /className='meeting-card-body'/u);
-    assert.match(html, /className='schedule-timeline'/u);
+    assert.match(html, /className\s*=\s*"meeting-card-body"/u);
+    assert.match(html, /className\s*=\s*"schedule-timeline"/u);
     assert.match(html, /Organizer/u);
     assert.match(html, /Attendees/u);
     assert.match(html, /Platform: /u);
@@ -361,7 +361,7 @@ void describe("Webview shell", () => {
     );
     assert.doesNotMatch(homeMarkup, /id="global-search"/);
     assert.match(html, /message\?\.type==="home\.state"/);
-    assert.match(html, /renderHome=/);
+    assert.match(html, /renderHome\s*=/);
     assert.doesNotMatch(
       html,
       /Sukanto|Jira OK|Confluence OK|Security Month|GCP Dev|Personal Desk/,
@@ -402,10 +402,13 @@ void describe("Webview shell", () => {
     const html = createWebviewHtml("vscode-webview://test");
 
     assert.match(html, /id="developer-app-add"/);
-    assert.match(html, /type:"apps\.browse"/);
-    assert.match(html, /type:running\?"apps\.close":"apps\.launch"/);
-    assert.match(html, /type:"apps\.delete"/);
-    assert.match(html, /application\.status==="running"/);
+    assert.match(html, /type:\s*"apps\.browse"/);
+    assert.match(
+      html,
+      /type:\s*running\s*\?\s*"apps\.close"\s*:\s*"apps\.launch"/,
+    );
+    assert.match(html, /type:\s*"apps\.delete"/);
+    assert.match(html, /application\.status\s*===\s*"running"/);
     assert.match(html, /<symbol id="i-play"/);
     assert.match(html, /<symbol id="i-stop"/);
     assert.doesNotMatch(html, /application\.executablePath|application\.pid/);
@@ -415,10 +418,10 @@ void describe("Webview shell", () => {
     const html = createWebviewHtml("vscode-webview://test");
     assert.match(html, /height:8rem/);
     assert.match(html, /URL groups/);
-    assert.match(html, /type:"urls\.openAll"/);
-    assert.match(html, /type:"urls\.open"/);
-    assert.match(html, /className="url-group-detail"/);
-    assert.match(html, /className="url-group-count"/);
+    assert.match(html, /type:\s*"urls\.openAll"/);
+    assert.match(html, /type:\s*"urls\.open"/);
+    assert.match(html, /className\s*=\s*"url-group-detail"/);
+    assert.match(html, /className\s*=\s*"url-group-count"/);
     assert.match(html, /detailHeader\.append\(actions\)/u);
     assert.match(html, /\.url-group:hover \.url-group-detail/);
     assert.match(html, /<symbol id="i-link"/);
