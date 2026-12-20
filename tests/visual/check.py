@@ -1,0 +1,83 @@
+"""Render the built webview offline. Compare captures from the same machine."""
+import argparse
+import shutil
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+
+from PIL import Image, ImageChops
+from playwright.sync_api import sync_playwright
+
+
+def capture(page, output, reference):
+    path = Path("artifacts/visual") / output
+    path.mkdir(parents=True, exist_ok=True)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.set_default_timeout(30000)
+    page.clock.set_fixed_time(time=datetime(2026, 1, 2, 10, tzinfo=timezone.utc))
+    html = subprocess.check_output([
+        "node", "-e", """process.stdout.write(require('./dist/src/webview/app/shell')
+           .createWebviewHtml('vscode-webview://test', 'data:image/png;base64,' +
+             require('node:fs').readFileSync('assets/devdashboardv1-icon.png','base64')))"""
+    ]).decode()
+    page.evaluate("""() => {
+      window.requests = [];
+      window.acquireVsCodeApi = () => ({
+        getState: () => ({}), setState: () => {},
+        postMessage: m => window.requests.push(m)
+      });
+    }""")
+    page.set_content(html)
+    assert page.evaluate("requests.some(m=>m.type==='shell.ready')"), errors
+    changed = []
+    for theme in ("light", "dark"):
+        if page.locator("html").get_attribute("data-theme") != theme:
+            page.locator("#theme-toggle").click()
+        assert page.locator("html").get_attribute("data-theme") == theme
+        for view in "home jira calendar workspace notes knowledge settings search".split():
+            page.evaluate("""page => window.dispatchEvent(new MessageEvent('message',
+              {data:{type:'shell.state',page,platform:'Test'}}))""", view)
+            page.locator(f'[data-view="{view}"]').wait_for(state="visible")
+            if view == "calendar":
+                page.evaluate("""() => window.dispatchEvent(new MessageEvent('message',
+                  {data:{type:'calendar.state',state:{year:2026, entries:[], leaveTypes:[],
+                    sources:[], nextWorkday:{date:'2026-01-05',items:['Leave · Annual']}}}}))""")
+                assert "Annual" in page.locator("#calendar-next-workday").inner_text()
+            if view == "settings":
+                for provider in ("jira", "confluence", "github"):
+                    help_box = page.locator(f"#{provider}-credential-help")
+                    summary = help_box.locator("summary")
+                    summary.click()
+                    assert help_box.evaluate("el => el.open")
+                    summary.click()
+                page.locator(".json-calendar-controls select").select_option("holidays")
+                page.locator(".json-calendar-controls select").select_option("events")
+            name = f"{theme}-{view}.png"
+            page.screenshot(path=path / name, animations="disabled", caret="hide")
+            if reference:
+                old = Image.open(path.parent / reference / name).convert("RGB")
+                new = Image.open(path / name).convert("RGB")
+                diff = ImageChops.difference(old, new)
+                if diff.getbbox():
+                    changed.append(name)
+                    diff.save(path / ("diff-" + name))
+    assert not errors, errors
+    print(f"16 views captured in {path}. Changed images: {changed}")
+    if changed:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("output")
+    parser.add_argument("--compare")
+    args = parser.parse_args()
+    if args.output == args.compare:
+        parser.error("Use different capture and reference directories")
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=shutil.which("chromium"))
+        capture(browser.new_page(viewport={"width": 1366, "height": 880},
+                                 locale="en-US", timezone_id="UTC", offline=True),
+                args.output, args.compare)
+        browser.close()

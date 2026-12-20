@@ -1,0 +1,38 @@
+# Work Deck maintainer guide
+
+## Baseline
+
+Start from 2bbc31a (0.1.40). Run `npm ci`, then `npm run validate` on Node 22 or later.
+F5 launches the extension development host. Run the checks below before and after
+each UI change on the same machine, using Python 3, Playwright, Pillow and Chromium.
+
+```sh
+npm run build
+python3 tests/visual/check.py before
+# Make the change, then rebuild
+npm run build
+python3 tests/visual/check.py after --compare before
+```
+
+Captures and pixel differences stay in ignored `artifacts/visual`. Review each
+changed image before accepting a new baseline. Use a fresh reference after a
+browser, font or operating system change. The harness freezes the clock, replaces
+the VS Code API with a message collector and disables network access. It checks
+navigation rendering, calendar notices, help expanders and the import selector
+in both themes. It does not prove native commands, authentication, real network
+integrations or persistence work. Check those in the extension host with test data.
+
+## Trace a change
+
+1. The VS Code entry point in `src/extension/extension.ts` creates one panel per window.
+   Hidden webviews may be destroyed. Restore state on shell readiness.
+2. Define the message contract in `src/webview/protocol/messages.ts`. Validate all
+   untrusted requests in `validation.ts` before dispatch. Test invalid input too.
+3. Application services coordinate domain rules and infrastructure. Keep VS Code
+   prompts and secrets outside the DOM. Use text nodes for user-provided values.
+4. Storage includes SQL.js data, VS Code global state, SecretStorage and holiday
+   exclusion files. Use LocalDatabase.write for database mutations and preserve
+   cross-window refresh, snapshot and conflict semantics.
+5. Keep builds installable at each checkpoint. Verify the package, test a second
+   window and reopen the panel before releasing. Version bumps, tags and publishing
+   are separate release activities.
