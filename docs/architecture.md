@@ -51,3 +51,11 @@ Never interpolate remote content or credentials into templates.
 The webview feature scripts currently share the main closure. ESLint checks
 them together in load order. The TypeScript adapters keep existing component
 test entry points until those scripts can be migrated individually.
+
+## Visual decisions
+
+Use `src/webview/ui/styles/tokens.css` for font stacks, type roles, theme
+colors, action gradients, gaps and corner radii. Use the editor stack for code
+and the UI stack for general text. Keep domain colors (calendar categories,
+status and user swatches) separate from button colors. Check normal and hover
+labels against both gradient endpoints and review both themes at every change.

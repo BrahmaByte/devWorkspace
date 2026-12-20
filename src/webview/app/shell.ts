@@ -33,6 +33,7 @@ function tokenHelp(product: "Jira" | "Confluence" | "GitHub"): string {
 export function createWebviewHtml(cspSource: string, logoUri = ""): string {
   const nonce = randomBytes(16).toString("base64");
   const styles = template("styles/main.css", {
+    tokens: asset("styles/tokens.css"),
     walkthroughStyles,
     calendarStyles,
     githubStyles,

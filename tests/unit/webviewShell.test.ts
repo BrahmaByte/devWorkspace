@@ -295,7 +295,7 @@ void describe("Webview shell", () => {
       /jiraDisplayName=state.connection&&state.currentUser\?\.displayName/u,
     );
     assert.match(html, /jiraDisplayName\?", "\+jiraDisplayName/u);
-    assert.match(html, /\.clock\{font-size:1.2rem/u);
+    assert.match(html, /\.clock\{font-size:var\(--type-heading\)/u);
     assert.match(html, /id="zoom-in"/u);
     assert.match(html, /id="zoom-out"/u);
     assert.match(html, /id="zoom-reset"/u);

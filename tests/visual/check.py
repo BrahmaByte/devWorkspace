@@ -53,6 +53,26 @@ def capture(page, output, reference):
                     summary.click()
                 page.locator(".json-calendar-controls select").select_option("holidays")
                 page.locator(".json-calendar-controls select").select_option("events")
+                # Compare real controls including hidden pages, in both themes.
+                assert page.evaluate("""() => {
+                  const buttons = [...document.querySelectorAll(
+                    '.primary-icon-button,#calendar-save,#calendar-type-save'
+                  )];
+                  const expected = getComputedStyle(document.querySelector('.json-add'));
+                  return buttons.length > 6 && expected.backgroundImage.includes('linear-gradient')
+                    && buttons.every(b => getComputedStyle(b).backgroundImage === expected.backgroundImage);
+                }"""), "Inconsistent button gradients"
+                assert page.evaluate("""() => {
+                  const card = document.querySelector('#json-calendar-card');
+                  const controls = card.querySelector('.json-calendar-controls');
+                  const before = card.style.width;
+                  try {
+                    return [290,320,420,480,760].every(width => {
+                      card.style.width = width + 'px';
+                      return controls.clientWidth && controls.scrollWidth <= controls.clientWidth;
+                    });
+                  } finally { card.style.width = before; }
+                }"""), "Calendar controls overflow"
             name = f"{theme}-{view}.png"
             page.screenshot(path=path / name, animations="disabled", caret="hide")
             if reference:
