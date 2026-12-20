@@ -142,6 +142,26 @@ def capture(page, output, reference):
     }
     page.locator("#project-fetch").click()
     assert page.evaluate("requests.at(-1).type") == "workspace.refresh"
+    # No live access or clone is performed by the message collector.
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"github.state",state:{connected:true,login:"demo",owner:"demo",
+        organizations:[],hasMore:true,repositories:[{
+          id:"repo",owner:"demo",name:"example",description:"A repository"
+        }]}}
+    }))""")
+    search = page.get_by_role("textbox", name="Search loaded repositories")
+    search.fill("no matches")
+    assert page.locator(".github-row").count() == 0
+    search.fill("example")
+    clone = page.get_by_role("button", name="Clone demo/example and add to Project launcher")
+    clone.click()
+    assert page.evaluate("requests.at(-1)") == {"type":"github.clone", "id":"repo"}
+    assert clone.is_disabled()
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"github.state",state:{}}
+    }))""")
+    assert clone.is_enabled()
+    assert "could not be displayed" in page.locator(".github-message").inner_text()
     # Refresh must not replace a draft while a save is in flight.
     page.evaluate("""() => {
       const send = data => window.dispatchEvent(new MessageEvent("message",{data}));
