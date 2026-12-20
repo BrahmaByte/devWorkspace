@@ -45,14 +45,15 @@ def capture(page, output, reference):
                     sources:[], nextWorkday:{date:'2026-01-05',items:['Leave · Annual']}}}}))""")
                 assert "Annual" in page.locator("#calendar-next-workday").inner_text()
             if view == "settings":
+                assert page.locator(".settings-category").evaluate_all(
+                    "items=>items.map(item=>item.dataset.tone)"
+                ) == ["connections", "development", "network"]
                 for provider in ("jira", "confluence", "github"):
                     help_box = page.locator(f"#{provider}-credential-help")
                     summary = help_box.locator("summary")
                     summary.click()
                     assert help_box.evaluate("el => el.open")
                     summary.click()
-                page.locator(".json-calendar-controls select").select_option("holidays")
-                page.locator(".json-calendar-controls select").select_option("events")
                 # Compare real controls including hidden pages, in both themes.
                 assert page.evaluate("""() => {
                   const buttons = [...document.querySelectorAll(
@@ -75,13 +76,37 @@ def capture(page, output, reference):
                 }"""), "Calendar controls overflow"
             name = f"{theme}-{view}.png"
             page.screenshot(path=path / name, animations="disabled", caret="hide")
-            if reference:
-                old = Image.open(path.parent / reference / name).convert("RGB")
-                new = Image.open(path / name).convert("RGB")
-                diff = ImageChops.difference(old, new)
-                if diff.getbbox():
-                    changed.append(name)
-                    diff.save(path / ("diff-" + name))
+            if view == "settings":
+                page.locator(".json-calendar-controls select").select_option("holidays")
+                page.locator(".json-add").click()
+                request = page.evaluate("requests.at(-1)")
+                assert request["type"] == "calendar.json.add" and request["holidays"]
+                page.locator(".json-calendar-controls select").select_option("events")
+                for label, message in [
+                    ("Configure extension-only proxy", "network.configure"),
+                    ("Add an IDE", "ide.configure"),
+                ]:
+                    page.get_by_role("button", name=label, exact=True).click()
+                    assert page.evaluate("requests.at(-1).type") == message
+    # Use synthetic data to exercise dynamic controls before opening the gallery.
+    page.evaluate("""() => {
+      const send = data => window.dispatchEvent(new MessageEvent("message",{data}));
+      send({type:"shell.state", page:"home", platform:"Test"});
+      send({type:"home.state", state:{
+        stickyNotes:[], urlGroups:[], developerApplications:[], todaySchedule:[],
+        recentJiraIssues:[{key:"DEMO-1",summary:"Review changes",status:"In Progress",
+          updatedAt:"2026-01-02T09:30:00Z"}],
+        recentJiraSprints:[{name:"Demo sprint",startDate:"2025-12-29T09:00:00Z",
+          endDate:"2026-01-09T17:00:00Z",total:8,done:3}],
+        meetings:[{id:"test",title:"Design review",startDate:"2026-01-02",
+          timeLabel:"10:30 – 11:35 · 1hr 5 min",organizer:"Test team",canJoin:true}]
+      }});
+    }""")
+    assert page.locator("#home-jira progress").count() == 2
+    assert "Design review" in page.locator("#home-next-meeting").inner_text()
+    page.screenshot(path=path / "populated-home.png", animations="disabled")
+    page.locator(".meeting-action").first.click()
+    assert page.evaluate("requests.at(-1).type") == "calendar.json.open"
     # Render the same components that shipped, without adding a production route.
     page.evaluate("""() => {
       const gallery = document.createElement("section");
@@ -110,8 +135,20 @@ def capture(page, output, reference):
         assert primary.evaluate("el=>getComputedStyle(el).backgroundImage") != normal
         page.locator("body > section").last.screenshot(
             path=path / f"gallery-{theme}.png", animations="disabled")
+    if reference:
+        for current in sorted(path.glob("*.png")):
+            if current.name.startswith("diff-"):
+                continue
+            baseline = path.parent / reference / current.name
+            old = Image.open(baseline).convert("RGB")
+            new = Image.open(current).convert("RGB")
+            assert old.size == new.size, current.name
+            diff = ImageChops.difference(old, new)
+            if diff.getbbox():
+                changed.append(current.name)
+                diff.save(path / ("diff-" + current.name))
     assert not errors, errors
-    print(f"16 views captured in {path}. Changed images: {changed}")
+    print(f"16 views, populated Home and two galleries captured in {path}. Changed images: {changed}")
     if changed:
         raise SystemExit(1)
 

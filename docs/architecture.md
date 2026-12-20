@@ -59,3 +59,20 @@ colors, action gradients, gaps and corner radii. Use the editor stack for code
 and the UI stack for general text. Keep domain colors (calendar categories,
 status and user swatches) separate from button colors. Check normal and hover
 labels against both gradient endpoints and review both themes at every change.
+
+## First migrated feature
+
+Settings is the first feature using the shared card and button factories.
+Change the category layout and IDE or network controls in
+`src/webview/ui/features/settings.js`. The JSON calendar settings live in
+`features/jsonCalendar.js`. Both call `createSettingsCard`. Token instructions
+live in `components/tokenHelp.ts`. The integration forms still use the HTML
+shell and some event handlers are still in `main.js`.
+
+For an action with an icon and text, use `createButton` from
+`components/buttons.js` and pass an accessible label, text, icon name,
+primary flag and callback. The icon names correspond to symbols in
+`components/icons.svg`. Check the two gallery images and populated Home capture
+as well as the page screenshots. The visual test compares all 19 images.
+Always use distinct capture folders. The visual harness is a local development
+check and is separate from `npm run validate`.

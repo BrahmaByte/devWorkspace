@@ -227,7 +227,7 @@ void describe("Webview shell", () => {
     assert.match(html, /Network proxy/u);
     assert.match(html, /Configure extension-only proxy/u);
     assert.match(html, /Jira, Confluence and GitHub/u);
-    assert.match(html, /type:"network.configure"/u);
+    assert.match(html, /type:\s*"network.configure"/u);
     assert.doesNotMatch(html, /id="proxy-password"/u);
   });
   void it("unlocks GitHub controls before validating an error response", () => {
@@ -303,17 +303,8 @@ void describe("Webview shell", () => {
     assert.match(html, /border:2px dotted/u);
     assert.match(html, /\.sticky::before/u);
     assert.match(html, /dashboard-grid>\.dashboard-card\{height:20rem/u);
-    assert.match(html, /className="settings-surface"/u);
-    assert.match(html, /section\.id="settings-category-"\+tone/u);
-    assert.match(
-      html,
-      /settingsGrid\.replaceChildren\(surface\);initializeCardLayouts\(\)/u,
-    );
     assert.match(html, /card\.matches\("\.settings-grid \.jira-card"\)/u);
-    assert.match(html, /settingsCategory\("Connections"/u);
-    assert.match(html, /settingsCategory\("Development"/u);
-    assert.match(html, /settingsCategory\("Network"/u);
-    assert.match(html, /section\.dataset\.tone=tone/u);
+    assert.match(html, /function createSettingsCard/u);
     assert.match(html, /--settings-tone:#22a284/u);
     assert.match(html, /--settings-tone:#d8891f/u);
     assert.match(html, /grid-template-rows:3\.75rem/u);
@@ -527,8 +518,8 @@ void describe("Webview shell", () => {
     );
     assert.match(html, /iconButton\("terminal","Open terminal"/);
     assert.match(html, /type:"projects\.open"/);
-    assert.match(html, /type:"ide\.configure"/);
-    assert.match(html, /message\?\.type!=="ide\.state"/);
+    assert.match(html, /type:\s*"ide\.configure"/);
+    assert.match(html, /message\?\.type\s*!==\s*"ide\.state"/);
     assert.doesNotMatch(html, /id="project-ide"|projects\.favourite/);
     assert.doesNotMatch(
       html,
