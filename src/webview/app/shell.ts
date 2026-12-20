@@ -33,6 +33,7 @@ function tokenHelp(product: "Jira" | "Confluence" | "GitHub"): string {
 export function createWebviewHtml(cspSource: string, logoUri = ""): string {
   const nonce = randomBytes(16).toString("base64");
   const styles = template("styles/main.css", {
+    buttons: asset("components/buttons.css"),
     tokens: asset("styles/tokens.css"),
     walkthroughStyles,
     calendarStyles,
@@ -41,6 +42,7 @@ export function createWebviewHtml(cspSource: string, logoUri = ""): string {
     dashboardInteractionsStyles,
   });
   const script = template("main.js", {
+    buttonsScript: asset("components/buttons.js"),
     knowledgeReaderScript,
     jiraReaderScript,
     dashboardInteractionsScript,
@@ -55,6 +57,7 @@ export function createWebviewHtml(cspSource: string, logoUri = ""): string {
     nonce,
     cspSource,
     logoUri,
+    icons: asset("components/icons.svg"),
     calendarHtml,
     styles,
     script,

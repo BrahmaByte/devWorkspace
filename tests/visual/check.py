@@ -82,6 +82,34 @@ def capture(page, output, reference):
                 if diff.getbbox():
                     changed.append(name)
                     diff.save(path / ("diff-" + name))
+    # Render the same components that shipped, without adding a production route.
+    page.evaluate("""() => {
+      const gallery = document.createElement("section");
+      gallery.style.cssText="display:grid;gap:24px;padding:32px;justify-items:start";
+      const title=document.createElement("h1");
+      title.textContent="Work Deck controls";
+      gallery.append(title);
+      for(const selector of ["#theme-toggle",".json-add","#calendar-add",".json-calendar-controls","#github-credential-help"]) {
+        const copy=document.querySelector(selector).cloneNode(true);
+
+        if(copy.tagName==="DETAILS")copy.open=true;
+        gallery.append(copy);
+      }
+      const disabled=gallery.querySelector(".json-add").cloneNode(true);
+      disabled.disabled=true;
+      gallery.append(disabled);
+      document.querySelector(".app").remove();
+      document.body.append(gallery);
+    }""")
+    for theme in ("light", "dark"):
+        page.evaluate("theme=>document.documentElement.dataset.theme=theme", theme)
+        primary = page.locator("body > section .json-add").first
+        page.mouse.move(0, 0)
+        normal = primary.evaluate("el=>getComputedStyle(el).backgroundImage")
+        primary.hover()
+        assert primary.evaluate("el=>getComputedStyle(el).backgroundImage") != normal
+        page.locator("body > section").last.screenshot(
+            path=path / f"gallery-{theme}.png", animations="disabled")
     assert not errors, errors
     print(f"16 views captured in {path}. Changed images: {changed}")
     if changed:

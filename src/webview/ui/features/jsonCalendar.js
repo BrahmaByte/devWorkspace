@@ -15,9 +15,19 @@ kindLabel.append(kind);
 colorLabel.textContent='Color';
 color.type='color';color.value='#3378e6';color.title='Choose calendar color';
 colorLabel.append(color);
-const add=iconButton('plus','Choose JSON calendar file',()=>vscode.postMessage({type:'calendar.json.add',year:new Date().getFullYear(),holidays:kind.value==='holidays',color:color.value}));
-add.classList.add('primary-icon-button','json-add');
-add.append('Choose file');
+const add = createButton({
+  icon: "plus",
+  label: "Choose JSON calendar file",
+  text: "Choose file",
+  primary: true,
+  action: () => vscode.postMessage({
+    type: "calendar.json.add",
+    year: new Date().getFullYear(),
+    holidays: kind.value === "holidays",
+    color: color.value
+  })
+});
+add.classList.add("json-add");
 controls.append(kindLabel,colorLabel,add);
 status.className='settings-error';status.setAttribute('role','status');
 list.className='json-source-list';

@@ -8,6 +8,7 @@ export default tseslint.config(
       "artifacts/**",
       // Lint feature scripts in the closure that supplies their shared bindings.
       "src/webview/ui/features/*.js",
+      "src/webview/ui/components/*.js",
       "dist/**",
       "eslint.config.mjs",
       "node_modules/**",
@@ -27,7 +28,10 @@ export default tseslint.config(
           source.replace(/\/\* @slot (\w+)Script \*\//gu, (_, feature) =>
             readFileSync(
               new URL(
-                "./src/webview/ui/features/" + feature + ".js",
+                "./src/webview/ui/" +
+                  (feature === "buttons" ? "components/" : "features/") +
+                  feature +
+                  ".js",
                 import.meta.url,
               ),
               "utf8",

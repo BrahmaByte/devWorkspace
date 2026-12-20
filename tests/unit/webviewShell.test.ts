@@ -68,7 +68,7 @@ void describe("Webview shell", () => {
   void it("shares the Choose file gradient across primary actions", () => {
     const html = createWebviewHtml("vscode-webview://test");
     const selector = html.match(
-      /(:is\([^{}]+\))\{background:var\(--primary-gradient\)/u,
+      /:is\(([^{}]*primary-icon-button[^{}]+)\)\s*\{\s*background: var\(--primary-gradient\)/u,
     )?.[1];
     assert.ok(selector);
     for (const action of [
@@ -81,13 +81,11 @@ void describe("Webview shell", () => {
       '.calendar-types button[type="submit"]',
     ])
       assert.ok(selector.includes(action), action);
-    assert.ok(
-      html.includes(
-        selector +
-          ":hover:not(:disabled){background:var(--primary-hover-gradient)",
-      ),
+    assert.match(
+      html,
+      /&:hover:not\(:disabled\)\s*\{\s*background: var\(--primary-hover-gradient\)/u,
     );
-    assert.ok(html.includes(selector + ":disabled{opacity:"));
+    assert.match(html, /&:disabled\s*\{\s*opacity:/u);
   });
   void it("gives each button in the dashboard markup a nonempty hover hint", () => {
     const html = createWebviewHtml("vscode-webview://test");
@@ -325,8 +323,9 @@ void describe("Webview shell", () => {
     assert.match(html, /Join Teams or Zoom meeting/u);
     assert.match(html, /Join meeting/u);
     assert.ok(
-      html.indexOf("const iconButton=") <
-        html.indexOf("const fullscreenToggle=iconButton"),
+      html.includes("const iconButton =") &&
+        html.indexOf("const iconButton =") <
+          html.indexOf("const fullscreenToggle=iconButton"),
       "header controls must initialize after the shared icon button helper",
     );
     assert.match(html, /--saved-card-height/u);

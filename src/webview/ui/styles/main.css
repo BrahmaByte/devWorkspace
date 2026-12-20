@@ -508,6 +508,4 @@ nav{grid-template-columns:repeat(5,1fr)}
 .user-environment #user-environment-results{padding:.5rem 1.25rem 1rem;color:var(--muted);font-size:var(--type-label)}
 .user-environment details{margin:0 1.25rem 1rem;padding:.6rem 0;border-top:1px solid var(--border);font-size:var(--type-label)}
 .user-environment details .workspace-list{padding:1rem 0 0}
-:is(.primary-icon-button,.workspace-item-actions .icon-button,.home-action,.meeting-action,.walkthrough-next,.calendar-form button[type="submit"],.calendar-types button[type="submit"]){background:var(--primary-gradient);color:var(--accentText);border-color:transparent}
-:is(.primary-icon-button,.workspace-item-actions .icon-button,.home-action,.meeting-action,.walkthrough-next,.calendar-form button[type="submit"],.calendar-types button[type="submit"]):hover:not(:disabled){background:var(--primary-hover-gradient);box-shadow:0 8px 22px color-mix(in srgb,var(--accent) 32%,transparent)}
-:is(.primary-icon-button,.workspace-item-actions .icon-button,.home-action,.meeting-action,.walkthrough-next,.calendar-form button[type="submit"],.calendar-types button[type="submit"]):disabled{opacity:.6;cursor:not-allowed}
+/* @slot buttons */
