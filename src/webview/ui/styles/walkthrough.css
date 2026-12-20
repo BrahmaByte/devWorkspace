@@ -1,0 +1,8 @@
+.walkthrough{position:fixed;right:1.5rem;top:6rem;z-index:50;width:min(24rem,calc(100vw - 2rem));max-height:calc(100vh - 8rem);overflow:auto;padding:1.4rem;border:1px solid var(--border);border-top:4px solid var(--accent);border-radius:16px;background:var(--panelGradient);box-shadow:var(--shadow)}
+.walkthrough[hidden]{display:none}
+.walkthrough h2{margin:.7rem 0;font-size:1.2rem}
+.walkthrough p{line-height:1.6;color:var(--muted)}
+.walkthrough-progress{font-size:.8rem;color:var(--accent);font-weight:700}
+.walkthrough-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1.2rem}
+.walkthrough-actions button{border:1px solid var(--border);border-radius:8px;padding:.55rem .8rem;background:var(--panel2);color:var(--text)}
+.walkthrough-target{outline:2px dashed var(--accent);outline-offset:4px}

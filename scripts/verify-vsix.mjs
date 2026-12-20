@@ -116,6 +116,7 @@ const required = [
   "extension/package.json",
   "extension/readme.md",
   "extension/dist/src/extension/extension.js",
+  "extension/dist/src/webview/app/ui.json",
   "extension/node_modules/sql.js/dist/sql-wasm.js",
   "extension/node_modules/sql.js/dist/sql-wasm.wasm",
 ];

@@ -36,3 +36,18 @@ integrations or persistence work. Check those in the extension host with test da
 5. Keep builds installable at each checkpoint. Verify the package, test a second
    window and reopen the panel before releasing. Version bumps, tags and publishing
    are separate release activities.
+
+## Webview build
+
+Edit assets under `src/webview/ui`. Run `npm run build` to regenerate the
+packaged asset map before opening the development host. For UI-only edits,
+`node scripts/build-webview.mjs` refreshes the map after the first full build.
+Restart the extension host to reload the map.
+
+The HTML shell uses double-brace slots. The script and stylesheet slots use
+comment markers to keep the source valid. The build checks JavaScript syntax.
+The shell inserts trusted static resources in one pass under the existing nonce.
+Never interpolate remote content or credentials into templates.
+The webview feature scripts currently share the main closure. ESLint checks
+them together in load order. The TypeScript adapters keep existing component
+test entry points until those scripts can be migrated individually.
