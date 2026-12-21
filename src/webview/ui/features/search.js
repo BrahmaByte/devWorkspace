@@ -43,27 +43,6 @@ window.addEventListener("message", (event) => {
     if (note) selectNote(note);
   }
 });
-const closeGlobalSearch = () => {
-  if (displayedPage !== "search") return;
-  const page = searchReturnPage;
-  selectPage(page);
-  vscode.postMessage({ type: "navigation.select", page });
-  document.querySelector('.header-tools [data-page="search"]').focus();
-};
-document
-  .querySelector("#global-search-back")
-  .addEventListener("click", closeGlobalSearch);
-document.addEventListener("keydown", (event) => {
-  if (
-    event.key === "Escape" &&
-    displayedPage === "search" &&
-    !event.defaultPrevented &&
-    !document.querySelector("dialog[open]")
-  ) {
-    event.preventDefault();
-    closeGlobalSearch();
-  }
-});
 document.querySelector("#global-search").addEventListener("submit", (event) => {
   event.preventDefault();
   vscode.postMessage({

@@ -1,4 +1,4 @@
-(()=>{const vscode=acquireVsCodeApi(),savedState=vscode.getState()||{},allowedPages=new Set(["home","jira","calendar","workspace","notes","knowledge","settings","search"]),status=document.querySelector(".status"),readerDialog=document.querySelector("#confluence-reader");let selectedConfluencePage,selectedConfluenceDocument,readerPageId,jiraSyncPending=false,jiraDisplayName="";
+(()=>{const vscode=acquireVsCodeApi(),savedState=vscode.getState()||{},status=document.querySelector(".status"),readerDialog=document.querySelector("#confluence-reader");let selectedConfluencePage,selectedConfluenceDocument,readerPageId,jiraSyncPending=false,jiraDisplayName="";
 /* @slot jiraScript */
 /* @slot jiraDetailScript */
 /* @slot knowledgeReaderScript */
@@ -19,26 +19,12 @@ const showError = () => {
   status.textContent = "Work Deck encountered an error.";
   status.dataset.error = "true";
 };
-let displayedPage = "home",
-  searchReturnPage = "home";
-const selectPage = (page) => {
-  if (!allowedPages.has(page)) return;
-  const openingSearch = page === "search" && displayedPage !== "search";
-  if (openingSearch) searchReturnPage = displayedPage;
-  displayedPage = page;
-  document
-    .querySelectorAll("[data-page]")
-    .forEach((element) =>
-      element.dataset.page === page
-        ? element.setAttribute("aria-current", "page")
-        : element.removeAttribute("aria-current"),
-    );
-  document.querySelectorAll("[data-view]").forEach((view) => {
-    view.hidden = view.dataset.view !== page;
-  });
-  if (openingSearch) document.querySelector("#global-search-query").focus();
-};
-
+/* @slot navigationScript */
+const selectPage = createNavigation({
+  document,
+  flushAutosave,
+  send: (message) => vscode.postMessage(message),
+});
 
 /* @slot calendarScript */
 /* @slot jsonCalendarScript */
@@ -46,9 +32,9 @@ const selectPage = (page) => {
 /* @slot walkthroughScript */
 /* @slot userEnvironmentScript */
 /* @slot dashboardZoomScript */
-setTheme(savedState.theme);updateClock();window.setInterval(updateClock,1000);document.querySelector("#theme-toggle").addEventListener("click",()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark"));window.addEventListener("error",showError);window.addEventListener("unhandledrejection",showError);window.addEventListener("message",event=>{try{const message=event.data;if(message?.type==="shell.state"&&allowedPages.has(message.page)){selectPage(message.page);status.textContent="Ready · "+message.platform;status.dataset.error="false"}else if(message?.type==="home.meetings"&&message.state){renderCalendarCards(message.state)}else if(message?.type==="home.state"&&message.state&&Array.isArray(message.state.stickyNotes)&&Array.isArray(message.state.urlGroups)&&Array.isArray(message.state.developerApplications)){renderHome(message.state)}else if(message?.type==="jira.state"&&message.state&&Array.isArray(message.state.issues)){renderJira(message.state)}else if(message?.type==="jira.issue"&&message.issue){if(!jiraReaderKey)openJiraIssue(message.issue.key);if(message.issue.key===jiraReaderKey&&jiraDialog.open)renderJiraIssue(message.issue)}else if(message?.type==="workspace.upstream"){updateUpstream(message)}else if(message?.type==="workspace.state"&&Array.isArray(message.projects)&&Array.isArray(message.commands)&&Array.isArray(message.environmentProfiles)){renderWorkspace(message);status.textContent="Workspace saved locally";status.dataset.error="false"}else if(message?.type==="projects.pathSelected"&&typeof message.localPath==="string"&&typeof message.name==="string"){document.querySelector("#project-path").value=message.localPath;if(!document.querySelector("#project-name").value)document.querySelector("#project-name").value=message.name;document.querySelector("#project-name").focus()}else if(message?.type==="commands.pathSelected"&&typeof message.localPath==="string"){document.querySelector("#command-directory").value=message.localPath}else if(typeof message?.type==="string"&&message.type.startsWith("notes.")){receiveNotes(message)}else if(message?.type==="protocol.error"){creatingNote=false;creatingSnapshot=undefined;showError()}}catch{showError()}});
+setTheme(savedState.theme);updateClock();window.setInterval(updateClock,1000);document.querySelector("#theme-toggle").addEventListener("click",()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark"));window.addEventListener("error",showError);window.addEventListener("unhandledrejection",showError);window.addEventListener("message",event=>{try{const message=event.data;if(message?.type==="shell.state"&&selectPage(message.page)){status.textContent="Ready · "+message.platform;status.dataset.error="false"}else if(message?.type==="home.meetings"&&message.state){renderCalendarCards(message.state)}else if(message?.type==="home.state"&&message.state&&Array.isArray(message.state.stickyNotes)&&Array.isArray(message.state.urlGroups)&&Array.isArray(message.state.developerApplications)){renderHome(message.state)}else if(message?.type==="jira.state"&&message.state&&Array.isArray(message.state.issues)){renderJira(message.state)}else if(message?.type==="jira.issue"&&message.issue){if(!jiraReaderKey)openJiraIssue(message.issue.key);if(message.issue.key===jiraReaderKey&&jiraDialog.open)renderJiraIssue(message.issue)}else if(message?.type==="workspace.upstream"){updateUpstream(message)}else if(message?.type==="workspace.state"&&Array.isArray(message.projects)&&Array.isArray(message.commands)&&Array.isArray(message.environmentProfiles)){renderWorkspace(message);status.textContent="Workspace saved locally";status.dataset.error="false"}else if(message?.type==="projects.pathSelected"&&typeof message.localPath==="string"&&typeof message.name==="string"){document.querySelector("#project-path").value=message.localPath;if(!document.querySelector("#project-name").value)document.querySelector("#project-name").value=message.name;document.querySelector("#project-name").focus()}else if(message?.type==="commands.pathSelected"&&typeof message.localPath==="string"){document.querySelector("#command-directory").value=message.localPath}else if(typeof message?.type==="string"&&message.type.startsWith("notes.")){receiveNotes(message)}else if(message?.type==="protocol.error"){creatingNote=false;creatingSnapshot=undefined;showError()}}catch{showError()}});
 /* @slot jiraActionsScript */
 
 
 /* @slot settingsScript */
-document.querySelectorAll("[data-page]").forEach(element=>element.addEventListener("click",()=>{flushAutosave();vscode.postMessage({type:"navigation.select",page:element.dataset.page})}));vscode.postMessage({type:"shell.ready"})})();
+vscode.postMessage({type:"shell.ready"})})();

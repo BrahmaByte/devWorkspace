@@ -235,6 +235,17 @@ def capture(page, output, reference):
       data:{type:"shell.state",page:"search",platform:"Test"}
     }))""")
     search = page.locator("#global-search-query")
+    assert search.evaluate("el => el === document.activeElement")
+    # Repeated acknowledgements must preserve the return page and current focus.
+    page.locator("#global-search-back").focus()
+    page.evaluate("""() => {
+      for (const page of ["search","invalid"]) {
+        window.dispatchEvent(new MessageEvent("message", {
+          data:{type:"shell.state",page,platform:"Test"}
+        }));
+      }
+    }""")
+    assert page.locator("#global-search-back").evaluate("el => el === document.activeElement")
     search.fill("demo")
     search.press("Enter")
     assert page.evaluate("requests.at(-1)") == {"type":"search.query","query":"demo"}
@@ -248,6 +259,14 @@ def capture(page, output, reference):
     results.get_by_role("button",name="Open <b>Demo</b>").click()
     assert page.evaluate("requests.at(-1)") == {"type":"search.open","resultType":"note","id":"demo"}
     page.keyboard.press("Escape")
+    assert page.locator('[data-view="knowledge"]').is_visible()
+    assert page.evaluate("requests.at(-1)") == {"type":"navigation.select","page":"knowledge"}
+    assert page.locator('.header-tools [data-page="search"]').evaluate(
+        "el => el === document.activeElement")
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"shell.state",page:"search",platform:"Test"}
+    }))""")
+    page.locator("#global-search-back").click()
     assert page.locator('[data-view="knowledge"]').is_visible()
     replay = page.locator("#walkthrough-replay")
     replay.click()

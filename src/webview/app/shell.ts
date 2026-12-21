@@ -41,6 +41,7 @@ export function createWebviewHtml(cspSource: string, logoUri = ""): string {
     jiraScript: asset("features/jira.js"),
     jiraDetailScript: asset("features/jiraDetail.js"),
     jiraActionsScript: asset("features/jiraActions.js"),
+    navigationScript: asset("features/navigation.js"),
     searchScript: asset("features/search.js"),
     settingsScript: asset("features/settings.js"),
     buttonsScript: asset("components/buttons.js"),
