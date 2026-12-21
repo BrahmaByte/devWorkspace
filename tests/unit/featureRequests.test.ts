@@ -9,10 +9,11 @@ import type { handleCalendarRequest } from "../../src/extension/requests/calenda
 import type { createGitHubRequestHandler } from "../../src/extension/requests/github";
 import type { handleNotesRequest } from "../../src/extension/requests/notes";
 import type { createWorkspaceRequestHandler } from "../../src/extension/requests/workspace";
+import type { createJiraRequestHandler } from "../../src/extension/requests/jira";
 import type { ExtensionResponse } from "../../src/webview/protocol/messages";
 
 function loadHandler(
-  file: "calendar" | "notes" | "github" | "workspace",
+  file: "calendar" | "notes" | "github" | "workspace" | "jira",
   window: object = {},
 ) {
   const exports: Record<string, unknown> = {};
@@ -230,4 +231,44 @@ void it("keeps project folder authorization within the Workspace request handler
   await handle(project);
   assert.deepEqual(projects, [project.localPath]);
   await assert.rejects(handle(project), /not selected/u);
+});
+
+void it("discards an older Jira issue reply even when reopening the same issue", async () => {
+  const { createJiraRequestHandler: create } = loadHandler("jira") as {
+    createJiraRequestHandler: typeof createJiraRequestHandler;
+  };
+  const replies: ExtensionResponse[] = [];
+  type Service = Parameters<typeof create>[0]["jiraService"];
+  type Issue = Awaited<ReturnType<Service["getIssue"]>>;
+  const complete: Array<(issue: Issue) => void> = [];
+  const handle = create({
+    jiraService: {
+      getIssue: () => new Promise<Issue>((resolve) => complete.push(resolve)),
+    } as unknown as Service,
+    sendJira: () => Promise.resolve(true),
+    sendLocalJira: () => Promise.resolve(true),
+    sendHome: () => Promise.resolve(true),
+    post: (reply) => {
+      replies.push(reply);
+      return Promise.resolve(true);
+    },
+  });
+  const request = { type: "jira.issue", issueKey: "TEST-1" } as const;
+  const older = handle(request);
+  const newer = handle(request);
+  const issue = {
+    id: "1",
+    key: "TEST-1",
+    summary: "Latest",
+    status: "Open",
+    updatedAt: "",
+  };
+  complete[1]!(issue);
+  await newer;
+  complete[0]!({ ...issue, summary: "Stale" });
+  await older;
+  assert.deepEqual(
+    replies.map((reply) => reply.type === "jira.issue" && reply.issue.summary),
+    ["Latest"],
+  );
 });

@@ -37,8 +37,6 @@ import {
   JiraBoardRequestSuperseded,
   JiraService,
 } from "../application/services/jiraService";
-import { jiraQuickFilters } from "../domain/jira/models";
-import { isAtlassianCloud } from "../application/services/atlassianAuth";
 import { WorkspaceService } from "../application/services/workspaceService";
 import { UrlGroupService } from "../application/services/urlGroupService";
 import { DeveloperApplicationService } from "../application/services/developerApplicationService";
@@ -89,6 +87,10 @@ import { createGitHubRequestHandler } from "./requests/github";
 import { handleCalendarRequest } from "./requests/calendar";
 import { createWorkspaceRequestHandler } from "./requests/workspace";
 import { handleNotesRequest } from "./requests/notes";
+
+import { createConfluenceRequestHandler } from "./requests/confluence";
+
+import { createJiraRequestHandler } from "./requests/jira";
 
 const OPEN_COMMAND = "devdashboardv1.open";
 const SEARCH_COMMAND = "devdashboardv1.search";
@@ -293,22 +295,9 @@ export async function activate(
           readonly titleBar?: string;
         }
       | undefined;
-    let confluenceSearchSequence = 0;
-    const confluenceLinks = {
-      preview: { request: 0, links: new Map<string, string>() },
-      reader: { request: 0, links: new Map<string, string>() },
-    };
-    const clearConfluenceLinks = () => {
-      for (const view of Object.values(confluenceLinks)) {
-        view.request++;
-        view.links.clear();
-      }
-    };
     const configureProxy = async () => {
       if (!(await extensionProxy.configure())) return;
-      confluenceSearchSequence++;
-      clearConfluenceLinks();
-      confluenceService.clearReaderCache();
+      confluenceRequests.invalidate();
       await panel.webview.postMessage({
         type: "confluence.reloadDocuments",
       } satisfies ExtensionResponse);
@@ -657,8 +646,27 @@ export async function activate(
       if (replay && replayPending) await sendWalkthrough();
     };
 
-    const pendingCommentConfirmations = new Set<string>();
-    const pendingJiraActions = new Set<string>();
+    const post = (response: ExtensionResponse) =>
+      panel.webview.postMessage(response);
+    const confluenceRequests = createConfluenceRequestHandler({
+      confluenceService,
+      noteService,
+      getNote: (id) => noteRepository.get(id),
+      sendConfluence,
+      post,
+      showNotes: async () => {
+        activePage = "notes";
+        await sendState();
+        await sendNotes();
+      },
+    });
+    const handleJiraRequest = createJiraRequestHandler({
+      jiraService,
+      sendJira,
+      sendLocalJira,
+      sendHome,
+      post,
+    });
     const handleWorkspaceRequest = createWorkspaceRequestHandler({
       workspaceService,
       workspaceRepository,
@@ -857,474 +865,35 @@ export async function activate(
                 ),
               );
               return;
-            case "confluence.connect": {
-              const cloud = isAtlassianCloud(request.baseUrl);
-              const email = cloud
-                ? await vscode.window.showInputBox({
-                    title: "Connect Confluence Cloud",
-                    prompt: "Enter your Atlassian account email",
-                    ignoreFocusOut: true,
-                    validateInput: (value) =>
-                      /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value.trim())
-                        ? undefined
-                        : "Enter a valid email address.",
-                  })
-                : undefined;
-              if (cloud && email === undefined) return;
-              const token = await vscode.window.showInputBox({
-                title: "Connect Confluence",
-                prompt: cloud
-                  ? "Enter your Atlassian API token"
-                  : "Enter a Confluence personal access token",
-                password: true,
-                ignoreFocusOut: true,
-              });
-              if (token === undefined) return;
-              clearConfluenceLinks();
-              await panel.webview.postMessage({
-                type: "confluence.state",
-                state: await confluenceService.connect(
-                  "Confluence",
-                  request.baseUrl,
-                  token,
-                  email,
-                ),
-              } satisfies ExtensionResponse);
-              return;
-            }
+            case "confluence.connect":
             case "confluence.refresh":
-              confluenceSearchSequence++;
-              clearConfluenceLinks();
-              confluenceService.clearReaderCache();
-              await sendConfluence();
-              return;
             case "confluence.disconnect":
-              confluenceSearchSequence++;
-              clearConfluenceLinks();
-              await confluenceService.disconnect();
-              await sendConfluence();
-              return;
-            case "confluence.search": {
-              const sequence = ++confluenceSearchSequence;
-              try {
-                const state = await confluenceService.search(request.query);
-                if (sequence !== confluenceSearchSequence) return;
-                await panel.webview.postMessage({
-                  type: "confluence.state",
-                  state,
-                } satisfies ExtensionResponse);
-              } catch (error) {
-                if (sequence !== confluenceSearchSequence) return;
-                throw error;
-              }
-              return;
-            }
-            case "confluence.link.open": {
-              const url =
-                confluenceLinks.reader.links.get(request.linkId) ??
-                confluenceLinks.preview.links.get(request.linkId);
-              if (!url) {
-                void vscode.window.showWarningMessage(
-                  "This Confluence link is no longer available. Reopen the page and try again.",
-                );
-                return;
-              }
-              if (!(await vscode.env.openExternal(vscode.Uri.parse(url))))
-                void vscode.window.showWarningMessage(
-                  "Confluence could not open the default browser.",
-                );
-              return;
-            }
+            case "confluence.search":
+            case "confluence.link.open":
             case "confluence.open":
-              try {
-                const opened = await vscode.env.openExternal(
-                  vscode.Uri.parse(
-                    confluenceService.getPageUrl(
-                      request.id,
-                      request.noteId
-                        ? noteRepository.get(request.noteId)
-                        : undefined,
-                    ),
-                  ),
-                );
-                if (!opened)
-                  await vscode.window.showWarningMessage(
-                    "Confluence could not open the default browser. Check your browser configuration.",
-                  );
-              } catch (error) {
-                await vscode.window.showErrorMessage(
-                  connectionErrorMessage("confluence", error),
-                );
-              }
-              return;
             case "confluence.reader":
-            case "confluence.preview": {
-              const responseType = request.type;
-              const target =
-                responseType === "confluence.preview" ? "preview" : "reader";
-              const view = confluenceLinks[target];
-              const sequence = ++view.request;
-              // Preview links can also be used when Focus Reader reuses that document.
-              view.links.clear();
-              const sendDocument = ({
-                links,
-                ...document
-              }: Awaited<ReturnType<ConfluenceService["readPage"]>>) => {
-                if (view.request !== sequence) return;
-                view.links = new Map(Object.entries(links ?? {}));
-                return panel.webview.postMessage({
-                  type: responseType,
-                  document,
-                } satisfies ExtensionResponse);
-              };
-              try {
-                await sendDocument(
-                  await confluenceService.readPage(
-                    request.id,
-                    (document) => {
-                      void sendDocument(document);
-                    },
-                    request.noteId
-                      ? noteRepository.get(request.noteId)
-                      : undefined,
-                  ),
-                );
-              } catch (error) {
-                if (view.request !== sequence) return;
-                await panel.webview.postMessage({
-                  type: "confluence.readError",
-                  id: request.id,
-                  target,
-                  message: connectionErrorMessage("confluence", error),
-                } satisfies ExtensionResponse);
-              }
+            case "confluence.preview":
+            case "confluence.bookmark":
+              await confluenceRequests.handle(request);
               return;
-            }
-            case "confluence.bookmark": {
-              const page = confluenceService.getPage(request.id);
-              const content = [
-                "CONFLUENCE REFERENCE BOOKMARK",
-                "",
-                "This note is a local reference bookmark to a Confluence page.",
-                "",
-                `Document ID: ${page.id}`,
-                ...(page.spaceName ? [`Space: ${page.spaceName}`] : []),
-                `URL: ${page.webUrl}`,
-              ].join("\n");
-              const noteId = await noteService.createNote(page.title, content);
-              activePage = "notes";
-              await panel.webview.postMessage({
-                type: "confluence.bookmarked",
-                noteId,
-              } satisfies ExtensionResponse);
-              await sendState();
-              await sendNotes();
-              return;
-            }
-            case "jira.connect": {
-              const cloud = isAtlassianCloud(request.baseUrl);
-              const email = cloud
-                ? await vscode.window.showInputBox({
-                    title: "Connect Jira Cloud",
-                    prompt: "Enter your Atlassian account email",
-                    ignoreFocusOut: true,
-                    validateInput: (value) =>
-                      /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value.trim())
-                        ? undefined
-                        : "Enter a valid email address.",
-                  })
-                : undefined;
-              if (cloud && email === undefined) return;
-              const token = await vscode.window.showInputBox({
-                title: "Connect Jira",
-                prompt: cloud
-                  ? "Enter your Atlassian API token"
-                  : "Enter a Jira personal access token",
-                password: true,
-                ignoreFocusOut: true,
-              });
-              if (token === undefined) return;
-              await panel.webview.postMessage({
-                type: "jira.state",
-                state: await jiraService.connect(
-                  "Jira",
-                  request.baseUrl,
-                  token,
-                  email,
-                ),
-              } satisfies ExtensionResponse);
-              await sendHome(true);
-              return;
-            }
+            case "jira.connect":
             case "jira.refresh":
-              await sendJira();
-              await sendHome(true);
-              return;
             case "jira.more":
-              await panel.webview.postMessage({
-                type: "jira.state",
-                state: await jiraService.refresh(true),
-              } satisfies ExtensionResponse);
-              return;
             case "jira.disconnect":
-              await jiraService.disconnect();
-              await sendJira();
-              await sendHome();
-              return;
             case "jira.issue":
-              try {
-                await panel.webview.postMessage({
-                  type: "jira.issue",
-                  issue: await jiraService.getIssue(request.issueKey),
-                } satisfies ExtensionResponse);
-              } catch {
-                await panel.webview.postMessage({
-                  type: "jira.viewer.error",
-                  issueKey: request.issueKey,
-                  target: "issue",
-                  message:
-                    "Could not load this issue. Check Jira connection and Browse Projects permissions.",
-                } satisfies ExtensionResponse);
-              }
-              return;
             case "jira.actions":
-              try {
-                await panel.webview.postMessage({
-                  type: "jira.actions",
-                  issueKey: request.issueKey,
-                  actions: await jiraService.getIssueActions(request.issueKey),
-                } satisfies ExtensionResponse);
-              } catch {
-                await panel.webview.postMessage({
-                  type: "jira.viewer.error",
-                  issueKey: request.issueKey,
-                  target: "actions",
-                  message:
-                    "Could not load assignees or workflow actions. Check Jira permissions.",
-                } satisfies ExtensionResponse);
-              }
-              return;
             case "jira.assign":
-            case "jira.transition": {
-              if (pendingJiraActions.has(request.issueKey)) return;
-              pendingJiraActions.add(request.issueKey);
-              try {
-                const actions = await jiraService.getIssueActions(
-                  request.issueKey,
-                );
-                const assignee =
-                  request.type === "jira.assign" && request.assigneeId !== null
-                    ? actions.users.find(
-                        (user) => user.id === request.assigneeId,
-                      )
-                    : undefined;
-                const transition =
-                  request.type === "jira.transition"
-                    ? actions.transitions.find(
-                        (item) => item.id === request.transitionId,
-                      )
-                    : undefined;
-                if (
-                  (request.type === "jira.assign" &&
-                    request.assigneeId !== null &&
-                    !assignee) ||
-                  (request.type === "jira.transition" && !transition)
-                )
-                  throw new Error("Jira action is no longer available.");
-                const label =
-                  request.type === "jira.assign"
-                    ? `Assign ${request.issueKey} to ${assignee?.displayName ?? "Unassigned"}?`
-                    : `Move ${request.issueKey} to ${transition!.toStatus}?`;
-                const action =
-                  request.type === "jira.assign"
-                    ? "Update assignee"
-                    : "Change status";
-                const confirmed = await vscode.window.showWarningMessage(
-                  label,
-                  { modal: true },
-                  action,
-                );
-                if (confirmed !== action) {
-                  await panel.webview.postMessage({
-                    type: "jira.action.result",
-                    issueKey: request.issueKey,
-                    message: "Jira update cancelled.",
-                  } satisfies ExtensionResponse);
-                  return;
-                }
-                let issue;
-                try {
-                  issue =
-                    request.type === "jira.assign"
-                      ? await jiraService.assignIssue(
-                          request.issueKey,
-                          request.assigneeId,
-                        )
-                      : await jiraService.transitionIssue(
-                          request.issueKey,
-                          request.transitionId,
-                        );
-                } catch {
-                  await panel.webview.postMessage({
-                    type: "jira.action.result",
-                    issueKey: request.issueKey,
-                    message:
-                      "Jira rejected the update. Check issue permissions and current workflow state before retrying.",
-                  } satisfies ExtensionResponse);
-                  return;
-                }
-                try {
-                  await panel.webview.postMessage({
-                    type: "jira.actions",
-                    issueKey: request.issueKey,
-                    actions: await jiraService.getIssueActions(
-                      request.issueKey,
-                    ),
-                  } satisfies ExtensionResponse);
-                  await sendJira();
-                  await sendHome(true);
-                } catch {
-                  // The confirmed mutation succeeded; the reader refresh remains manual.
-                }
-                await panel.webview.postMessage({
-                  type: "jira.action.result",
-                  issueKey: request.issueKey,
-                  issue,
-                  message:
-                    request.type === "jira.assign"
-                      ? "Assignee updated."
-                      : "Status updated.",
-                } satisfies ExtensionResponse);
-              } catch {
-                await panel.webview.postMessage({
-                  type: "jira.action.result",
-                  issueKey: request.issueKey,
-                  message:
-                    "This Jira action is unavailable. Refresh the issue and check permissions.",
-                } satisfies ExtensionResponse);
-              } finally {
-                pendingJiraActions.delete(request.issueKey);
-              }
-              return;
-            }
+            case "jira.transition":
             case "jira.comments":
-              try {
-                await panel.webview.postMessage({
-                  type: "jira.comments",
-                  issueKey: request.issueKey,
-                  startAt: request.startAt,
-                  page: await jiraService.getComments(
-                    request.issueKey,
-                    request.startAt,
-                  ),
-                } satisfies ExtensionResponse);
-              } catch {
-                await panel.webview.postMessage({
-                  type: "jira.viewer.error",
-                  issueKey: request.issueKey,
-                  target: "comments",
-                  message:
-                    "Could not load comments. Check the connection and issue permissions.",
-                } satisfies ExtensionResponse);
-              }
-              return;
-            case "jira.comment.add": {
-              if (pendingCommentConfirmations.has(request.issueKey)) return;
-              pendingCommentConfirmations.add(request.issueKey);
-              try {
-                const confirmed = await vscode.window.showInformationMessage(
-                  `Post a comment to ${request.issueKey}? It will be visible to people with access to this Jira issue.`,
-                  { modal: true },
-                  "Post comment",
-                );
-                if (confirmed !== "Post comment") {
-                  await panel.webview.postMessage({
-                    type: "jira.comment.result",
-                    issueKey: request.issueKey,
-                    message: "Posting cancelled.",
-                  } satisfies ExtensionResponse);
-                  return;
-                }
-                try {
-                  await panel.webview.postMessage({
-                    type: "jira.comment.result",
-                    issueKey: request.issueKey,
-                    comment: await jiraService.addComment(
-                      request.issueKey,
-                      request.body,
-                    ),
-                  } satisfies ExtensionResponse);
-                } catch {
-                  await panel.webview.postMessage({
-                    type: "jira.comment.result",
-                    issueKey: request.issueKey,
-                    message:
-                      "Could not confirm posting. Check the Jira thread before retrying, and verify Add Comments permissions.",
-                  } satisfies ExtensionResponse);
-                }
-                return;
-              } finally {
-                pendingCommentConfirmations.delete(request.issueKey);
-              }
-            }
+            case "jira.comment.add":
             case "jira.open":
-              await vscode.env.openExternal(
-                vscode.Uri.parse(jiraService.getIssueUrl(request.issueKey)),
-              );
-              return;
             case "jira.search":
-              await panel.webview.postMessage({
-                type: "jira.state",
-                state: await jiraService.search(request.query),
-              } satisfies ExtensionResponse);
-              return;
             case "jira.filters":
-              try {
-                await panel.webview.postMessage({
-                  type: "jira.filters",
-                  filters: await jiraService.getSavedFilters(),
-                } satisfies ExtensionResponse);
-              } catch (error) {
-                await panel.webview.postMessage({
-                  type: "jira.filters",
-                  filters: [],
-                  message:
-                    typeof error === "object" &&
-                    error !== null &&
-                    "status" in error &&
-                    error.status === 401
-                      ? "Jira credentials were rejected. Reconnect Jira in Settings."
-                      : typeof error === "object" &&
-                          error !== null &&
-                          "status" in error &&
-                          error.status === 403
-                        ? "Jira denied access to saved filters. Check filter permissions."
-                        : "Saved filters could not load. Check the Jira connection and network in Settings.",
-                } satisfies ExtensionResponse);
-              }
-              return;
             case "jira.preset":
-              await panel.webview.postMessage({
-                type: "jira.state",
-                state: await jiraService.search(
-                  jiraQuickFilters[request.preset],
-                ),
-              } satisfies ExtensionResponse);
-              return;
             case "jira.local.create":
-              await jiraService.createLocalCard(
-                request.summary,
-                request.status,
-              );
-              await sendLocalJira();
-              return;
             case "jira.local.move":
-              await jiraService.moveLocalCard(request.id, request.status);
-              await sendLocalJira();
-              return;
             case "jira.local.delete":
-              await jiraService.deleteLocalCard(request.id);
-              await sendLocalJira();
+              await handleJiraRequest(request);
               return;
             case "navigation.select":
               activePage = request.page;

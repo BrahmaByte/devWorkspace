@@ -2,7 +2,6 @@ function receive(message) {
   if (message.type === "jira.issue") {
     const issue = message.issue;
     if (!issue?.key) return;
-    if (!jiraReaderKey) openJiraIssue(issue.key);
     if (issue.key !== jiraReaderKey || !jiraDialog.open) return;
     jiraReaderAssigneeId = issue.assigneeId || "";
     jiraReaderAssigneeName = issue.assignee || "";

@@ -423,6 +423,15 @@ def capture(page, output, reference):
     }))""")
     assert more.is_hidden() and page.locator("#jira-sync").is_enabled()
     assert "Board limit reached" in page.locator("#jira-page-status").inner_text()
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"jira.issue",issue:{key:"DEMO-2",summary:"Late closed issue"}}
+    }))""")
+    assert not page.locator("#jira-reader").is_visible()
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"jira.state",state:{connection:{id:"team",baseUrl:"https://example.test"},
+        issues:[{key:"DEMO-1",summary:"First",status:"Open"}],localCards:[],filter:""}}
+    }))""")
+    page.locator(".jira-issue-key").get_by_text("DEMO-1", exact=True).click()
     page.evaluate("""() => {
       const send = data => window.dispatchEvent(new MessageEvent("message",{data}));
       send({type:"jira.issue",issue:{key:"DEMO-1",summary:"Current issue",
