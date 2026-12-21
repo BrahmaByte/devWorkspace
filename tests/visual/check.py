@@ -249,6 +249,22 @@ def capture(page, output, reference):
     assert page.evaluate("requests.at(-1)") == {"type":"search.open","resultType":"note","id":"demo"}
     page.keyboard.press("Escape")
     assert page.locator('[data-view="knowledge"]').is_visible()
+    replay = page.locator("#walkthrough-replay")
+    replay.click()
+    assert page.evaluate("requests.at(-1)") == {"type":"walkthrough.open"}
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"walkthrough.state",mode:"tour",version:"test"}
+    }))""")
+    guide = page.locator(".walkthrough")
+    assert guide.is_visible()
+    guide.get_by_role("button", name="Next").click()
+    assert page.locator('[data-view="settings"]').is_visible()
+    guide.get_by_role("button", name="Previous guide step").click()
+    assert page.locator('[data-view="home"]').is_visible()
+    guide.get_by_role("button", name="Skip").click()
+    assert not guide.is_visible()
+    assert page.locator('[data-view="knowledge"]').is_visible()
+    assert replay.evaluate("el => el === document.activeElement")
     # Render the same components that shipped, without adding a production route.
     page.evaluate("""() => {
       const gallery = document.createElement("section");

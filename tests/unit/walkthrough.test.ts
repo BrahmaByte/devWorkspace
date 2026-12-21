@@ -133,6 +133,12 @@ void describe("Dashboard walkthrough", () => {
         postMessage: (message: { type: string; page?: string }) =>
           requests.push(message),
       },
+      button: (label: string, action: () => void) => {
+        const element = new Element();
+        element.title = element.textContent = label;
+        element.addEventListener("click", action);
+        return element;
+      },
       iconButton: (_icon: string, label: string, action: () => void) => {
         const element = new Element();
         element.setAttribute("data-icon", _icon);

@@ -76,3 +76,29 @@ primary flag and callback. The icon names correspond to symbols in
 as well as the page screenshots. The visual test compares all 19 images.
 Always use distinct capture folders. The visual harness is a local development
 check and is separate from `npm run validate`.
+
+## Finding a view or interaction
+
+Start in `src/webview/ui/views/` for static page markup. Settings and shared
+dialogs still live in `index.html`. Match a template placeholder to its
+`asset()` call in `src/webview/app/shell.ts`. The corresponding script slot
+in `ui/main.js` determines initialization order.
+
+- For Jira, change board rendering in `features/jira.js`, details in
+  `jiraDetail.js` and form handlers in `jiraActions.js`.
+- For Calendar, use `features/calendar.js` as an index of the view,
+  navigation, notice and editor files.
+- For Knowledge, start in `features/knowledgeReader/messages.js` for incoming
+  responses or `actions.js` for search and connection events. Changes to
+  `richContent.js` also affect Jira. Keep the element and media allowlists
+  aligned with the extension's sanitizer.
+- For global search, `features/search.js` owns result rendering and return
+  navigation. The host acknowledges page selections through `shell.state`.
+- For onboarding and release highlights, edit `features/walkthrough/steps.js`.
+  Navigation and focus restoration live in the adjacent `controller.js`.
+
+Calendar, Knowledge and Walkthrough use single-level `/* @part name */`
+directives. Add the file in the matching feature directory and insert its
+directive where the code should run. Build and lint both use
+`scripts/webview-source.mjs` to expand parts in order. Parts share scope,
+so check for naming collisions and dependencies on later declarations.
