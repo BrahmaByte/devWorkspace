@@ -1,4 +1,4 @@
-(()=>{const vscode=acquireVsCodeApi(),savedState=vscode.getState()||{},status=document.querySelector(".status"),readerDialog=document.querySelector("#confluence-reader");let selectedConfluencePage,selectedConfluenceDocument,readerPageId,jiraSyncPending=false,jiraDisplayName="";
+(()=>{const vscode=acquireVsCodeApi(),savedState=vscode.getState()||{},status=document.querySelector(".status");let jiraSyncPending=false,jiraDisplayName="";
 /* @slot jiraScript */
 /* @slot jiraDetailScript */
 /* @slot knowledgeReaderScript */

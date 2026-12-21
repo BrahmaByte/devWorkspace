@@ -255,6 +255,25 @@ def capture(page, output, reference):
     assert page.locator(".knowledge-page-row strong").all_text_contents() == ["Handbook"]
     page.locator(".knowledge-page-row").click()
     assert page.evaluate("requests.at(-1)") == {"type":"confluence.preview","id":"42"}
+    page.evaluate("""() => {
+      const preview = (id,html) => window.dispatchEvent(new MessageEvent("message", {
+        data:{type:"confluence.preview",document:{page:{id,title:"Handbook",
+          updatedAt:"2026-01-02T09:00:00Z"},html,headings:[]}}
+      }));
+      preview("42","<p>Current handbook</p>");
+      preview("41","<p>Stale handbook</p>");
+    }""")
+    assert page.locator(".knowledge-article").inner_text().strip() == "Current handbook"
+    page.get_by_role("button",name="Open Handbook in Focus Reader").click()
+    assert page.locator("#reader-article").inner_text().strip() == "Current handbook"
+    page.locator("#reader-browser").click()
+    assert page.evaluate("requests.at(-1)") == {"type":"confluence.open","id":"42"}
+    page.locator("#reader-close").click()
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"confluence.reader",document:{page:{id:"42",title:"Late"},html:"Late",headings:[]}}
+    }))""")
+    assert not page.locator("#confluence-reader").is_visible()
+    assert page.locator("#reader-title").text_content() == "Handbook"
     page.locator('.header-tools [data-page="search"]').click()
     assert page.evaluate("requests.at(-1)") == {"type":"navigation.select","page":"search"}
     page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {

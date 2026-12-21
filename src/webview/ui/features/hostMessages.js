@@ -1,5 +1,5 @@
 // Messages coordinated by the shell. Feature-local listeners still handle
-// independent updates such as reader media and integration status.
+// independent updates such as integration status.
 function receiveHostMessage(message) {
   switch (message?.type) {
     case "shell.state":
@@ -19,6 +19,14 @@ function receiveHostMessage(message) {
         Array.isArray(message.state.developerApplications)
       )
         renderHome(message.state);
+      break;
+    case "confluence.state":
+    case "confluence.reloadDocuments":
+    case "confluence.preview":
+    case "confluence.reader":
+    case "confluence.readError":
+    case "confluence.bookmarked":
+      knowledgeController.receive(message);
       break;
     case "jira.state":
       if (Array.isArray(message.state?.issues)) renderJira(message.state);

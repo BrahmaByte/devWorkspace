@@ -1,5 +1,4 @@
-window.addEventListener("message", (event) => {
-  const message = event.data;
+function receive(message) {
   if (
     message?.type === "confluence.state" &&
     message.state &&
@@ -45,4 +44,4 @@ window.addEventListener("message", (event) => {
     typeof message.noteId === "string"
   )
     notesController.expectBookmark(message.noteId);
-});
+}

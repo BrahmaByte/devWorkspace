@@ -26,6 +26,9 @@ function setup() {
       selectCommandPath: () => calls.push("command"),
       selectProjectPath: () => calls.push("project"),
     },
+    knowledgeController: {
+      receive: (message: { type: string }) => calls.push(message.type),
+    },
     notesController: {
       receive: (message: { type: string }) => calls.push(message.type),
       cancelCreation: () => calls.push("cancel"),
@@ -82,5 +85,19 @@ void describe("Host message routing", () => {
     for (const type of types) send({ type });
     send({ type: "protocol.error" });
     assert.deepEqual(calls, [...types, "cancel", "error"]);
+  });
+  void it("routes Confluence reader events and ignores unrelated messages", () => {
+    const { calls, send } = setup();
+    const types = [
+      "confluence.state",
+      "confluence.reloadDocuments",
+      "confluence.preview",
+      "confluence.reader",
+      "confluence.readError",
+      "confluence.bookmarked",
+    ];
+    for (const type of types) send({ type });
+    send({ type: "confluence.unknown" });
+    assert.deepEqual(calls, types);
   });
 });
