@@ -27,6 +27,11 @@ function setup() {
         calls.push("settings:" + message.type),
     },
     githubController: { receive: () => calls.push("github") },
+    searchController: {
+      receive: (message: { type: string }) => calls.push(message.type),
+    },
+    walkthroughController: { receive: () => calls.push("guide") },
+    environmentController: { receive: () => calls.push("environment") },
     homeController: {
       render: () => calls.push("home"),
       renderCalendarCards: () => calls.push("meetings"),
@@ -186,6 +191,22 @@ void describe("Host message routing", () => {
       "settings:integration.error",
       "settings:ide.state",
       "github",
+    ]);
+  });
+  void it("keeps global search, environment lookup and onboarding separate", () => {
+    const { send, calls } = setup();
+    for (const type of [
+      "search.state",
+      "environment.results",
+      "search.note",
+      "walkthrough.state",
+    ])
+      send({ type });
+    assert.deepEqual(calls, [
+      "search.state",
+      "environment",
+      "search.note",
+      "guide",
     ]);
   });
 });

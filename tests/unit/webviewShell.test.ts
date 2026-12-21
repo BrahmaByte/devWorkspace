@@ -544,7 +544,7 @@ void describe("Webview shell", () => {
       html,
       /environment-project|environment-description|environment-name|environment-variables|environment-form|fillProjectSelect/u,
     );
-    assert.match(html, /type:"environment.configure"/u);
+    assert.match(html, /type:\s*"environment\.configure"/u);
   });
 
   void it("shows the theme action with the correct sun or moon icon", () => {

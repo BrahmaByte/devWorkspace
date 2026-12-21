@@ -180,6 +180,20 @@ def capture(page, output, reference):
     }
     page.locator("#project-fetch").click()
     assert page.evaluate("requests.at(-1).type") == "workspace.refresh"
+    environment = page.locator("#environment-query")
+    environment.fill("DEMO")
+    environment.press("Enter")
+    assert page.evaluate("requests.at(-1)") == {"type":"environment.search","query":"DEMO"}
+    page.evaluate("""() => {
+      const send = (query,names) => window.dispatchEvent(new MessageEvent("message", {
+        data:{type:"environment.results",query,names}
+      }));
+      send("DEMO",["DEMO_KEY","invalid name"]);
+      send("OLD",["OLD_KEY"]);
+    }""")
+    variables = page.locator("#user-environment-results")
+    assert variables.locator("strong").all_text_contents() == ["DEMO_KEY"]
+    assert "Value hidden" in variables.inner_text()
     # No live access or clone is performed by the message collector.
     page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
       data:{type:"github.state",state:{connected:true,login:"demo",owner:"demo",

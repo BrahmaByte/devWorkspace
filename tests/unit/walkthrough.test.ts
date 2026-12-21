@@ -88,78 +88,69 @@ void describe("Dashboard walkthrough", () => {
       header = new Element(),
       visible = new Element();
     const targets = new Map<string, Element>();
-    const windowListeners = new Map<
-      string,
-      (event: { data: unknown }) => void
-    >();
     const documentListeners = new Map<
       string,
       (event: { key: string; preventDefault: () => void }) => void
     >();
     const requests: { type: string; page?: string }[] = [];
-    runInNewContext(walkthroughScript, {
-      document: {
-        body,
-        createElement: () => new Element(),
-        querySelector: (selector: string) => {
-          if (selector === ".header-tools") return header;
-          if (selector === "[data-view]:not([hidden])") {
-            visible.dataset.view = page;
-            return visible;
-          }
-          if (selector === "dialog[open]") return null;
-          if (!targets.has(selector)) targets.set(selector, new Element());
-          return targets.get(selector);
+    const receive = runInNewContext(
+      walkthroughScript + "\nwalkthroughController.receive;",
+      {
+        document: {
+          body,
+          createElement: () => new Element(),
+          querySelector: (selector: string) => {
+            if (selector === ".header-tools") return header;
+            if (selector === "[data-view]:not([hidden])") {
+              visible.dataset.view = page;
+              return visible;
+            }
+            if (selector === "dialog[open]") return null;
+            if (!targets.has(selector)) targets.set(selector, new Element());
+            return targets.get(selector);
+          },
+          querySelectorAll: () =>
+            [...targets.values()].filter((element) =>
+              element.classes.has("walkthrough-target"),
+            ),
+          addEventListener: (
+            type: string,
+            listener: (event: {
+              key: string;
+              preventDefault: () => void;
+            }) => void,
+          ) => documentListeners.set(type, listener),
         },
-        querySelectorAll: () =>
-          [...targets.values()].filter((element) =>
-            element.classes.has("walkthrough-target"),
-          ),
-        addEventListener: (
-          type: string,
-          listener: (event: {
-            key: string;
-            preventDefault: () => void;
-          }) => void,
-        ) => documentListeners.set(type, listener),
-      },
-      window: {
-        addEventListener: (
-          type: string,
-          listener: (event: { data: unknown }) => void,
-        ) => windowListeners.set(type, listener),
-      },
-      vscode: {
-        postMessage: (message: { type: string; page?: string }) =>
-          requests.push(message),
-      },
-      button: (label: string, action: () => void) => {
-        const element = new Element();
-        element.title = element.textContent = label;
-        element.addEventListener("click", action);
-        return element;
-      },
-      iconButton: (_icon: string, label: string, action: () => void) => {
-        const element = new Element();
-        element.setAttribute("data-icon", _icon);
-        element.title = label;
-        element.setAttribute("aria-label", label);
-        element.addEventListener("click", action);
-        return element;
-      },
-      notesController: {
-        flushAutosave: () => {
-          flushes++;
+        vscode: {
+          postMessage: (message: { type: string; page?: string }) =>
+            requests.push(message),
+        },
+        button: (label: string, action: () => void) => {
+          const element = new Element();
+          element.title = element.textContent = label;
+          element.addEventListener("click", action);
+          return element;
+        },
+        iconButton: (_icon: string, label: string, action: () => void) => {
+          const element = new Element();
+          element.setAttribute("data-icon", _icon);
+          element.title = label;
+          element.setAttribute("aria-label", label);
+          element.addEventListener("click", action);
+          return element;
+        },
+        notesController: {
+          flushAutosave: () => {
+            flushes++;
+          },
+        },
+        selectPage: (selected: string) => {
+          page = selected;
         },
       },
-      selectPage: (selected: string) => {
-        page = selected;
-      },
-    });
+    ) as (message: unknown) => void;
     const send = (mode: string) =>
-      windowListeners.get("message")!({
-        data: { type: "walkthrough.state", mode, version: "0.1.10" },
-      });
+      receive({ type: "walkthrough.state", mode, version: "0.1.10" });
     const panel = body.children[0]!;
     assert.equal(header.children[0]?.attributes.get("data-icon"), "help");
     assert.equal(

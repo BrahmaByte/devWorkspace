@@ -87,12 +87,16 @@ dialogs still live in `index.html`. Match a template placeholder to its
 `asset()` call in `src/webview/app/shell.ts`. The corresponding script slot
 in `ui/main.js` determines initialization order.
 
-- For messages coordinated by the shell, start in `features/hostMessages.js`.
-  The switch lists the events that the shell forwards to each feature. When
-  adding a Notes event, update both this list and the Notes handler. Exercise
-  the route in `tests/unit/hostMessages.test.ts`. Some features still listen
-  directly for their own events, so check for existing consumers before
-  moving a handler.
+- `features/hostMessages.js` registers the webview's single incoming message
+  listener. Add a case for each new response type and delegate to its feature
+  controller. Check shared responses such as Calendar saves and Jira connection
+  changes for all intended recipients. Cover routing in
+  `tests/unit/hostMessages.test.ts` and test the receiving controller separately.
+  Register the listener after constructing the controllers and before sending
+  startup requests.
+- Environment variable search lives in `features/userEnvironment.js`. It
+  compares each response with the current query and displays names only.
+  Keep variable values in native VS Code prompts.
 - For projects and commands, `features/workspace.js` owns folder selections,
   Git badges and the current fetch revision. Its shared `workspaceItem` helper
   takes DOM nodes for badges so Search and Settings can render rows without

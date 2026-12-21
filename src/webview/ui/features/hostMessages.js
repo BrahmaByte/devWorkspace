@@ -1,5 +1,4 @@
-// Messages coordinated by the shell. Feature-local listeners still handle
-// independent updates such as walkthrough steps.
+// Route incoming host events here. Feature controllers own their UI state.
 function receiveHostMessage(message) {
   switch (message?.type) {
     case "shell.state":
@@ -21,6 +20,16 @@ function receiveHostMessage(message) {
     case "calendar.invalidated":
     case "calendar.error":
       calendarController.receive(message);
+      break;
+    case "walkthrough.state":
+      walkthroughController.receive(message);
+      break;
+    case "search.state":
+    case "search.note":
+      searchController.receive(message);
+      break;
+    case "environment.results":
+      environmentController.receive(message);
       break;
     case "urls.saved":
       homeController.finishUrlGroupEdit();

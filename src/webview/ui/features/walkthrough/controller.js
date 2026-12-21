@@ -93,8 +93,7 @@ document.addEventListener("keydown", (event) => {
     closeWalkthrough();
   }
 });
-window.addEventListener("message", (event) => {
-  const message = event.data;
+function receive(message) {
   if (
     message?.type !== "walkthrough.state" ||
     !["tour", "update"].includes(message.mode) ||
@@ -111,4 +110,4 @@ window.addEventListener("message", (event) => {
   walkthroughVersion = message.version;
   walkthroughIndex = 0;
   showGuideStep();
-});
+}

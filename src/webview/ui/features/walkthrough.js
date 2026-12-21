@@ -1,2 +1,5 @@
-/* @part steps */
-/* @part controller */
+const walkthroughController = (() => {
+  /* @part steps */
+  /* @part controller */
+  return { receive };
+})();
