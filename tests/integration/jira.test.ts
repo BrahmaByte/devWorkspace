@@ -438,6 +438,40 @@ void describe("Jira integration", () => {
     assert.deepEqual((await service.getRecentIssues()).issues, []);
     database.close();
   });
+  void it("keeps the newest recent Jira result when refreshes finish out of order", async () => {
+    const directory = await mkdtemp(
+      join(tmpdir(), "dashboard-jira-recent-order-"),
+    );
+    directories.push(directory);
+    const database = await LocalDatabase.open(getDatabasePath(directory));
+    const factory = new FakeFactory();
+    const service = new JiraService(
+      new JiraRepository(database),
+      new MemorySecrets(),
+      factory,
+    );
+    await service.connect("Jira", "https://jira.example.test", "fake-token");
+    const client = new FakeClient();
+    factory.create = () => client;
+    const completes: Array<(issues: JiraIssue[]) => void> = [];
+    client.searchIssues = () =>
+      new Promise((resolve) => {
+        completes.push(resolve);
+      });
+    const older = service.getRecentIssues();
+    const newer = service.getRecentIssues();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(completes.length, 2);
+    completes[1]!([{ ...issue, key: "DEV-2" }]);
+    await newer;
+    completes[0]!([{ ...issue, key: "DEV-1" }]);
+    await older;
+    assert.deepEqual(
+      (await service.getRecentIssues(false)).issues.map((item) => item.key),
+      ["DEV-2"],
+    );
+    database.close();
+  });
   void it("stores PATs only in SecretStorage and restores cached state", async () => {
     const directory = await mkdtemp(join(tmpdir(), "devworkspace-jira-"));
     directories.push(directory);
