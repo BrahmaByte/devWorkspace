@@ -135,7 +135,7 @@ void describe("Webview shell", () => {
     assert.match(html, /id="jira-saved-filters"/u);
     assert.match(html, /option.textContent = filter.name/u);
     assert.match(html, /reader-macro-\(panel\|status\|code\)/u);
-    assert.match(html, /"DETAILS","SUMMARY"/u);
+    assert.match(html, /"DETAILS",\s*"SUMMARY"/u);
   });
   void it("aligns board search and field filters without a preset dropdown or duplicate group heading", () => {
     const html = createWebviewHtml("vscode-webview://test");
@@ -197,16 +197,19 @@ void describe("Webview shell", () => {
   void it("debounces full-text wiki suggestions and ignores obsolete results while progressively updating focus media", () => {
     const html = createWebviewHtml("vscode-webview://test");
     assert.match(html, /Search by text or page ID/u);
-    assert.match(html, /setTimeout\(\(\)=>searchWiki\(\),350\)/u);
-    assert.match(html, /clearTimeout\(wikiSearchTimer\);searchWiki\(true\)/u);
+    assert.match(html, /setTimeout\(\(\)\s*=>\s*searchWiki\(\),\s*350\)/u);
     assert.match(
       html,
-      /state\.query!==document\.querySelector\("#confluence-query"\)\.value\.trim\(\)/u,
+      /clearTimeout\(wikiSearchTimer\);\s*searchWiki\(true\)/u,
+    );
+    assert.match(
+      html,
+      /state\.query\s*!==\s*document\.querySelector\("#confluence-query"\)\.value\.trim\(\)/u,
     );
     assert.match(html, /Loading image or diagram/u);
     assert.match(
       html,
-      /readerPageId===documentData\.page\.id&&readerDialog\.open\)renderReader\(documentData\)/u,
+      /readerPageId\s*===\s*documentData\.page\.id\s*&&\s*readerDialog\.open\)\s*renderReader\(documentData\)/u,
     );
   });
   void it("accepts the slim Home payload and preserves the separate current Jira task", () => {
@@ -589,35 +592,38 @@ void describe("Webview shell", () => {
     const html = createWebviewHtml("vscode-webview://test");
     assert.match(html, /id="confluence-form"/);
     assert.match(html, /id="confluence-search"/);
-    assert.match(html, /type:"confluence\.connect"/);
-    assert.match(html, /type:"confluence\.search"/);
-    assert.match(html, /type:"confluence\.open"/);
+    assert.match(html, /type:\s*"confluence\.connect"/);
+    assert.match(html, /type:\s*"confluence\.search"/);
+    assert.match(html, /type:\s*"confluence\.open"/);
     assert.match(html, /page\.title/);
     assert.doesNotMatch(html, /id="confluence-(?:pat|token)"/);
     assert.match(html, /id="confluence-settings-message"/);
     assert.match(html, /class="knowledge-app"/);
     assert.match(html, /id="confluence-detail"/);
     assert.match(html, /id="confluence-reader"/);
-    assert.match(html, /type:"confluence\.reader"/);
-    assert.match(html, /type:"confluence\.bookmark"/);
+    assert.match(html, /type:\s*"confluence\.reader"/);
+    assert.match(html, /type:\s*"confluence\.bookmark"/);
     assert.match(html, /new DOMParser\(\)/);
     assert.match(html, /safeReaderTags/);
     assert.match(html, /id="reader-toc"/);
-    assert.match(html, /type:"confluence\.preview"/);
+    assert.match(html, /type:\s*"confluence\.preview"/);
     assert.match(
       html,
-      /selectedConfluencePage\?\.id!==documentData\.page\.id/u,
+      /selectedConfluencePage\?\.id\s*!==\s*documentData\.page\.id/u,
     );
-    assert.match(html, /readerPageId!==documentData\.page\.id/u);
+    assert.match(html, /readerPageId\s*!==\s*documentData\.page\.id/u);
     assert.match(html, /data-reader-media/u);
     assert.match(html, /<symbol id="i-reader"/u);
     assert.match(
       html,
-      /iconButton\("reader","Open "\+page\.title\+" in Focus Reader"/u,
+      /iconButton\(\s*"reader",\s*"Open "\s*\+\s*page\.title\s*\+\s*" in Focus Reader"/u,
     );
-    assert.match(html, /fullscreenToggle=iconButton\("focus"/u);
-    assert.match(html, /iconButton\("bookmark"/u);
-    assert.match(html, /iconButton\("external","Open "\+page\.title/u);
+    assert.match(html, /fullscreenToggle=iconButton\(\s*"focus"/u);
+    assert.match(html, /iconButton\(\s*"bookmark"/u);
+    assert.match(
+      html,
+      /iconButton\(\s*"external",\s*"Open "\s*\+\s*page\.title/u,
+    );
     assert.match(html, /Created by|Updated by|Version|Page ID/u);
     assert.match(html, /\.reader-toc\{display:block\}/u);
   });
@@ -684,7 +690,7 @@ void describe("Webview shell", () => {
       html,
       /type:\s*"confluence.open",\s*id:\s*details\.id,\s*noteId:\s*note\.id/u,
     );
-    assert.match(html, /readerNoteId\?\{noteId:readerNoteId\}/u);
+    assert.match(html, /readerNoteId\s*\?\s*\{\s*noteId:\s*readerNoteId\s*\}/u);
     assert.match(html, /id="note-delete"/);
   });
 

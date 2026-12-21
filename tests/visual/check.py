@@ -211,6 +211,24 @@ def capture(page, output, reference):
     page.locator("#jira-sync").click()
     assert page.evaluate("requests.at(-1)") == {"type":"jira.refresh"}
     assert page.locator("#jira-sync").is_disabled()
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"shell.state",page:"knowledge",platform:"Test"}
+    }))""")
+    query = page.locator("#confluence-query")
+    query.fill("handbook")
+    query.press("Enter")
+    assert page.evaluate("requests.at(-1)") == {"type":"confluence.search","query":"handbook"}
+    page.evaluate("""() => {
+      const deliver = (query,title) => window.dispatchEvent(new MessageEvent("message", {
+        data:{type:"confluence.state",state:{query,pages:[{id:"42",title,spaceName:"Docs"}],
+          connection:{baseUrl:"https://example.test"},status:"connected"}}
+      }));
+      deliver("handbook","Handbook");
+      deliver("old","Stale result");
+    }""")
+    assert page.locator(".knowledge-page-row strong").all_text_contents() == ["Handbook"]
+    page.locator(".knowledge-page-row").click()
+    assert page.evaluate("requests.at(-1)") == {"type":"confluence.preview","id":"42"}
     # Render the same components that shipped, without adding a production route.
     page.evaluate("""() => {
       const gallery = document.createElement("section");

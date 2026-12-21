@@ -61,6 +61,7 @@ export function createWebviewHtml(cspSource: string, logoUri = ""): string {
     workspaceView: asset("views/workspace.html"),
     notesView: asset("views/notes.html"),
     jiraView: asset("views/jira.html"),
+    knowledgeView: asset("views/knowledge.html"),
     icons: asset("components/icons.svg"),
     calendarHtml,
     styles,
