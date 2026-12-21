@@ -454,7 +454,7 @@ void describe("Webview shell", () => {
     );
     assert.match(html, /const createDraft\s*=/);
     assert.match(html, /message\?\.type\s*===\s*"notes\.created"/);
-    assert.match(html, /type:\s*"notes\.create",\s*\.\.\.creatingSnapshot/);
+    assert.match(html, /type:\s*"notes\.create",\s*requestId,\s*\.\.\.edit/);
     assert.match(html, /aria-label="Delete note" title="Delete note">/);
     assert.match(html, /<symbol id="i-trash"/);
     assert.match(html, /<use href="#i-trash"\/>/);

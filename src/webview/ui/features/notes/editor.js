@@ -14,12 +14,23 @@ const saveExisting = () => {
   }
   submitEdit(id, selectedNote.updatedAt, edit);
 };
+// Keep edits made during a create attached to that draft, even after navigation.
+const pendingCreates = new Map();
 const createDraft = () => {
-  if (!creatingNote && !noteId.value && noteTitle.value.trim()) {
-    creatingNote = true;
-    creatingSnapshot = { title: noteTitle.value, content: noteContent.value };
-    vscode.postMessage({ type: "notes.create", ...creatingSnapshot });
+  if (noteId.value || !noteTitle.value.trim()) return;
+  const edit = { title: noteTitle.value, content: noteContent.value };
+  const pending = pendingCreates.get(activeCreateId);
+  if (pending) {
+    pending.next = edit;
+    return;
   }
+  const requestId = Array.from(
+    window.crypto.getRandomValues(new Uint8Array(16)),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("");
+  activeCreateId = requestId;
+  pendingCreates.set(requestId, { edit });
+  vscode.postMessage({ type: "notes.create", requestId, ...edit });
 };
 const flushAutosave = () => {
   if (autosaveTimer) {
@@ -31,8 +42,7 @@ const flushAutosave = () => {
 const clearEditor = () => {
   window.clearTimeout(autosaveTimer);
   autosaveTimer = undefined;
-  creatingNote = false;
-  creatingSnapshot = undefined;
+  activeCreateId = undefined;
   selectedNote = undefined;
   noteId.value = "";
   noteTitle.value = "";
@@ -42,6 +52,7 @@ const clearEditor = () => {
 };
 const selectNote = (note) => {
   flushAutosave();
+  activeCreateId = undefined;
   selectedNote = note;
   noteId.value = note.id;
   noteTitle.value = note.title;

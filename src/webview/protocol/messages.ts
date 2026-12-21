@@ -183,6 +183,7 @@ export type WebviewRequest =
   | { readonly type: "notes.refresh"; readonly query: string }
   | {
       readonly type: "notes.create";
+      readonly requestId: string;
       readonly title: string;
       readonly content: string;
     }
@@ -371,7 +372,12 @@ export type ExtensionResponse =
       readonly id: string;
     }
   | {
+      readonly type: "notes.createFailed";
+      readonly requestId: string;
+    }
+  | {
       readonly type: "notes.created";
+      readonly requestId: string;
       readonly updatedAt: string;
       readonly id: string;
     }

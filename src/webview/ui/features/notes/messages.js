@@ -1,21 +1,42 @@
 function receiveNotes(message) {
   if (
-    message?.type === "notes.created" &&
-    typeof message.id === "string" &&
-    creatingNote
+    message?.type === "notes.created" ||
+    message?.type === "notes.createFailed"
   ) {
-    creatingNote = false;
-    if (!noteId.value && !selectedNote) {
-      noteId.value = message.id;
-      selectedNote = {
-        id: message.id,
-        updatedAt: message.updatedAt,
-        ...creatingSnapshot,
-      };
-      status.textContent = "Saved locally";
+    const pending = pendingCreates.get(message.requestId);
+    if (!pending) return;
+    const active = activeCreateId === message.requestId;
+    if (message.type === "notes.createFailed") {
+      pendingCreates.delete(message.requestId);
+      if (active) activeCreateId = undefined;
+      showError();
+      return;
     }
-    creatingSnapshot = undefined;
-    if (noteId.value === message.id) scheduleAutosave();
+    if (
+      typeof message.id !== "string" ||
+      !message.id ||
+      typeof message.updatedAt !== "string" ||
+      !message.updatedAt
+    )
+      return;
+    pendingCreates.delete(message.requestId);
+    if (!active) {
+      if (pending.next) submitEdit(message.id, message.updatedAt, pending.next);
+      return;
+    }
+    activeCreateId = undefined;
+    noteId.value = message.id;
+    selectedNote = {
+      id: message.id,
+      updatedAt: message.updatedAt,
+      ...pending.edit,
+    };
+    if (
+      noteTitle.value !== pending.edit.title ||
+      noteContent.value !== pending.edit.content
+    )
+      scheduleAutosave();
+    else status.textContent = "Saved locally";
   } else if (message?.type === "notes.saveFailed") {
     pendingSaves.delete(message.id);
     showError();
@@ -60,7 +81,7 @@ function receiveNotes(message) {
     renderStickies(message.stickyNotes);
     if (
       !autosaveTimer &&
-      !creatingNote &&
+      !pendingCreates.size &&
       !pendingSaves.size &&
       (!selectedNote ||
         (noteTitle.value === selectedNote.title &&

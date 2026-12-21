@@ -570,9 +570,12 @@ export function parseWebviewRequest(value: unknown): ParseResult {
     const isUpdate = value.type === "notes.update";
     const keys = isUpdate
       ? ["type", "id", "expected", "title", "content"]
-      : ["type", "title", "content"];
+      : ["type", "requestId", "title", "content"];
     if (
       !hasOnlyKeys(value, keys) ||
+      (!isUpdate &&
+        (typeof value.requestId !== "string" ||
+          !/^[a-f0-9]{32}$/u.test(value.requestId))) ||
       (isUpdate &&
         (!isId(value.id) ||
           !isString(value.expected, 64) ||
@@ -596,6 +599,7 @@ export function parseWebviewRequest(value: unknown): ParseResult {
           ok: true,
           value: {
             type: "notes.create",
+            requestId: value.requestId as string,
             title: value.title,
             content: value.content,
           },

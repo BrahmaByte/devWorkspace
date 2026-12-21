@@ -97,6 +97,7 @@ function receiveHostMessage(message) {
     case "commands.pathSelected":
       workspaceController.selectCommandPath(message);
       break;
+    case "notes.createFailed":
     case "notes.created":
     case "notes.saved":
     case "notes.saveFailed":
@@ -104,7 +105,6 @@ function receiveHostMessage(message) {
       notesController.receive(message);
       break;
     case "protocol.error":
-      notesController.cancelCreation();
       calendarController.receive(message);
       jiraBoardController.receive(message);
       showError();

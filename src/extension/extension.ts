@@ -1582,12 +1582,24 @@ export async function activate(
               await sendNotes(request.query);
               return;
             case "notes.create": {
-              const id = await noteService.createNote(
-                request.title,
-                request.content,
-              );
+              let id: string;
+              try {
+                id = await noteService.createNote(
+                  request.title,
+                  request.content,
+                );
+              } catch (error) {
+                await panel.webview.postMessage({
+                  type: "notes.createFailed",
+                  requestId: request.requestId,
+                } satisfies ExtensionResponse);
+                if (error instanceof DatabaseWriteConflict)
+                  await vscode.window.showErrorMessage(error.message);
+                return;
+              }
               await panel.webview.postMessage({
                 type: "notes.created",
+                requestId: request.requestId,
                 id,
                 updatedAt: noteRepository.get(id).updatedAt,
               } satisfies ExtensionResponse);

@@ -130,6 +130,11 @@ in `ui/main.js` determines initialization order.
   arrives with the next Notes payload. Keep the save queue and selected draft
   private to Notes. See `notes/editor.js` for save requests and
   `notes/messages.js` for acknowledgement and refresh handling.
+  A new draft uses a 32-character hexadecimal request ID until the extension
+  returns its database ID. Echo the request ID on both `notes.created` and
+  `notes.createFailed`. Only the matching draft can claim the returned ID.
+  Switching drafts detaches the editor but keeps queued edits with their
+  original request. Test both reply orders in `tests/unit/noteCreation.test.ts`.
 - For global search, `features/search.js` owns result rendering and query
   submission. The host acknowledges page selections through `shell.state`.
 - For onboarding and release highlights, edit `features/walkthrough/steps.js`.

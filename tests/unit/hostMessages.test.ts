@@ -53,7 +53,6 @@ function setup() {
     },
     notesController: {
       receive: (message: { type: string }) => calls.push(message.type),
-      cancelCreation: () => calls.push("cancel"),
     },
     showError: () => calls.push("error"),
   });
@@ -106,23 +105,18 @@ void describe("Host message routing", () => {
     assert.deepEqual(calls, []);
   });
 
-  void it("routes note acknowledgements and resets draft creation on protocol errors", () => {
+  void it("routes note acknowledgements and leaves pending creates alone on unrelated protocol errors", () => {
     const { calls, send } = setup();
     const types = [
       "notes.created",
+      "notes.createFailed",
       "notes.state",
       "notes.saved",
       "notes.saveFailed",
     ];
     for (const type of types) send({ type });
     send({ type: "protocol.error" });
-    assert.deepEqual(calls, [
-      ...types,
-      "cancel",
-      "calendar",
-      "protocol.error",
-      "error",
-    ]);
+    assert.deepEqual(calls, [...types, "calendar", "protocol.error", "error"]);
   });
   void it("routes Confluence reader events and ignores unrelated messages", () => {
     const { calls, send } = setup();

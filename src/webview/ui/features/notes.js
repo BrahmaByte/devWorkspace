@@ -18,8 +18,7 @@ const notesController = (() => {
     pendingBookmarkedNoteId,
     activeFilter = "all",
     autosaveTimer,
-    creatingNote = false,
-    creatingSnapshot;
+    activeCreateId;
   /* @part bookmarks */
   /* @part editor */
   /* @part list */
@@ -37,10 +36,6 @@ const notesController = (() => {
     },
     expectBookmark(id) {
       pendingBookmarkedNoteId = id;
-    },
-    cancelCreation() {
-      creatingNote = false;
-      creatingSnapshot = undefined;
     },
   };
 })();

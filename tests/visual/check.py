@@ -223,15 +223,55 @@ def capture(page, output, reference):
       }]});
     }""")
     assert page.locator(".note-row-title").inner_text() == "<b>Literal</b>"
+    # Two drafts can be created before either host acknowledgement arrives.
+    def save_draft(title, content):
+        # Complete this input burst in one browser task so the debounce timer
+        # cannot fire between keystrokes on a busy test machine.
+        request = page.evaluate("""([title,content]) => {
+          document.querySelector("#note-new").click();
+          for (const [id,value] of [["note-title",title],["note-content",content]]) {
+            const field = document.getElementById(id);
+            field.value = value;
+            field.dispatchEvent(new Event("input",{bubbles:true}));
+          }
+          document.querySelector("#note-form").requestSubmit();
+          return requests.at(-1);
+        }""", [title,content])
+        assert request["type"] == "notes.create" and request["title"] == title
+        return request["requestId"]
+
+    first = save_draft("First", "Alpha")
+    second = save_draft("Second", "Beta")
+    assert first != second
+    def acknowledge(request_id, note_id):
+        page.evaluate("""([requestId,id]) => window.dispatchEvent(new MessageEvent("message", {
+          data:{type:"notes.created",requestId,id,updatedAt:"2026-01-02T10:00:00Z"}
+        }))""", [request_id, note_id])
+
+    acknowledge(first, "first")
+    assert page.locator("#note-id").input_value() == ""
+    assert page.locator("#note-content").input_value() == "Beta"
+    acknowledge(second, "second")
+    acknowledge(first, "first")
+    page.locator("#note-content").fill("Beta edited")
+    page.locator("#note-form").evaluate("form => form.requestSubmit()")
+    assert page.evaluate("requests.at(-1)") == {
+        "type":"notes.update","id":"second","expected":"2026-01-02T10:00:00Z",
+        "title":"Second","content":"Beta edited"
+    }
+    assert not page.evaluate("requests.some(m=>m.type==='notes.update' && m.id==='first')")
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"notes.saved",originalId:"second",id:"second",updatedAt:"2026-01-02T10:00:01Z"}
+    }))""")
     page.locator(".note-row").first.click()
     page.locator("#note-content").fill("My draft")
     # Playwright wait_for_function uses eval, which the webview CSP forbids.
     for _ in range(60):
         edit = page.evaluate("requests.at(-1)")
-        if edit["type"] == "notes.update":
+        if edit["type"] == "notes.update" and edit["id"] == "n":
             break
         page.wait_for_timeout(100)
-    assert edit["type"] == "notes.update"
+    assert edit["type"] == "notes.update" and edit["id"] == "n"
     assert edit["expected"] == "2026-01-01T12:00:00Z" and edit["content"] == "My draft"
     page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
       data:{type:"notes.state",notes:[],stickyNotes:[]}

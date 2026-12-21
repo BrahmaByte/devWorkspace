@@ -427,7 +427,13 @@ void describe("Webview protocol validation", () => {
         branchName: "x",
         command: "rm -rf /",
       },
-      { type: "notes.create", title: "x", content: "x", extra: true },
+      {
+        type: "notes.create",
+        requestId: "a".repeat(32),
+        title: "x",
+        content: "x",
+        extra: true,
+      },
       { type: "notes.delete", id: "../../etc/passwd" },
       {
         type: "sticky.create",
@@ -440,10 +446,32 @@ void describe("Webview protocol validation", () => {
     }
   });
 
+  void it("requires a bounded request ID and returns it unchanged on note creation", () => {
+    const request = {
+      type: "notes.create",
+      title: "Draft",
+      content: "",
+      requestId: "b".repeat(32),
+    };
+    assert.deepEqual(parseWebviewRequest(request), {
+      ok: true,
+      value: request,
+    });
+    for (const requestId of [
+      undefined,
+      "",
+      1,
+      "z".repeat(32),
+      "a".repeat(33),
+    ]) {
+      assert.equal(parseWebviewRequest({ ...request, requestId }).ok, false);
+    }
+  });
   void it("accepts only bounded note operations", () => {
     assert.equal(
       parseWebviewRequest({
         type: "notes.create",
+        requestId: "a".repeat(32),
         title: "Safe",
         content: "<script>plain text</script>",
       }).ok,
@@ -464,6 +492,7 @@ void describe("Webview protocol validation", () => {
     assert.equal(
       parseWebviewRequest({
         type: "notes.create",
+        requestId: "a".repeat(32),
         title: "x".repeat(201),
         content: "",
       }).ok,
