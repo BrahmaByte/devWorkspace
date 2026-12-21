@@ -246,7 +246,7 @@ const renderDeveloperApps = (applications) => {
   });
 };
 const renderHome = (state) => {
-  renderStickies(state.stickyNotes || []);
+  notesController.renderStickies(state.stickyNotes || []);
   renderUrlGroups(state.urlGroups || []);
   renderDeveloperApps(state.developerApplications || []);
   renderRecentJira(

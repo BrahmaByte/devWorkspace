@@ -44,5 +44,5 @@ window.addEventListener("message", (event) => {
     message?.type === "confluence.bookmarked" &&
     typeof message.noteId === "string"
   )
-    pendingBookmarkedNoteId = message.noteId;
+    notesController.expectBookmark(message.noteId);
 });

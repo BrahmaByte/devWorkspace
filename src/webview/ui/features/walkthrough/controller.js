@@ -18,7 +18,7 @@ let walkthroughSteps = tourSteps,
   walkthroughOriginalPage = "home",
   walkthroughKind = "tour";
 const guideNavigate = (page) => {
-  flushAutosave();
+  notesController.flushAutosave();
   selectPage(page);
   vscode.postMessage({ type: "navigation.select", page });
 };

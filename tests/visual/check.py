@@ -188,6 +188,21 @@ def capture(page, output, reference):
     page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
       data:{type:"shell.state",page:"home",platform:"Test"}
     }))""")
+    # A bookmark arrives before its note, and search can later select another note.
+    page.evaluate("""() => {
+      const send = data => window.dispatchEvent(new MessageEvent("message",{data}));
+      send({type:"notes.saved",originalId:"n",id:"n",updatedAt:"2026-01-02T09:00:00Z"});
+      send({type:"confluence.bookmarked",noteId:"book"});
+      send({type:"notes.state",stickyNotes:[],notes:[
+        {id:"n",title:"Draft",content:"My draft",updatedAt:"2026-01-02T09:00:00Z"},
+        {id:"book",title:"Handbook",content:"Bookmark",updatedAt:"2026-01-02T09:01:00Z"}
+      ]});
+    }""")
+    assert page.locator("#note-title").input_value() == "Handbook"
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"search.note",id:"n"}
+    }))""")
+    assert page.locator("#note-content").input_value() == "My draft"
     page.locator("#sticky-new").click()
     assert page.locator("#sticky-dialog").is_visible()
     page.locator("#sticky-close").click()

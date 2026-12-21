@@ -147,8 +147,10 @@ void describe("Dashboard walkthrough", () => {
         element.addEventListener("click", action);
         return element;
       },
-      flushAutosave: () => {
-        flushes++;
+      notesController: {
+        flushAutosave: () => {
+          flushes++;
+        },
       },
       selectPage: (selected: string) => {
         page = selected;

@@ -92,12 +92,20 @@ in `ui/main.js` determines initialization order.
   responses or `actions.js` for search and connection events. Changes to
   `richContent.js` also affect Jira. Keep the element and media allowlists
   aligned with the extension's sanitizer.
-- For global search, `features/search.js` owns result rendering and return
-  navigation. The host acknowledges page selections through `shell.state`.
+- For navigation, `features/navigation.js` owns the current page, the Search
+  return page and keyboard focus. Header clicks flush note edits before asking
+  the host to switch pages. Back and Escape restore the previous page immediately.
+- For Notes, use the methods returned by `features/notes.js`. Search passes
+  a note ID to `openById`. Knowledge calls `expectBookmark` because its new note
+  arrives with the next Notes payload. Keep the save queue and selected draft
+  private to Notes. See `notes/editor.js` for save requests and
+  `notes/messages.js` for acknowledgement and refresh handling.
+- For global search, `features/search.js` owns result rendering and query
+  submission. The host acknowledges page selections through `shell.state`.
 - For onboarding and release highlights, edit `features/walkthrough/steps.js`.
   Navigation and focus restoration live in the adjacent `controller.js`.
 
-Calendar, Knowledge and Walkthrough use single-level `/* @part name */`
+Calendar, Knowledge, Notes and Walkthrough use single-level `/* @part name */`
 directives. Add the file in the matching feature directory and insert its
 directive where the code should run. Build and lint both use
 `scripts/webview-source.mjs` to expand parts in order. Parts share scope,

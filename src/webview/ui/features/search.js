@@ -39,8 +39,7 @@ window.addEventListener("message", (event) => {
   )
     renderSearch(message.state);
   else if (message?.type === "search.note") {
-    const note = currentNotes.find((item) => item.id === message.id);
-    if (note) selectNote(note);
+    notesController.openById(message.id);
   }
 });
 document.querySelector("#global-search").addEventListener("submit", (event) => {
