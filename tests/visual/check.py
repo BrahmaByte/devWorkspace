@@ -191,6 +191,17 @@ def capture(page, output, reference):
     page.locator("#sticky-new").click()
     assert page.locator("#sticky-dialog").is_visible()
     page.locator("#sticky-close").click()
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+        data:{type:"shell.state", page:"calendar", platform:"Test"}
+    }))""")
+    for view in ("year", "month", "day", "week"):
+        control = page.locator(f'[data-calendar-view="{view}"]')
+        control.click()
+        assert control.get_attribute("aria-pressed") == "true"
+    page.locator("#calendar-add").click()
+    assert page.locator("#calendar-entry-dialog").is_visible()
+    page.locator("#calendar-cancel").click()
+    assert not page.locator("#calendar-entry-dialog").is_visible()
     # Render the same components that shipped, without adding a production route.
     page.evaluate("""() => {
       const gallery = document.createElement("section");

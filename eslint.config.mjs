@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFeature } from "./scripts/webview-source.mjs";
 import eslint from "@eslint/js";
 import tseslint from "typescript-eslint";
 
@@ -7,7 +7,7 @@ export default tseslint.config(
     ignores: [
       "artifacts/**",
       // Lint feature scripts in the closure that supplies their shared bindings.
-      "src/webview/ui/features/*.js",
+      "src/webview/ui/features/**/*.js",
       "src/webview/ui/components/*.js",
       "dist/**",
       "eslint.config.mjs",
@@ -26,15 +26,10 @@ export default tseslint.config(
       preprocess(source) {
         return [
           source.replace(/\/\* @slot (\w+)Script \*\//gu, (_, feature) =>
-            readFileSync(
-              new URL(
-                "./src/webview/ui/" +
-                  (feature === "buttons" ? "components/" : "features/") +
-                  feature +
-                  ".js",
-                import.meta.url,
-              ),
-              "utf8",
+            readFeature(
+              (feature === "buttons" ? "components/" : "features/") +
+                feature +
+                ".js",
             ),
           ),
         ];

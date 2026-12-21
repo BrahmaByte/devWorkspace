@@ -1,97 +1,227 @@
-(()=>{
-const root=document.querySelector('[data-view="calendar"]'),body=root.querySelector('#calendar-body'),form=root.querySelector('#calendar-form'),typeForm=root.querySelector('#calendar-type-form'),status=root.querySelector('#calendar-status'),dialog=root.querySelector('#calendar-entry-dialog');
-const dateKey=date=>String(date.getFullYear()).padStart(4,'0')+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
-const fromKey=key=>new Date(key+'T12:00:00');
-const shift=(date,days)=>{const next=new Date(date);next.setDate(next.getDate()+days);return next};
-const field=name=>form.elements.namedItem(name),typeField=name=>typeForm.elements.namedItem(name);
-let selected=new Date(),view=['day','week','month','year'].includes(savedState.calendarView)?savedState.calendarView:'week',state={year:0,entries:[],leaveTypes:[]},editing='',editingType='',pending=false,pendingDate='',pendingAction='',previousStart='';
-const years=new Map(),loading=new Set();
-const message=(text,error=false)=>{for(const target of [status,root.querySelector('#calendar-page-status')]){target.textContent=text;target.dataset.error=String(error)}};
-const lock=value=>{pending=value;root.querySelectorAll('form button,form input,form select,form textarea').forEach(control=>control.disabled=value);if(!value)unitChanged()};
-const request=request=>{if(pending)return;pendingAction=request.type;lock(true);message(request.type.endsWith('.refresh')?'Refreshing calendar…':'Saving…');vscode.postMessage(request)};
-const overlaps=(entry,key)=>entry.startDate<=key&&entry.endDate>=key;
-const entryLabel=entry=>entry.sourceId?entry.title+' · '+(entry.startTime?entry.startTime+'–'+entry.endTime:'All day'):entry.kind==='plan'?entry.title+' · '+entry.startTime+'–'+entry.endTime:entry.title;
-const legacyColors={blue:'#3378e6',teal:'#159d89',amber:'#d58a16',pink:'#d65b79'};
-const colorHex=color=>Object.hasOwn(legacyColors,color)?legacyColors[color]:(/^#[a-f0-9]{6}$/i.test(color)?color:'#3378e6');
-const paint=(element,color)=>{element.dataset.color=color;element.style.setProperty('--event-color',colorHex(color))};
-const entryButton=(entry,startTime=entry.startTime,endTime=entry.endTime)=>{const element=document.createElement('button');element.type='button';element.className='calendar-event';paint(element,entryColor(entry));element.dataset.kind=entry.kind;element.textContent=entryLabel({...entry,startTime,endTime});element.title=entry.sourceId&&entry.kind==='holiday'?'View or remove holiday · '+entry.title:entryLabel(entry);element.setAttribute('aria-label',entry.sourceId&&entry.kind==='holiday'?element.title:(entry.sourceId?'View read-only ':'Edit ')+entryLabel(entry));element.addEventListener('click',()=>entry.sourceId?vscode.postMessage({type:'calendar.json.event',year:Number(entry.startDate.slice(0,4)),id:entry.id}):edit(entry));return element};
-const entryColor=entry=>entry.kind==='leave'?(state.leaveTypes.find(type=>type.id===entry.leaveTypeId)?.color||entry.color):entry.color;
-const kindChanged=()=>{const plan=field('kind').value==='plan',leave=field('kind').value==='leave';root.querySelector('#calendar-times').hidden=!plan;root.querySelector('#calendar-end-date').hidden=plan;root.querySelector('#calendar-leave').hidden=!leave;field('startTime').required=plan;field('endTime').required=plan;field('endDate').required=!plan;field('leaveTypeId').required=leave;root.querySelector('#calendar-entry-color').hidden=leave;unitChanged()};
-const eligibleDays=()=>{const start=field('startDate').value,end=field('endDate').value;if(!start||!end||end<start)return 0;let days=0;for(const date=new Date(start+'T00:00:00Z');date.toISOString().slice(0,10)<=end;date.setUTCDate(date.getUTCDate()+1)){const key=date.toISOString().slice(0,10);if((!field('includeWeekends').checked&&[0,6].includes(date.getUTCDay()))||state.entries.some(entry=>entry.kind==='holiday'&&overlaps(entry,key)))continue;days++}return days};
-const leaveQuantity=()=>state.leaveTypes.find(type=>type.id===field('leaveTypeId').value)?.unit==='days'?(eligibleDays()?(field('leaveDuration').value==='half'?0.5:eligibleDays()):0):Number(field('quantity').value);
-const unitChanged=()=>{const type=state.leaveTypes.find(type=>type.id===field('leaveTypeId').value),days=type?.unit==='days',leave=field('kind').value==='leave';if(!days||!leave)field('leaveDuration').value='full';root.querySelector('#calendar-leave-duration').hidden=!days;root.querySelector('#calendar-leave-quantity').hidden=!type||days;field('quantity').required=leave&&!!type&&!days;field('quantity').disabled=pending||!leave||!type||days;root.querySelector('#calendar-quantity-label').textContent=type?.unit||'Hours';const quantity=leaveQuantity();root.querySelector('#calendar-unit').textContent=type?(days?(Number.isFinite(quantity)&&quantity>0?quantity+' days. Holidays excluded; weekends '+(field('includeWeekends').checked?'included.':'excluded.'):'Choose a valid date range.'):type.unit):'Create a leave type below first.';};
-field('includeWeekends').addEventListener('change',unitChanged);
-const reset=()=>{editing='';form.reset();field('startDate').value=dateKey(selected);field('endDate').value=dateKey(selected);previousStart=field('startDate').value;field('leaveDuration').value='full';root.querySelector('#calendar-delete').hidden=true;root.querySelector('#calendar-form-heading').textContent='New entry';kindChanged()};
-field('startDate').addEventListener('change',()=>{if(field('endDate').value===previousStart||!field('endDate').value||field('endDate').value<field('startDate').value||field('leaveDuration').value==='half')field('endDate').value=field('startDate').value;previousStart=field('startDate').value;unitChanged()});
-field('endDate').addEventListener('change',()=>{if(field('endDate').value!==field('startDate').value)field('leaveDuration').value='full';unitChanged()});
-field('leaveDuration').addEventListener('change',()=>{if(field('leaveDuration').value==='half')field('endDate').value=field('startDate').value;unitChanged()});
-const edit=entry=>{if(pending)return;editing=entry.id;for(const name of ['kind','title','startDate','endDate','startTime','endTime','agenda','color','leaveTypeId','quantity'])field(name).value=name==='color'?colorHex(entry.color):String(entry[name]);previousStart=entry.startDate;field('includeWeekends').checked=entry.includeWeekends!==false;field('leaveDuration').value=entry.quantity===0.5?'half':'full';root.querySelector('#calendar-delete').hidden=false;root.querySelector('#calendar-form-heading').textContent='Edit '+entry.kind;kindChanged();if(!dialog.open)dialog.showModal();field('title').focus()};
-const openEntry=(date,time='09:00')=>{if(pending)return;choose(date);reset();field('startTime').value=time;const hour=Math.min(23,Number(time.slice(0,2))+1);field('endTime').value=String(hour).padStart(2,'0')+':'+(Number(time.slice(0,2))===23?'59':'00');message('');if(!dialog.open)dialog.showModal();field('title').focus()};
-const closeEntry=()=>{if(pending)return;dialog.close();root.querySelector('#calendar-add').focus()};
-root.querySelector('#calendar-add').addEventListener('click',()=>openEntry(selected));root.querySelector('#calendar-dialog-close').addEventListener('click',closeEntry);dialog.addEventListener('cancel',event=>{if(pending)event.preventDefault()});
-const workdayNotice=root.querySelector('#calendar-next-workday');
-const showWorkdayNotice=notice=>{
-  workdayNotice.replaceChildren();
-  workdayNotice.hidden=!notice;
-  if(!notice)return;
-  const heading=document.createElement('strong');
-  heading.textContent='Next business day · '+fromKey(notice.date).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
-  workdayNotice.append(heading);
-  for(const item of notice.items){
-    const detail=document.createElement('span');
-    detail.textContent=item;
-    workdayNotice.append(detail);
-  }
-};
-const loadYear=year=>{if(year<1900||year>2100||loading.has(year))return;loading.add(year);vscode.postMessage({type:'calendar.refresh',year})};
-const refresh=()=>{const year=selected.getFullYear(),cached=years.get(year);if(cached&&state!==cached){state=cached;renderTypes()}if(!cached){message('Loading calendar…');loadYear(year)}else message('');render()};
-const choose=date=>{if(date.getFullYear()<1900||date.getFullYear()>2100)return;selected=date;refresh();if(!editing&&!pending){field('startDate').value=field('endDate').value=dateKey(selected);previousStart=field('startDate').value;unitChanged()}};
-const renderYear=(entries,year)=>{
-const grid=document.createElement('div');grid.className='calendar-year';for(let month=0;month<12;month++){const article=document.createElement('section'),heading=document.createElement('h3'),days=document.createElement('div');article.className='calendar-month';article.classList.toggle('calendar-current-month',month===selected.getMonth());heading.textContent=new Date(year,month,1).toLocaleDateString(undefined,{month:'long'});days.className='calendar-month-grid';['M','T','W','T','F','S','S'].forEach(label=>{const span=document.createElement('span');span.textContent=label;days.append(span)});const offset=(new Date(year,month,1).getDay()+6)%7;for(let n=0;n<offset;n++)days.append(document.createElement('span'));for(let day=1;day<=new Date(year,month+1,0).getDate();day++){const date=new Date(year,month,day,12),dayKey=dateKey(date),items=entries.filter(entry=>overlaps(entry,dayKey)),button=document.createElement('button');button.type='button';button.textContent=String(day);button.title=date.toLocaleDateString()+(items.length?' · '+items.slice(0,5).map(entryLabel).join('; '):'');button.setAttribute('aria-label',button.title);if(items.length){const colors=[...new Set(items.map(entry=>colorHex(entryColor(entry))))];paint(button,colors[0]);button.classList.toggle('has-entry',true);button.dataset.holiday=String(items.some(entry=>entry.kind==='holiday'));if(colors.length>1)button.style.background='linear-gradient(135deg,'+colors.map(color=>'color-mix(in srgb,'+color+' 35%,var(--panel))').map((color,index)=>color+' '+(index*100/colors.length)+'%,'+color+' '+((index+1)*100/colors.length)+'%').join(',')+')'}button.classList.toggle('today',dayKey===dateKey(new Date()));button.addEventListener('click',()=>openEntry(date));days.append(button)}const monthEntries=entries.filter(entry=>entry.startDate<=dateKey(new Date(year,month+1,0,12))&&entry.endDate>=dateKey(new Date(year,month,1,12))),agenda=document.createElement('div');agenda.className='calendar-year-agenda';monthEntries.slice(0,3).forEach(entry=>agenda.append(entryButton(entry)));if(monthEntries.length>3){const more=document.createElement('button');more.type='button';more.textContent='View '+(monthEntries.length-3)+' more';more.title='Show all entries for '+heading.textContent;more.addEventListener('click',()=>{view='month';savedState.calendarView=view;vscode.setState(savedState);choose(new Date(year,month,1,12))});agenda.append(more)}article.append(heading,days,agenda);grid.append(article)}body.replaceChildren(grid);
-};
-const renderTimeline=(target,dates,entries,day)=>{
-const scroll=document.createElement('div'),grid=document.createElement('div');scroll.className='calendar-scroll';grid.className='calendar-days'+(day?' day':'');const blank=document.createElement('div');blank.className='calendar-day-head';grid.append(blank);dates.forEach(date=>{const heading=document.createElement('button');heading.type='button';heading.className='calendar-day-head';heading.textContent=date.toLocaleDateString(undefined,{weekday:'short',day:'numeric'});heading.title='Show day';heading.addEventListener('click',()=>{view='day';savedState.calendarView=view;vscode.setState(savedState);choose(date)});grid.append(heading)});const allLabel=document.createElement('div');allLabel.className='calendar-all-day';allLabel.textContent='All day';grid.append(allLabel);dates.forEach(date=>{const row=document.createElement('div');row.className='calendar-all-day';row.addEventListener('click',event=>{if(event.target===row)openEntry(date)});const add=iconButton('plus','Add entry on '+date.toLocaleDateString(),()=>openEntry(date));add.className='calendar-all-day-add';row.append(add);entries.filter(entry=>!entry.startTime&&overlaps(entry,dateKey(date))).forEach(entry=>row.append(entryButton(entry)));grid.append(row)});const hours=document.createElement('div');hours.className='calendar-hours';for(let hour=0;hour<24;hour++){const label=document.createElement('span');label.style.top=(hour*48)+'px';label.textContent=String(hour).padStart(2,'0')+':00';hours.append(label)}grid.append(hours);
-dates.forEach(date=>{const column=document.createElement('div');column.className='calendar-timeline';for(let hour=0;hour<24;hour++){const slot=document.createElement('button'),time=String(hour).padStart(2,'0')+':00';slot.type='button';slot.className='calendar-slot';slot.style.top=(hour*48)+'px';slot.title='Add entry · '+date.toLocaleDateString()+' '+time;slot.setAttribute('aria-label',slot.title);slot.addEventListener('click',()=>openEntry(date,time));column.append(slot)}if(dateKey(date)===dateKey(new Date())){column.classList.toggle('calendar-today-column',true);const now=document.createElement('div');now.className='calendar-now';const clock=new Date();now.style.top=((clock.getHours()*60+clock.getMinutes())*.8)+'px';column.append(now)}const minutes=time=>Number(time.slice(0,2))*60+Number(time.slice(3)),key=dateKey(date),items=entries.filter(entry=>!!entry.startTime&&overlaps(entry,key)).map(entry=>({
-  entry,startTime:entry.startDate===key?entry.startTime:'00:00',endTime:entry.endDate===key?entry.endTime:'24:00'
-})).sort((a,b)=>a.startTime.localeCompare(b.startTime));
-const clusters=[];let cluster=[],until=0;items.forEach(entry=>{if(cluster.length&&minutes(entry.startTime)>=until){clusters.push(cluster);cluster=[];until=0}cluster.push(entry);until=Math.max(until,minutes(entry.endTime),minutes(entry.startTime)+25)});if(cluster.length)clusters.push(cluster);clusters.forEach(group=>{const ends=[],lanes=group.map(entry=>{let lane=ends.findIndex(end=>end<=minutes(entry.startTime));if(lane<0)lane=ends.length;ends[lane]=Math.max(minutes(entry.endTime),minutes(entry.startTime)+25);return lane});group.forEach(({entry,startTime,endTime},index)=>{const button=entryButton(entry,startTime,endTime);button.style.top=(minutes(startTime)*.8)+'px';button.style.height=(Math.min(1440-minutes(startTime),Math.max(25,minutes(endTime)-minutes(startTime)))*.8)+'px';button.style.left=(lanes[index]*100/ends.length)+'%';button.style.width=(100/ends.length)+'%';column.append(button)})});grid.append(column)});scroll.append(grid);target.replaceChildren(scroll);scroll.scrollTop=8*48;dates.forEach(date=>{if(!years.has(date.getFullYear()))loadYear(date.getFullYear())});
-
-};
-const renderMonth=(entries,year)=>{const grid=document.createElement('div');grid.className='calendar-month-board';['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].forEach(label=>{const heading=document.createElement('div');heading.className='calendar-day-head';heading.textContent=label;grid.append(heading)});const first=new Date(year,selected.getMonth(),1,12),start=shift(first,-((first.getDay()+6)%7));for(let i=0;i<42;i++){const date=shift(start,i),cell=document.createElement('div'),button=document.createElement('button');cell.className='calendar-month-cell'+(date.getMonth()!==selected.getMonth()?' outside':'');button.type='button';button.textContent=String(date.getDate());button.title=date.toLocaleDateString();button.setAttribute('aria-label',button.title);button.addEventListener('click',()=>openEntry(date));cell.append(button);cell.addEventListener('click',event=>{if(event.target===cell)openEntry(date)});entries.filter(entry=>overlaps(entry,dateKey(date))).forEach(entry=>cell.append(entryButton(entry)));grid.append(cell);if(!years.has(date.getFullYear()))loadYear(date.getFullYear())}body.replaceChildren(grid)};
-const render=()=>{
-const sourceSelect=root.querySelector('#calendar-source-select'),sourceId=sourceSelect.value;sourceSelect.replaceChildren();const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='All sources';sourceSelect.append(placeholder);for(const source of state.sources||[]){const option=document.createElement('option');option.value=source.id;option.textContent=source.name+(source.error?' · Needs refresh':source.format==='json'?' · JSON':source.loadedYear?' · '+source.loadedYear:' · Not loaded');sourceSelect.append(option)}if((state.sources||[]).some(source=>source.id===sourceId))sourceSelect.value=sourceId;sourceSelect.disabled=false;root.querySelector('#calendar-source-refresh').disabled=!sourceSelect.value||pending;
-
-const year=selected.getFullYear(),allEntries=[...new Map([...years.values()].flatMap(value=>value.entries).map(entry=>[entry.id,entry])).values()],entries=allEntries.filter(entry=>visibleTypes[entry.kind]&&(!sourceId||entry.sourceId===sourceId));body.replaceChildren();root.querySelector('#calendar-period').textContent=selected.toLocaleDateString(undefined,{month:'long',year:'numeric'});root.querySelectorAll('[data-calendar-view]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.calendarView===view)));
-if(view==='year')root.querySelector('#calendar-period').textContent=String(year);
-if(view==='year')renderYear(entries,year);else if(view==='month')renderMonth(entries,year);else{const start=view==='week'?shift(selected,-((selected.getDay()+6)%7)):selected;renderTimeline(body,Array.from({length:view==='week'?7:1},(_,index)=>shift(start,index)),entries,view==='day')}
-const totals=root.querySelector('#calendar-totals'),balanceMessage=root.querySelector('#calendar-balances-empty'),balanceState=years.get(year);
-totals.replaceChildren();
-root.querySelector('#calendar-totals-heading').textContent='Leave balances · '+year;
-balanceMessage.hidden=!!balanceState?.leaveTypes.length;
-balanceMessage.textContent=balanceState?'Add a leave type in Leave manager.':loading.has(year)?'Loading leave balances…':'Leave balances unavailable.';
-if(!balanceState)return;
-const usedByType=new Map();
-for(const entry of balanceState.entries){
-  if(entry.kind==='leave'&&entry.startDate.slice(0,4)===String(year))
-    usedByType.set(entry.leaveTypeId,(usedByType.get(entry.leaveTypeId)||0)+entry.quantity);
-}
-for(const type of balanceState.leaveTypes){
-  const used=usedByType.get(type.id)||0,row=document.createElement('tr'),remaining=type.count===null?null:Number((type.count-used).toFixed(4)),values=[type.name+' ('+type.unit+')',type.count===null?'Not set':String(type.count),String(Number(used.toFixed(4))),remaining===null?'—':remaining<0?'Overbooked by '+Math.abs(remaining):String(remaining)];
-  paint(row,type.color);
-  values.forEach((value,index)=>{const cell=document.createElement('td');cell.textContent=value;if(index===3&&remaining!==null&&remaining<0)cell.className='calendar-overbooked';row.append(cell)});
-  totals.append(row);
-}
-};
-const renderTypes=()=>{const select=field('leaveTypeId'),value=select.value;select.replaceChildren();state.leaveTypes.forEach(type=>{const option=document.createElement('option');option.value=type.id;option.textContent=type.name+' ('+type.unit+')';select.append(option)});if(state.leaveTypes.some(type=>type.id===value))select.value=value;unitChanged();const list=root.querySelector('#calendar-type-list');list.replaceChildren();state.leaveTypes.forEach(type=>{const row=document.createElement('div'),label=document.createElement('span'),name=document.createElement('strong'),detail=document.createElement('small');row.className='calendar-type-row';label.className='calendar-type-copy';paint(label,type.color);name.textContent=type.name;detail.textContent=type.unit+' · '+(type.count===null?'No allowance':type.count+' per year');label.append(name,detail);row.append(label,iconButton('edit','Edit leave type',()=>{if(pending)return;editingType=type.id;typeField('name').value=type.name;typeField('unit').value=type.unit;root.querySelector('#calendar-type-unit').textContent='Unit: '+type.unit+'. Saved units are preserved.';typeField('count').step=type.unit==='days'?'0.5':'any';typeField('count').value=type.count===null?'':String(type.count);typeField('color').value=colorHex(type.color);typeField('name').focus()}),iconButton('trash','Delete leave type',()=>request({type:'calendar.type.delete',year:selected.getFullYear(),id:type.id})));list.append(row)})};
-field('kind').addEventListener('change',()=>{if(!editing)field('color').value=field('kind').value==='holiday'?'#e29b30':'#3378e6';kindChanged()});field('leaveTypeId').addEventListener('change',unitChanged);root.querySelector('#calendar-cancel').addEventListener('click',closeEntry);root.querySelector('#calendar-delete').addEventListener('click',()=>request({type:'calendar.delete',year:selected.getFullYear(),id:editing}));root.querySelector('#calendar-type-cancel').addEventListener('click',()=>{editingType='';typeForm.reset();root.querySelector('#calendar-type-unit').textContent='Days, including half days. Leave allowance blank for no limit.'});
-form.addEventListener('submit',event=>{event.preventDefault();if(pending)return;const kind=field('kind').value,startDate=field('startDate').value,entry={kind,title:field('title').value,startDate,endDate:kind==='plan'?startDate:field('endDate').value,startTime:kind==='plan'?field('startTime').value:'',endTime:kind==='plan'?field('endTime').value:'',agenda:field('agenda').value,color:field('color').value,leaveTypeId:kind==='leave'?field('leaveTypeId').value:'',quantity:kind==='leave'?leaveQuantity():0};if(kind==='leave'){entry.includeWeekends=field('includeWeekends').checked;if(state.leaveTypes.find(type=>type.id===entry.leaveTypeId)?.unit==='days'&&entry.quantity<=0){message('No leave days remain after excluding holidays and selected weekends.',true);return}}if(editing)entry.id=editing;if(entry.endDate<startDate||(kind==='plan'&&entry.endTime<=entry.startTime)||(kind==='leave'&&startDate.slice(0,4)!==entry.endDate.slice(0,4))){message('Check the date range and end time. Split leave across calendar years.',true);return}pendingDate=startDate;request({type:'calendar.save',year:Number(startDate.slice(0,4)),entry})});
-typeForm.addEventListener('submit',event=>{event.preventDefault();const leaveType={name:typeField('name').value,unit:typeField('unit').value,count:typeField('count').value===''?null:Number(typeField('count').value),color:typeField('color').value};if(editingType)leaveType.id=editingType;request({type:'calendar.type.save',year:selected.getFullYear(),leaveType})});
-root.querySelectorAll('[data-calendar-view]').forEach(button=>button.addEventListener('click',()=>{view=button.dataset.calendarView;savedState.calendarView=view;vscode.setState(savedState);render()}));root.querySelector('#calendar-prev').addEventListener('click',()=>choose(view==='year'?new Date(selected.getFullYear()-1,selected.getMonth(),1,12):view==='month'?new Date(selected.getFullYear(),selected.getMonth()-1,1,12):shift(selected,view==='week'?-7:-1)));root.querySelector('#calendar-next').addEventListener('click',()=>choose(view==='year'?new Date(selected.getFullYear()+1,selected.getMonth(),1,12):view==='month'?new Date(selected.getFullYear(),selected.getMonth()+1,1,12):shift(selected,view==='week'?7:1)));root.querySelector('#calendar-today').addEventListener('click',()=>choose(new Date()));
-const visibleTypes={plan:true,event:true,holiday:true,leave:true},filters=document.createElement('div');filters.className='calendar-type-filters';for(const [kind,label] of [['plan','Plans'],['event','Meetings'],['holiday','Holidays'],['leave','Leave']]){const wrapper=document.createElement('label'),check=document.createElement('input'),copy=document.createElement('span');check.type='checkbox';check.checked=true;check.setAttribute('aria-label','Show '+label);check.addEventListener('change',()=>{visibleTypes[kind]=check.checked;render()});copy.textContent=label;wrapper.append(check,copy);filters.append(wrapper)}root.querySelector('#calendar-filter-panel').append(filters);
-const filterMenu=root.querySelector('#calendar-filter-menu');
-window.addEventListener('click',event=>{if(filterMenu.open&&!filterMenu.contains(event.target))filterMenu.open=false});
-filterMenu.addEventListener('keydown',event=>{if(event.key==='Escape'&&filterMenu.open){event.preventDefault();filterMenu.open=false;filterMenu.querySelector('summary').focus()}});
-root.querySelector('#calendar-source-select').addEventListener('change',()=>{root.querySelector('#calendar-source-refresh').disabled=!root.querySelector('#calendar-source-select').value||pending;render()});
-root.querySelector('#calendar-source-refresh').addEventListener('click',()=>{const id=root.querySelector('#calendar-source-select').value;if(!id){message('Choose a calendar source first.',true);return}request({type:'calendar.json.refresh',id,year:selected.getFullYear()})});
-window.addEventListener('message',event=>{const incoming=event.data;if(incoming?.type==='calendar.invalidated'||(incoming?.type==='shell.state'&&incoming.page==='calendar')){years.clear();showWorkdayNotice();refresh();return}if(incoming?.type==='calendar.error'||(incoming?.type==='protocol.error'&&pending)){loading.clear();lock(false);pendingDate='';pendingAction='';message(incoming.message||'Calendar request failed. Your draft is retained.',true);render();return}if(!['calendar.state','calendar.saved'].includes(incoming?.type))return;showWorkdayNotice(incoming.state.nextWorkday);loading.delete(incoming.state.year);if(incoming.type==='calendar.saved'){years.clear();if(pendingDate)selected=fromKey(pendingDate);pendingDate='';lock(false);if(pendingAction==='calendar.save'||pendingAction==='calendar.delete'){reset();dialog.close()}if(pendingAction==='calendar.type.save'){editingType='';typeForm.reset()}message(pendingAction.startsWith('calendar.json.')?'Calendar updated.':'Saved locally.');pendingAction=''}else if(incoming.state.year===selected.getFullYear())message('');years.delete(incoming.state.year);years.set(incoming.state.year,incoming.state);if(years.size>3){const oldestOtherYear=[...years.keys()].find(year=>year!==selected.getFullYear());years.delete(oldestOtherYear)}if(incoming.state.year===selected.getFullYear()){state=incoming.state;renderTypes()}else if(incoming.type==='calendar.saved')loadYear(selected.getFullYear());render()});reset();
+(() => {
+  const root = document.querySelector('[data-view="calendar"]'),
+    body = root.querySelector("#calendar-body"),
+    form = root.querySelector("#calendar-form"),
+    typeForm = root.querySelector("#calendar-type-form"),
+    status = root.querySelector("#calendar-status"),
+    dialog = root.querySelector("#calendar-entry-dialog");
+  const dateKey = (date) =>
+    String(date.getFullYear()).padStart(4, "0") +
+    "-" +
+    String(date.getMonth() + 1).padStart(2, "0") +
+    "-" +
+    String(date.getDate()).padStart(2, "0");
+  const fromKey = (key) => new Date(key + "T12:00:00");
+  const shift = (date, days) => {
+    const next = new Date(date);
+    next.setDate(next.getDate() + days);
+    return next;
+  };
+  const field = (name) => form.elements.namedItem(name),
+    typeField = (name) => typeForm.elements.namedItem(name);
+  let selected = new Date(),
+    view = ["day", "week", "month", "year"].includes(savedState.calendarView)
+      ? savedState.calendarView
+      : "week",
+    state = { year: 0, entries: [], leaveTypes: [] },
+    editing = "",
+    editingType = "",
+    pending = false,
+    pendingDate = "",
+    pendingAction = "",
+    previousStart = "";
+  const years = new Map(),
+    loading = new Set();
+  const message = (text, error = false) => {
+    for (const target of [
+      status,
+      root.querySelector("#calendar-page-status"),
+    ]) {
+      target.textContent = text;
+      target.dataset.error = String(error);
+    }
+  };
+  const lock = (value) => {
+    pending = value;
+    root
+      .querySelectorAll("form button,form input,form select,form textarea")
+      .forEach((control) => (control.disabled = value));
+    if (!value) unitChanged();
+  };
+  const request = (request) => {
+    if (pending) return;
+    pendingAction = request.type;
+    lock(true);
+    message(
+      request.type.endsWith(".refresh") ? "Refreshing calendar…" : "Saving…",
+    );
+    vscode.postMessage(request);
+  };
+  const overlaps = (entry, key) =>
+    entry.startDate <= key && entry.endDate >= key;
+  const entryLabel = (entry) =>
+    entry.sourceId
+      ? entry.title +
+        " · " +
+        (entry.startTime ? entry.startTime + "–" + entry.endTime : "All day")
+      : entry.kind === "plan"
+        ? entry.title + " · " + entry.startTime + "–" + entry.endTime
+        : entry.title;
+  const legacyColors = {
+    blue: "#3378e6",
+    teal: "#159d89",
+    amber: "#d58a16",
+    pink: "#d65b79",
+  };
+  const colorHex = (color) =>
+    Object.hasOwn(legacyColors, color)
+      ? legacyColors[color]
+      : /^#[a-f0-9]{6}$/i.test(color)
+        ? color
+        : "#3378e6";
+  const paint = (element, color) => {
+    element.dataset.color = color;
+    element.style.setProperty("--event-color", colorHex(color));
+  };
+  const entryButton = (
+    entry,
+    startTime = entry.startTime,
+    endTime = entry.endTime,
+  ) => {
+    const element = document.createElement("button");
+    element.type = "button";
+    element.className = "calendar-event";
+    paint(element, entryColor(entry));
+    element.dataset.kind = entry.kind;
+    element.textContent = entryLabel({ ...entry, startTime, endTime });
+    element.title =
+      entry.sourceId && entry.kind === "holiday"
+        ? "View or remove holiday · " + entry.title
+        : entryLabel(entry);
+    element.setAttribute(
+      "aria-label",
+      entry.sourceId && entry.kind === "holiday"
+        ? element.title
+        : (entry.sourceId ? "View read-only " : "Edit ") + entryLabel(entry),
+    );
+    element.addEventListener("click", () =>
+      entry.sourceId
+        ? vscode.postMessage({
+            type: "calendar.json.event",
+            year: Number(entry.startDate.slice(0, 4)),
+            id: entry.id,
+          })
+        : edit(entry),
+    );
+    return element;
+  };
+  const entryColor = (entry) =>
+    entry.kind === "leave"
+      ? state.leaveTypes.find((type) => type.id === entry.leaveTypeId)?.color ||
+        entry.color
+      : entry.color;
+  /* @part editor */
+  /* @part notice */
+  const loadYear = (year) => {
+    if (year < 1900 || year > 2100 || loading.has(year)) return;
+    loading.add(year);
+    vscode.postMessage({ type: "calendar.refresh", year });
+  };
+  const refresh = () => {
+    const year = selected.getFullYear(),
+      cached = years.get(year);
+    if (cached && state !== cached) {
+      state = cached;
+      renderTypes();
+    }
+    if (!cached) {
+      message("Loading calendar…");
+      loadYear(year);
+    } else message("");
+    render();
+  };
+  const choose = (date) => {
+    if (date.getFullYear() < 1900 || date.getFullYear() > 2100) return;
+    selected = date;
+    refresh();
+    if (!editing && !pending) {
+      field("startDate").value = field("endDate").value = dateKey(selected);
+      previousStart = field("startDate").value;
+      unitChanged();
+    }
+  };
+  /* @part year */
+  /* @part timeline */
+  /* @part month */
+  /* @part planner */
+  /* @part forms */
+  /* @part navigation */
+  window.addEventListener("message", (event) => {
+    const incoming = event.data;
+    if (
+      incoming?.type === "calendar.invalidated" ||
+      (incoming?.type === "shell.state" && incoming.page === "calendar")
+    ) {
+      years.clear();
+      showWorkdayNotice();
+      refresh();
+      return;
+    }
+    if (
+      incoming?.type === "calendar.error" ||
+      (incoming?.type === "protocol.error" && pending)
+    ) {
+      loading.clear();
+      lock(false);
+      pendingDate = "";
+      pendingAction = "";
+      message(
+        incoming.message || "Calendar request failed. Your draft is retained.",
+        true,
+      );
+      render();
+      return;
+    }
+    if (!["calendar.state", "calendar.saved"].includes(incoming?.type)) return;
+    showWorkdayNotice(incoming.state.nextWorkday);
+    loading.delete(incoming.state.year);
+    if (incoming.type === "calendar.saved") {
+      years.clear();
+      if (pendingDate) selected = fromKey(pendingDate);
+      pendingDate = "";
+      lock(false);
+      if (
+        pendingAction === "calendar.save" ||
+        pendingAction === "calendar.delete"
+      ) {
+        reset();
+        dialog.close();
+      }
+      if (pendingAction === "calendar.type.save") {
+        editingType = "";
+        typeForm.reset();
+      }
+      message(
+        pendingAction.startsWith("calendar.json.")
+          ? "Calendar updated."
+          : "Saved locally.",
+      );
+      pendingAction = "";
+    } else if (incoming.state.year === selected.getFullYear()) message("");
+    years.delete(incoming.state.year);
+    years.set(incoming.state.year, incoming.state);
+    if (years.size > 3) {
+      const oldestOtherYear = [...years.keys()].find(
+        (year) => year !== selected.getFullYear(),
+      );
+      years.delete(oldestOtherYear);
+    }
+    if (incoming.state.year === selected.getFullYear()) {
+      state = incoming.state;
+      renderTypes();
+    } else if (incoming.type === "calendar.saved")
+      loadYear(selected.getFullYear());
+    render();
+  });
+  reset();
 })();
