@@ -59,7 +59,7 @@ const updateSteps = [
   },
   {
     page: "settings",
-    title: "Update your proxy",
-    text: "Use Network proxy to change the connection. Work Deck reloads open Confluence documents after the change.",
+    title: "Reconnect Confluence",
+    text: "Use Connect Confluence in Settings to replace your token. Work Deck reloads open Confluence documents after the new connection succeeds.",
   },
 ];

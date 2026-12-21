@@ -101,7 +101,6 @@ export class ConfluenceService {
     if (!displayName.trim() || displayName.length > confluenceLimits.name)
       throw new Error("Connection name is invalid.");
     const credential = createAtlassianCredential(normalizedUrl, token, email);
-    this.clearReaderCache();
     await this.clients.create(normalizedUrl, credential).testConnection();
     const existing = this.repository.getConnection();
     const sameSite = existing?.baseUrl === normalizedUrl;

@@ -198,7 +198,7 @@ void describe("Dashboard walkthrough", () => {
     assert.match(panel.children[2]!.textContent, /external-link button/u);
     next!.click();
     assert.equal(page, "settings");
-    assert.match(panel.children[2]!.textContent, /Network proxy/u);
+    assert.match(panel.children[2]!.textContent, /Connect Confluence/u);
     assert.equal(next!.textContent, "Finish");
     next!.click();
     assert.equal(page, "notes");

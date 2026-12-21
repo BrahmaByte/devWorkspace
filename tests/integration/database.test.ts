@@ -4,6 +4,7 @@ import {
   mkdir,
   readFile,
   readdir,
+  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -183,7 +184,7 @@ void describe("Local SQLite database", () => {
     reopened.close();
   });
 
-  void it("discards a rejected repository deletion before an unrelated save", async () => {
+  void it("recovers from an interrupted empty lock after the operator moves it aside", async () => {
     const { database, filePath } = await createDatabase();
     const notes = new NoteRepository(database);
     const now = new Date().toISOString();
@@ -191,7 +192,7 @@ void describe("Local SQLite database", () => {
     await mkdir(filePath + ".lock");
     await assert.rejects(notes.delete("first"), /locked/u);
     assert.equal(notes.get("first").title, "First");
-    await rm(filePath + ".lock", { recursive: true });
+    await rename(filePath + ".lock", filePath + ".lock.abandoned");
     await notes.create({ id: "second", title: "Second", content: "", now });
     database.close();
     const reopened = await LocalDatabase.open(filePath);

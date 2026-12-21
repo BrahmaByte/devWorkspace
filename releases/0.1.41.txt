@@ -1,0 +1,6 @@
+Work Deck 0.1.41
+
+- Recent Jira tasks keeps the latest results when refreshes overlap.
+- Confluence links remain usable after a rejected reconnection. Open pages reload after a successful credential update.
+- Local data refreshes across VS Code windows, and Work Deck can recover locks whose owner has stopped.
+- Startup skips project Git checks until Workspace opens.

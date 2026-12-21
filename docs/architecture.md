@@ -43,6 +43,11 @@ integrations or persistence work. Check those in the extension host with test da
    Database locks with a verifiably dead process owner can be recovered.
    Empty legacy locks and owners whose liveness cannot be verified still
    require manual recovery with all Work Deck windows closed.
+   To recover, fully quit VS Code, including other windows using the same
+   profile. In that profile's `User/globalStorage/brahmabyte.localdata`
+   directory, rename `workspace.sqlite.lock` to `workspace.sqlite.lock.abandoned`
+   if no Work Deck host is running. Leave `workspace.sqlite` and `snapshots`
+   in place, then reopen VS Code.
    Startup loads project Git badges only when Workspace is the active page.
    Opening Workspace later loads them through the normal navigation handler.
    Imported calendars poll while the dashboard is visible and reload when the

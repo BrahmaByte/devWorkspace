@@ -59,6 +59,23 @@ jobs:
       - name: Validate and package extension
         run: npm run validate
 
+      - name: Run Chromium interactions
+        if: matrix.platform == 'linux'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/workdeck-visual"
+          PYTHON="$RUNNER_TEMP/workdeck-visual/bin/python"
+          "$PYTHON" -m pip install playwright==1.57.0 Pillow==12.0.0
+          "$PYTHON" -m playwright install --with-deps chromium
+          "$PYTHON" tests/visual/check.py ci
+
+      - name: Upload Chromium captures
+        if: always() && matrix.platform == 'linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: workdeck-chromium-captures
+          path: artifacts/visual/ci/
+          if-no-files-found: ignore
+
       - name: Upload platform-validated VSIX
         uses: actions/upload-artifact@v4
         with:

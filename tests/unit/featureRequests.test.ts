@@ -10,11 +10,13 @@ import type { createGitHubRequestHandler } from "../../src/extension/requests/gi
 import type { handleNotesRequest } from "../../src/extension/requests/notes";
 import type { createWorkspaceRequestHandler } from "../../src/extension/requests/workspace";
 import type { createJiraRequestHandler } from "../../src/extension/requests/jira";
+import type { createConfluenceRequestHandler } from "../../src/extension/requests/confluence";
 import type { ExtensionResponse } from "../../src/webview/protocol/messages";
 
 function loadHandler(
-  file: "calendar" | "notes" | "github" | "workspace" | "jira",
+  file: "calendar" | "notes" | "github" | "workspace" | "jira" | "confluence",
   window: object = {},
+  api: object = {},
 ) {
   const exports: Record<string, unknown> = {};
   const filename = resolve(`dist/src/extension/requests/${file}.js`);
@@ -23,7 +25,7 @@ function loadHandler(
     exports,
     Error,
     require: (name: string): unknown =>
-      name === "vscode" ? { window } : load(name),
+      name === "vscode" ? { window, ...api } : load(name),
   });
   return exports;
 }
@@ -490,4 +492,73 @@ void it("publishes fresh Jira tasks after a local Home update during sync", asyn
   finish({ issues: [{ key: "DEMO-1" }] });
   assert.equal(await sync, true);
   assert.deepEqual(posts, [[], [{ key: "DEMO-1" }]]);
+});
+
+void it("preserves open Confluence links when replacement credentials are rejected", async () => {
+  const opened: string[] = [];
+  const { createConfluenceRequestHandler: create } = loadHandler(
+    "confluence",
+    {
+      showInputBox: () => Promise.resolve("fake-token"),
+    },
+    {
+      Uri: { parse: (url: string) => url },
+      env: {
+        openExternal: (url: string) => {
+          opened.push(url);
+          return Promise.resolve(true);
+        },
+      },
+    },
+  ) as {
+    createConfluenceRequestHandler: typeof createConfluenceRequestHandler;
+  };
+  const replies: string[] = [];
+  let reject = true;
+  const { handle } = create({
+    confluenceService: {
+      readPage: () =>
+        Promise.resolve({
+          page: {
+            id: "42",
+            title: "Runbook",
+            webUrl: "/pages/42",
+            updatedAt: "",
+          },
+          headings: [],
+          html: "",
+          links: { demo: "https://wiki.test/guide" },
+        }),
+      connect: () =>
+        reject
+          ? Promise.reject(Error("Rejected"))
+          : Promise.resolve({ pages: [] }),
+      clearReaderCache() {},
+    } as unknown as Parameters<typeof create>[0]["confluenceService"],
+    noteService: {} as Parameters<typeof create>[0]["noteService"],
+    getNote: () => {
+      throw new Error("Unexpected note lookup");
+    },
+    sendConfluence: () => Promise.resolve(true),
+    showNotes: () => Promise.resolve(),
+    post: (reply) => {
+      replies.push(reply.type);
+      return Promise.resolve(true);
+    },
+  });
+  await handle({ type: "confluence.preview", id: "42" });
+  const connect = {
+    type: "confluence.connect",
+    baseUrl: "https://wiki.test",
+  } as const;
+  await assert.rejects(handle(connect), /Rejected/u);
+  await handle({ type: "confluence.link.open", linkId: "demo" });
+  assert.deepEqual(opened, ["https://wiki.test/guide"]);
+  reject = false;
+  await handle(connect);
+  assert.deepEqual(replies, [
+    "confluence.preview",
+    "confluence.state",
+    "confluence.reloadDocuments",
+  ]);
 });

@@ -68,16 +68,15 @@ export function createConfluenceRequestHandler({
           ignoreFocusOut: true,
         });
         if (token === undefined) return;
-        clearConfluenceLinks();
-        await post({
-          type: "confluence.state",
-          state: await confluenceService.connect(
-            "Confluence",
-            request.baseUrl,
-            token,
-            email,
-          ),
-        });
+        const state = await confluenceService.connect(
+          "Confluence",
+          request.baseUrl,
+          token,
+          email,
+        );
+        invalidate();
+        await post({ type: "confluence.state", state });
+        await post({ type: "confluence.reloadDocuments" });
         return;
       }
       case "confluence.refresh":
