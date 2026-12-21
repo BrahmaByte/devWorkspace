@@ -1157,18 +1157,21 @@ export async function activate(
 
     const refreshWindow = async (): Promise<void> => {
       try {
-        await database.refresh();
-        if (!webviewReady || !panel.visible) return;
-        await jsonCalendars.syncExclusions();
-        await sendNotes(noteQuery);
+        const databaseChanged = await database.refresh();
+        if (panelDisposed || !webviewReady || !panel.visible) return;
+        const holidaysChanged = await jsonCalendars.syncExclusions();
+        if (panelDisposed || !webviewReady || !panel.visible) return;
+        if (databaseChanged) await sendNotes(noteQuery);
         if (activePage === "workspace") await sendWorkspace();
-        if (activePage === "jira") await sendLocalJira();
-        if (activePage === "search") await sendSearch(searchQuery);
-        if (activePage === "calendar")
+        if (databaseChanged && activePage === "jira") await sendLocalJira();
+        if (databaseChanged && activePage === "search")
+          await sendSearch(searchQuery);
+        if ((databaseChanged || holidaysChanged) && activePage === "calendar")
           await panel.webview.postMessage({
             type: "calendar.invalidated",
           } satisfies ExtensionResponse);
-        await sendHome();
+        if (databaseChanged) await sendHome();
+        else await sendCalendarCards();
       } catch (error) {
         void vscode.window.showErrorMessage(
           error instanceof DatabaseWriteConflict

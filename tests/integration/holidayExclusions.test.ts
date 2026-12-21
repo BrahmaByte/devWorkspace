@@ -39,11 +39,12 @@ void it("keeps parallel holiday removals across windows, title changes and resta
     a.removeHoliday(a.entries(2027)[0]!.id),
     b.removeHoliday(b.entries(2027)[1]!.id),
   ]);
-  await b.syncExclusions();
+  assert.equal(await b.syncExclusions(), true);
   assert.deepEqual(
     b.entries(2027).map((e) => e.title),
     ["Third"],
   );
+  assert.equal(await b.syncExclusions(), false);
   holidays[0]!.title = "Renamed";
   holidays[1]!.title = "Also renamed";
   const c = open();

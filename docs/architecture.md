@@ -36,6 +36,8 @@ integrations or persistence work. Check those in the extension host with test da
 4. Storage includes SQL.js data, VS Code global state, SecretStorage and holiday
    exclusion files. Use LocalDatabase.write for database mutations and preserve
    cross-window refresh, snapshot and conflict semantics.
+   On window focus, refresh database-backed views when the database revision
+   changes. Git badges and Home's schedule still refresh independently.
 5. Keep builds installable at each checkpoint. Verify the package, test a second
    window and reopen the panel before releasing. Version bumps, tags and publishing
    are separate release activities.
