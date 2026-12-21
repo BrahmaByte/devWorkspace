@@ -309,3 +309,48 @@ void it("runs startup Git probes only for the active Workspace page", async () =
     );
   }
 });
+
+void it("skips hidden calendar polls and discards results after disposal", async () => {
+  const source = readFileSync("src/extension/extension.ts", "utf8");
+  const poll = source.match(
+    /const refreshConfiguredCalendars = async \(\): Promise<void> => \{([\s\S]*?)\n {4}\};/u,
+  )?.[1];
+  assert.ok(poll);
+  let reads = 0;
+  let posts = 0;
+  let finish!: () => void;
+  const context = {
+    calendarRefreshPending: false,
+    panelDisposed: false,
+    webviewReady: true,
+    activePage: "home",
+    panel: { visible: false, webview: { postMessage: () => posts++ } },
+    jsonCalendars: {
+      loadSaved: () => {
+        reads++;
+        return new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+      },
+      sources: () => [],
+    },
+    sendCalendarCards: () => posts++,
+  };
+  const run = runInNewContext(
+    "(async () => {" +
+      poll.replaceAll(" satisfies ExtensionResponse", "") +
+      "})",
+    context,
+  ) as () => Promise<void>;
+  await run();
+  assert.equal(reads, 0);
+  context.panel.visible = true;
+  const pending = run();
+  await run();
+  assert.equal(reads, 1);
+  context.panelDisposed = true;
+  finish();
+  await pending;
+  assert.equal(posts, 0);
+  assert.equal(context.calendarRefreshPending, false);
+});

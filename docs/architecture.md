@@ -40,6 +40,8 @@ integrations or persistence work. Check those in the extension host with test da
    changes. Git badges and Home's schedule still refresh independently.
    Startup loads project Git badges only when Workspace is the active page.
    Opening Workspace later loads them through the normal navigation handler.
+   Imported calendars poll while the dashboard is visible and reload when the
+   webview initializes. A disposed panel discards in-flight polling results.
 5. Keep builds installable at each checkpoint. Verify the package, test a second
    window and reopen the panel before releasing. Version bumps, tags and publishing
    are separate release activities.

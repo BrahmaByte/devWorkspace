@@ -562,10 +562,17 @@ export async function activate(
     };
     let calendarRefreshPending = false;
     const refreshConfiguredCalendars = async (): Promise<void> => {
-      if (calendarRefreshPending) return;
+      if (
+        calendarRefreshPending ||
+        panelDisposed ||
+        !webviewReady ||
+        !panel.visible
+      )
+        return;
       calendarRefreshPending = true;
       try {
         await jsonCalendars.loadSaved();
+        if (panelDisposed || !webviewReady || !panel.visible) return;
         await panel.webview.postMessage({
           type: "calendar.sources",
           sources: jsonCalendars.sources(),
@@ -576,6 +583,11 @@ export async function activate(
           } satisfies ExtensionResponse);
         }
         await sendCalendarCards();
+      } catch {
+        if (!panelDisposed && webviewReady && panel.visible)
+          void vscode.window.showWarningMessage(
+            "Work Deck could not refresh imported calendars.",
+          );
       } finally {
         calendarRefreshPending = false;
       }
