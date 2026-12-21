@@ -750,8 +750,8 @@ export async function activate(
               } satisfies ExtensionResponse);
               await sendWalkthrough();
               await sendNotes();
-              await sendWorkspace();
               void sendHome(true);
+              if (activePage === "workspace") await sendWorkspace();
               await sendJira();
               await sendConfluence();
               if (activePage === "search") await sendSearch();

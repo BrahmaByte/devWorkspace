@@ -272,3 +272,40 @@ void it("discards an older Jira issue reply even when reopening the same issue",
     ["Latest"],
   );
 });
+
+void it("runs startup Git probes only for the active Workspace page", async () => {
+  const source = readFileSync("src/extension/extension.ts", "utf8");
+  const startup = source.match(
+    /case "shell.ready":([\s\S]*?)case "home.refresh":/u,
+  )?.[1];
+  assert.ok(startup);
+  for (const activePage of ["home", "workspace", "search"]) {
+    const calls: string[] = [];
+    const run = runInNewContext(
+      "(async () => {" +
+        startup.replace(" satisfies ExtensionResponse", "") +
+        "})",
+      {
+        activePage,
+        webviewReady: false,
+        database: { refresh() {} },
+        jsonCalendars: { loadSaved() {}, sources: () => [] },
+        panel: { webview: { postMessage() {} } },
+        sendState() {},
+        sendIdeState() {},
+        sendWalkthrough() {},
+        sendNotes() {},
+        sendJira() {},
+        sendConfluence() {},
+        sendSearch() {},
+        sendHome: () => calls.push("home"),
+        sendWorkspace: () => calls.push("workspace"),
+      },
+    ) as () => Promise<void>;
+    await run();
+    assert.deepEqual(
+      calls,
+      activePage === "workspace" ? ["home", "workspace"] : ["home"],
+    );
+  }
+});

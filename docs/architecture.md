@@ -38,6 +38,8 @@ integrations or persistence work. Check those in the extension host with test da
    cross-window refresh, snapshot and conflict semantics.
    On window focus, refresh database-backed views when the database revision
    changes. Git badges and Home's schedule still refresh independently.
+   Startup loads project Git badges only when Workspace is the active page.
+   Opening Workspace later loads them through the normal navigation handler.
 5. Keep builds installable at each checkpoint. Verify the package, test a second
    window and reopen the panel before releasing. Version bumps, tags and publishing
    are separate release activities.
