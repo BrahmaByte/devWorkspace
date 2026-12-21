@@ -702,8 +702,8 @@ void describe("Webview shell", () => {
       html,
       /id="global-search-back"[^>]+aria-label="Back from search" title="Back from search"><svg[^>]*><use href="#i-back"\/><\/svg><\/button>/u,
     );
-    assert.match(html, /type:"search\.query"/);
-    assert.match(html, /type:"search\.open"/);
+    assert.match(html, /type:\s*"search\.query"/);
+    assert.match(html, /type:\s*"search\.open"/);
     assert.match(html, /item\.title/);
     assert.doesNotMatch(html, /results\.innerHTML/);
   });

@@ -229,6 +229,26 @@ def capture(page, output, reference):
     assert page.locator(".knowledge-page-row strong").all_text_contents() == ["Handbook"]
     page.locator(".knowledge-page-row").click()
     assert page.evaluate("requests.at(-1)") == {"type":"confluence.preview","id":"42"}
+    page.locator('.header-tools [data-page="search"]').click()
+    assert page.evaluate("requests.at(-1)") == {"type":"navigation.select","page":"search"}
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"shell.state",page:"search",platform:"Test"}
+    }))""")
+    search = page.locator("#global-search-query")
+    search.fill("demo")
+    search.press("Enter")
+    assert page.evaluate("requests.at(-1)") == {"type":"search.query","query":"demo"}
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"search.state",state:{query:"demo",unavailableProviders:["Jira"],
+        results:[{type:"note",title:"<b>Demo</b>",detail:"Sample",id:"demo"}]}}
+    }))""")
+    assert "Jira" in page.locator("#search-provider-status").inner_text()
+    results = page.locator("#global-search-results")
+    assert "<b>Demo</b>" in results.inner_text()
+    results.get_by_role("button",name="Open <b>Demo</b>").click()
+    assert page.evaluate("requests.at(-1)") == {"type":"search.open","resultType":"note","id":"demo"}
+    page.keyboard.press("Escape")
+    assert page.locator('[data-view="knowledge"]').is_visible()
     # Render the same components that shipped, without adding a production route.
     page.evaluate("""() => {
       const gallery = document.createElement("section");
