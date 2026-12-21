@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { it } from "node:test";
+import { runInNewContext } from "node:vm";
+
+import type { handleCalendarRequest } from "../../src/extension/requests/calendar";
+import type { handleNotesRequest } from "../../src/extension/requests/notes";
+import type { ExtensionResponse } from "../../src/webview/protocol/messages";
+
+function loadHandler(file: "calendar" | "notes", window: object = {}) {
+  const exports: Record<string, unknown> = {};
+  const filename = resolve(`dist/src/extension/requests/${file}.js`);
+  const load = createRequire(filename);
+  runInNewContext(readFileSync(filename, "utf8"), {
+    exports,
+    Error,
+    require: (name: string): unknown =>
+      name === "vscode" ? { window } : load(name),
+  });
+  return exports;
+}
+
+void it("keeps the calendar request ID on cancellation and successful retry", async () => {
+  const choices = [undefined, "Delete"];
+  const { handleCalendarRequest: handle } = loadHandler("calendar", {
+    showWarningMessage: () => Promise.resolve(choices.shift()),
+  }) as { handleCalendarRequest: typeof handleCalendarRequest };
+  const replies: ExtensionResponse[] = [];
+  const deleted: string[] = [];
+  const services: Parameters<typeof handle>[2] = {
+    calendarService: {
+      save: () => Promise.reject(Error("Unexpected save")),
+      saveType: () => Promise.reject(Error("Unexpected type save")),
+      deleteType: () => Promise.reject(Error("Unexpected type deletion")),
+      delete: (id) => {
+        deleted.push(id);
+        return Promise.resolve();
+      },
+      getPlannerState: (year) => ({ year, entries: [], leaveTypes: [] }),
+    },
+    jsonCalendars: {} as Parameters<typeof handle>[2]["jsonCalendars"],
+    post: (reply) => {
+      replies.push(reply);
+      return Promise.resolve(true);
+    },
+    sendHome: () => Promise.resolve(true),
+    sendCalendarCards: () => Promise.resolve(),
+  };
+  const request = { type: "calendar.delete", id: "entry", year: 2026 } as const;
+  const first = { requestType: "calendar.delete", requestId: "first" } as const;
+  await handle(request, first, services);
+  assert.deepEqual(deleted, []);
+  const cancelled = replies.at(-1);
+  assert.equal(cancelled?.type, "calendar.error");
+  assert.equal(cancelled.correlation, first);
+
+  const second = { ...first, requestId: "second" };
+  await handle(request, second, services);
+  assert.deepEqual(deleted, ["entry"]);
+  const saved = replies.at(-1);
+  assert.equal(saved?.type, "calendar.saved");
+  assert.equal(saved.correlation, second);
+});
+
+void it("acknowledges note creation before refreshing and keeps failed drafts correlated", async () => {
+  const { handleNotesRequest: handle } = loadHandler("notes") as {
+    handleNotesRequest: typeof handleNotesRequest;
+  };
+  const calls: Array<ExtensionResponse | string> = [];
+  let fail = false;
+  const services: Parameters<typeof handle>[1] = {
+    noteService: {
+      createNote: () =>
+        fail
+          ? Promise.reject(Error("Storage unavailable"))
+          : Promise.resolve("saved"),
+      updateNote: () => Promise.reject(Error("Unexpected update")),
+      deleteNote: () => Promise.reject(Error("Unexpected deletion")),
+      createStickyNote: () =>
+        Promise.reject(Error("Unexpected sticky creation")),
+      updateStickyNote: () => Promise.reject(Error("Unexpected sticky update")),
+      deleteStickyNote: () =>
+        Promise.reject(Error("Unexpected sticky deletion")),
+    },
+    getUpdatedAt: () => "2026-01-01T00:00:00Z",
+    post: (reply) => {
+      calls.push(reply);
+      return Promise.resolve(true);
+    },
+    sendNotes: () => {
+      calls.push("notes");
+      return Promise.resolve(true);
+    },
+    sendHome: () => {
+      calls.push("home");
+      return Promise.resolve(true);
+    },
+  };
+  const request = {
+    type: "notes.create",
+    requestId: "first",
+    title: "Draft",
+    content: "",
+  } as const;
+  await handle(request, services);
+  assert.deepEqual(
+    calls.map((call) => (typeof call === "string" ? call : call.type)),
+    ["notes.created", "notes", "home"],
+  );
+  const created = calls[0];
+  assert.ok(
+    created && typeof created !== "string" && created.type === "notes.created",
+  );
+  assert.equal(created.requestId, "first");
+  assert.equal(created.id, "saved");
+
+  calls.length = 0;
+  fail = true;
+  await handle({ ...request, requestId: "second" }, services);
+  assert.equal(calls.length, 1);
+  const failed = calls[0];
+  assert.ok(
+    failed &&
+      typeof failed !== "string" &&
+      failed.type === "notes.createFailed",
+  );
+  assert.equal(failed.requestId, "second");
+});

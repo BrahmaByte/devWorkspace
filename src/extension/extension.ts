@@ -91,6 +91,9 @@ import type {
 } from "../webview/protocol/messages";
 import { parseWebviewRequest } from "../webview/protocol/validation";
 
+import { handleCalendarRequest } from "./requests/calendar";
+import { handleNotesRequest } from "./requests/notes";
+
 const OPEN_COMMAND = "devdashboardv1.open";
 const SEARCH_COMMAND = "devdashboardv1.search";
 const GUIDE_COMMAND = "devdashboardv1.guide";
@@ -676,172 +679,19 @@ export async function activate(
             case "calendar.delete":
             case "calendar.type.save":
             case "calendar.type.delete":
-              try {
-                if (request.type === "calendar.save")
-                  await calendarService.save(request.entry);
-                if (request.type === "calendar.type.save")
-                  await calendarService.saveType(request.leaveType);
-                if (
-                  request.type === "calendar.delete" ||
-                  request.type === "calendar.type.delete"
-                ) {
-                  const choice = await vscode.window.showWarningMessage(
-                    "Delete this local calendar item?",
-                    { modal: true },
-                    "Delete",
-                  );
-                  if (choice !== "Delete") {
-                    await panel.webview.postMessage({
-                      type: "calendar.error",
-                      correlation: parsed.correlation,
-                      message: "Deletion cancelled.",
-                    } satisfies ExtensionResponse);
-                    return;
-                  }
-                  if (request.type === "calendar.delete")
-                    await calendarService.delete(request.id);
-                  else await calendarService.deleteType(request.id);
-                }
-                await panel.webview.postMessage({
-                  type:
-                    request.type === "calendar.refresh"
-                      ? "calendar.state"
-                      : "calendar.saved",
-                  correlation: parsed.correlation,
-                  state: calendarService.getPlannerState(request.year),
-                } satisfies ExtensionResponse);
-              } catch (error) {
-                await panel.webview.postMessage({
-                  type: "calendar.error",
-                  correlation: parsed.correlation,
-                  message:
-                    error instanceof Error
-                      ? error.message
-                      : "Calendar operation failed. Your draft is retained.",
-                } satisfies ExtensionResponse);
-              }
-              return;
             case "calendar.json.add":
             case "calendar.json.refresh":
-            case "calendar.json.remove": {
-              try {
-                if (request.type === "calendar.json.add") {
-                  const picked = await vscode.window.showOpenDialog({
-                    canSelectFiles: true,
-                    canSelectFolders: false,
-                    canSelectMany: false,
-                    filters: { JSON: ["json"] },
-                    title: "Choose a local calendar JSON file",
-                  });
-                  if (!picked?.[0]) return;
-                  await jsonCalendars.add(
-                    picked[0].toString(),
-                    basename(picked[0].fsPath),
-                    request.color,
-                    request.holidays,
-                  );
-                } else if (request.type === "calendar.json.refresh") {
-                  await jsonCalendars.refresh(request.id);
-                } else {
-                  const choice = await vscode.window.showWarningMessage(
-                    "Remove this JSON calendar source? The source file will not be changed.",
-                    { modal: true },
-                    "Remove",
-                  );
-                  if (choice !== "Remove") return;
-                  await jsonCalendars.remove(request.id);
-                }
-                await panel.webview.postMessage({
-                  type: "calendar.sources",
-                  sources: jsonCalendars.sources(),
-                  message: "JSON calendar updated.",
-                } satisfies ExtensionResponse);
-                await panel.webview.postMessage({
-                  type: "calendar.saved",
-                  correlation: parsed.correlation,
-                  state: calendarService.getPlannerState(request.year),
-                } satisfies ExtensionResponse);
-                await sendHome();
-              } catch (error) {
-                const message =
-                  error instanceof Error
-                    ? error.message
-                    : "JSON calendar could not be loaded.";
-                await panel.webview.postMessage({
-                  type: "calendar.sources",
-                  sources: jsonCalendars.sources(),
-                  message,
-                  error: true,
-                } satisfies ExtensionResponse);
-                await panel.webview.postMessage({
-                  type: "calendar.error",
-                  correlation: parsed.correlation,
-                  message,
-                } satisfies ExtensionResponse);
-              }
+            case "calendar.json.remove":
+            case "calendar.json.event":
+            case "calendar.json.open":
+              await handleCalendarRequest(request, parsed.correlation, {
+                calendarService,
+                jsonCalendars,
+                post: (response) => panel.webview.postMessage(response),
+                sendHome,
+                sendCalendarCards,
+              });
               return;
-            }
-            case "calendar.json.event": {
-              const entry = jsonCalendars.event(request.id);
-              if (!entry) {
-                await panel.webview.postMessage({
-                  type: "calendar.error",
-                  correlation: parsed.correlation,
-                  message: "Refresh this JSON calendar to view the event.",
-                } satisfies ExtensionResponse);
-                return;
-              }
-              const link = jsonCalendars.link(entry.id);
-              const choice = await vscode.window.showInformationMessage(
-                entry.title,
-                {
-                  modal: true,
-                  detail: `Source: ${entry.sourceName}${entry.kind === "holiday" ? "" : " · Read-only"}\n${entry.startDate}${entry.startTime ? " " + entry.startTime + " – " + entry.endDate + " " + entry.endTime : (entry.endDate === entry.startDate ? "" : " – " + entry.endDate) + " · All day"}\n\n${entry.kind === "holiday" ? "Remove this holiday from Work Deck only. The JSON file will stay unchanged and refreshing will keep it removed.\n\n" : ""}${entry.agenda}`,
-                },
-                ...(entry.kind === "holiday"
-                  ? ["Remove holiday"]
-                  : link
-                    ? ["Open meeting link"]
-                    : []),
-              );
-              if (choice === "Remove holiday" && entry.kind === "holiday") {
-                try {
-                  await jsonCalendars.removeHoliday(entry.id);
-                } catch {
-                  await vscode.window.showErrorMessage(
-                    "Could not remove this holiday. Refresh the calendar and try again.",
-                  );
-                  return;
-                }
-                await panel.webview.postMessage({
-                  type: "calendar.saved",
-                  correlation: parsed.correlation,
-                  state: calendarService.getPlannerState(request.year),
-                } satisfies ExtensionResponse);
-                await sendCalendarCards();
-                return;
-              }
-              if (choice === "Open meeting link" && link) {
-                if (jsonCalendars.link(entry.id) === link)
-                  await vscode.env.openExternal(vscode.Uri.parse(link));
-                else
-                  await vscode.window.showWarningMessage(
-                    "This event changed. Open it again from the calendar.",
-                  );
-              }
-              return;
-            }
-            case "calendar.json.open": {
-              const link = jsonCalendars.meetingLink(request.id);
-              if (!link) {
-                await vscode.window.showWarningMessage(
-                  "A supported Teams or Zoom join link is unavailable. Refresh the JSON calendar.",
-                );
-                return;
-              }
-              await vscode.env.openExternal(vscode.Uri.parse(link));
-              return;
-            }
             case "github.status":
               await panel.webview.postMessage({
                 type: "github.state",
@@ -1587,77 +1437,20 @@ export async function activate(
               if (activePage === "search") await sendSearch();
               return;
             case "notes.refresh":
-              await sendNotes(request.query);
-              return;
-            case "notes.create": {
-              let id: string;
-              try {
-                id = await noteService.createNote(
-                  request.title,
-                  request.content,
-                );
-              } catch (error) {
-                await panel.webview.postMessage({
-                  type: "notes.createFailed",
-                  requestId: request.requestId,
-                } satisfies ExtensionResponse);
-                if (error instanceof DatabaseWriteConflict)
-                  await vscode.window.showErrorMessage(error.message);
-                return;
-              }
-              await panel.webview.postMessage({
-                type: "notes.created",
-                requestId: request.requestId,
-                id,
-                updatedAt: noteRepository.get(id).updatedAt,
-              } satisfies ExtensionResponse);
-              break;
-            }
-            case "notes.update": {
-              const saved = await noteService.updateNote(
-                request.id,
-                request.title,
-                request.content,
-                request.expected,
-              );
-              await panel.webview.postMessage({
-                type: "notes.saved",
-                originalId: request.id,
-                ...saved,
-              } satisfies ExtensionResponse);
-              if (saved.id !== request.id)
-                void vscode.window.showWarningMessage(
-                  "Another window changed or deleted this note. Your edits were saved as a conflict copy in Notes.",
-                );
-              break;
-            }
+            case "notes.create":
+            case "notes.update":
             case "notes.delete":
-              await noteService.deleteNote(request.id, request.expected);
-              break;
             case "sticky.create":
-              await noteService.createStickyNote(
-                request.content,
-                request.color,
-                request.sortOrder,
-              );
-              break;
-            case "sticky.update": {
-              const saved = await noteService.updateStickyNote(
-                request.id,
-                request.content,
-                request.color,
-                request.sortOrder,
-                request.expected,
-              );
-              if (saved.id !== request.id)
-                void vscode.window.showWarningMessage(
-                  "Another window changed or deleted this sticky note. Your edits were saved as a separate sticky note.",
-                );
-              break;
-            }
+            case "sticky.update":
             case "sticky.delete":
-              await noteService.deleteStickyNote(request.id, request.expected);
-              break;
+              await handleNotesRequest(request, {
+                noteService,
+                getUpdatedAt: (id) => noteRepository.get(id).updatedAt,
+                post: (response) => panel.webview.postMessage(response),
+                sendNotes: (query = noteQuery) => sendNotes(query),
+                sendHome,
+              });
+              return;
             case "workspace.refresh":
               await sendWorkspace(true);
               return;
@@ -1866,12 +1659,7 @@ export async function activate(
               await workspaceService.deleteEnvironment(request.id);
               break;
           }
-          if (
-            request.type.startsWith("notes.") ||
-            request.type.startsWith("sticky.")
-          )
-            await sendNotes(noteQuery);
-          else await sendWorkspace();
+          await sendWorkspace();
           await sendHome();
         } catch (error) {
           if (error instanceof JiraBoardRequestSuperseded) return;
