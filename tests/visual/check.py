@@ -88,6 +88,17 @@ def capture(page, output, reference):
                 ]:
                     page.get_by_role("button", name=label, exact=True).click()
                     assert page.evaluate("requests.at(-1).type") == message
+    assert page.evaluate("requests.filter(m=>m.type==='github.status').length") == 1
+    page.evaluate("""() => {
+      const send = data => window.dispatchEvent(new MessageEvent("message",{data}));
+      send({type:"ide.state",ides:[{id:"vscode",name:"VS Code"},{id:"test",name:"Test editor"}]});
+      send({type:"integration.error",provider:"jira",message:"Check Jira token"});
+      send({type:"confluence.state",state:{message:"Wiki unavailable",pages:[]}});
+    }""")
+    assert page.locator("#jira-settings-message").text_content() == "Check Jira token"
+    assert page.locator("#confluence-settings-message").text_content() == "Wiki unavailable"
+    assert page.locator(".ide-settings-list button").count() == 1
+    assert page.locator(".ide-settings-list button").get_attribute("aria-label") == "Remove Test editor"
     # Use synthetic data to exercise dynamic controls before opening the gallery.
     page.evaluate("""() => {
       const send = data => window.dispatchEvent(new MessageEvent("message",{data}));

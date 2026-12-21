@@ -1,4 +1,4 @@
-(() => {
+const githubController = (() => {
   document
     .querySelector("#github-token-docs")
     .addEventListener("click", () =>
@@ -145,8 +145,7 @@
     request({ type: "github.repositories", owner: owner.value, more: false });
   });
   filter.addEventListener("input", renderList);
-  window.addEventListener("message", (event) => {
-    const incoming = event.data;
+  function receive(incoming) {
     if (incoming?.type !== "github.state") return;
     lock(false);
     if (
@@ -190,6 +189,6 @@
         ? ""
         : "Connect GitHub in Settings to browse and clone repositories.");
     renderList();
-  });
-  vscode.postMessage({ type: "github.status" });
+  }
+  return { receive };
 })();

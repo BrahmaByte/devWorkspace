@@ -92,8 +92,34 @@ function buildSettings() {
   );
   settingsGrid.replaceChildren(surface);
   initializeCardLayouts();
-  window.addEventListener("message", (event) => {
-    const message = event.data;
+  function setIntegrationMessage(provider, text) {
+    document.querySelector("#" + provider + "-settings-message").textContent =
+      text;
+  }
+  for (const provider of ["jira", "confluence"]) {
+    document
+      .querySelector("#" + provider + "-form")
+      .addEventListener(
+        "submit",
+        () => setIntegrationMessage(provider, "Connecting…"),
+        { capture: true },
+      );
+  }
+
+  function receive(message) {
+    if (message.type === "integration.error") {
+      if (
+        (message.provider === "jira" || message.provider === "confluence") &&
+        typeof message.message === "string"
+      )
+        setIntegrationMessage(message.provider, message.message);
+      return;
+    }
+    if (message.type === "jira.state" || message.type === "confluence.state") {
+      const provider = message.type === "jira.state" ? "jira" : "confluence";
+      setIntegrationMessage(provider, message.state?.message || "");
+      return;
+    }
     if (message?.type !== "ide.state" || !Array.isArray(message.ides)) return;
     ideList.replaceChildren();
     message.ides.forEach((ide) => {
@@ -114,6 +140,7 @@ function buildSettings() {
         ),
       );
     });
-  });
+  }
+  return { receive };
 }
-buildSettings();
+const settingsController = buildSettings();

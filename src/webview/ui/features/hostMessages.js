@@ -1,5 +1,5 @@
 // Messages coordinated by the shell. Feature-local listeners still handle
-// independent updates such as integration status.
+// independent updates such as walkthrough steps.
 function receiveHostMessage(message) {
   switch (message?.type) {
     case "shell.state":
@@ -37,17 +37,27 @@ function receiveHostMessage(message) {
       )
         homeController.render(message.state);
       break;
+    case "ide.state":
+    case "integration.error":
+      settingsController.receive(message);
+      break;
+    case "github.state":
+      githubController.receive(message);
+      break;
     case "confluence.state":
     case "confluence.reloadDocuments":
     case "confluence.preview":
     case "confluence.reader":
     case "confluence.readError":
     case "confluence.bookmarked":
+      if (message.type === "confluence.state")
+        settingsController.receive(message);
       knowledgeController.receive(message);
       break;
     case "jira.state":
     case "jira.local.state":
     case "jira.filters":
+      if (message.type === "jira.state") settingsController.receive(message);
       jiraBoardController.receive(message);
       break;
     case "jira.issue":

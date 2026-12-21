@@ -60,14 +60,17 @@ and the UI stack for general text. Keep domain colors (calendar categories,
 status and user swatches) separate from button colors. Check normal and hover
 labels against both gradient endpoints and review both themes at every change.
 
-## First migrated feature
+## Settings and shared controls
 
-Settings is the first feature using the shared card and button factories.
+Settings uses the shared card and button factories.
 Change the category layout and IDE or network controls in
 `src/webview/ui/features/settings.js`. The JSON calendar settings live in
 `features/jsonCalendar.js`. Both call `createSettingsCard`. Token instructions
 live in `components/tokenHelp.ts`. The integration forms still use the HTML
-shell and some event handlers are still in `main.js`.
+shell. The Settings controller handles IDE lists and Jira and Confluence
+connection messages. The GitHub controller in `features/github.js` handles
+repository and connection state. Request GitHub status only after the host
+message listener is registered.
 
 For an action with an icon and text, use `createButton` from
 `components/buttons.js` and pass an accessible label, text, icon name,
@@ -107,7 +110,9 @@ in `ui/main.js` determines initialization order.
   keeps its active issue, comment drafts and pending workflow actions in
   `jiraReader/`. Check the issue key before applying a response to the dialog.
 - For Calendar, use `features/calendar.js` as an index of the view,
-  navigation, notice and editor files.
+  navigation, notice and editor files. Calendar state and save confirmations
+  update both the view and JSON import settings. Source-only responses go
+  directly to `jsonCalendar.js` without refreshing the active calendar.
 - For Knowledge, start in `features/knowledgeReader/messages.js` for incoming
   responses or `actions.js` for search and connection events. Notes opens
   bookmarks through `knowledgeController.requestFocusReader`. Changes to

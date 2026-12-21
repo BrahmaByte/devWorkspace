@@ -3,7 +3,6 @@
 /* @slot knowledgeReaderScript */
 /* @slot jiraReaderScript */
 /* @slot searchScript */
-const setIntegrationMessage=(provider,message)=>{const target=document.querySelector("#"+provider+"-settings-message");target.textContent=message};window.addEventListener("message",event=>{const message=event.data;if(message?.type==="integration.error"&&(message.provider==="jira"||message.provider==="confluence")&&typeof message.message==="string")setIntegrationMessage(message.provider,message.message);else if(message?.type==="jira.state")setIntegrationMessage("jira",message.state?.message||"");else if(message?.type==="confluence.state")setIntegrationMessage("confluence",message.state?.message||"")});["jira","confluence"].forEach(provider=>document.querySelector("#"+provider+"-form").addEventListener("submit",()=>setIntegrationMessage(provider,"Connecting…"),{capture:true}));
 const setTheme=theme=>{const safeTheme=theme==="dark"?"dark":"light";document.documentElement.dataset.theme=safeTheme;const toggle=document.querySelector("#theme-toggle"),isLight=safeTheme==="light",label=isLight?"Switch to dark mode":"Switch to light mode";toggle.setAttribute("aria-label",label);toggle.title=label;toggle.setAttribute("aria-pressed",String(isLight));toggle.querySelector("use").setAttribute("href",isLight?"#i-moon":"#i-sun");savedState.theme=safeTheme;vscode.setState(savedState)};const updateClock=()=>{const now=new Date(),hour=now.getHours();document.querySelector("#greeting").textContent=(hour<12?"Good morning":hour<18?"Good afternoon":"Good evening")+(jiraDisplayName?", "+jiraDisplayName:"");document.querySelector("#clock").textContent=new Intl.DateTimeFormat(undefined,{weekday:"short",month:"short",day:"2-digit",hour:"numeric",minute:"2-digit"}).format(now)};
 /* @slot buttonsScript */
 /* @slot workspaceScript */
@@ -37,9 +36,7 @@ const selectPage = createNavigation({
 /* @slot userEnvironmentScript */
 /* @slot dashboardZoomScript */
 setTheme(savedState.theme);updateClock();window.setInterval(updateClock,1000);document.querySelector("#theme-toggle").addEventListener("click",()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark"));window.addEventListener("error",showError);window.addEventListener("unhandledrejection",showError);
-/* @slot hostMessagesScript */
-
-
-
 /* @slot settingsScript */
+/* @slot hostMessagesScript */
+vscode.postMessage({ type: "github.status" });
 vscode.postMessage({type:"shell.ready"})})();

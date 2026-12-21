@@ -22,6 +22,11 @@ function setup() {
     selectPage: (page: string) => page === "home" || page === "calendar",
     calendarController: { receive: () => calls.push("calendar") },
     jsonCalendarController: { receive: () => calls.push("sources") },
+    settingsController: {
+      receive: (message: { type: string }) =>
+        calls.push("settings:" + message.type),
+    },
+    githubController: { receive: () => calls.push("github") },
     homeController: {
       render: () => calls.push("home"),
       renderCalendarCards: () => calls.push("meetings"),
@@ -126,7 +131,7 @@ void describe("Host message routing", () => {
     ];
     for (const type of types) send({ type });
     send({ type: "confluence.unknown" });
-    assert.deepEqual(calls, types);
+    assert.deepEqual(calls, ["settings:confluence.state", ...types]);
   });
   void it("routes Jira reader events and ignores unrelated messages", () => {
     const { calls, send } = setup();
@@ -160,6 +165,27 @@ void describe("Host message routing", () => {
       "sources",
       "calendar",
       "calendar",
+    ]);
+  });
+  void it("shares connection state with Settings without forwarding board-only events", () => {
+    const { send, calls } = setup();
+    for (const type of [
+      "jira.state",
+      "jira.local.state",
+      "jira.filters",
+      "integration.error",
+      "ide.state",
+      "github.state",
+    ])
+      send({ type });
+    assert.deepEqual(calls, [
+      "settings:jira.state",
+      "jira.state",
+      "jira.local.state",
+      "jira.filters",
+      "settings:integration.error",
+      "settings:ide.state",
+      "github",
     ]);
   });
 });

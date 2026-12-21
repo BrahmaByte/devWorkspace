@@ -560,14 +560,14 @@ void describe("Webview shell", () => {
 
     assert.match(html, /id="jira-form"/);
     assert.match(html, /type:\s*"jira\.connect"/);
-    assert.match(html, /message\?\.type==="jira\.state"/);
+    assert.match(html, /message\.type\s*===\s*"jira\.state"/);
     assert.match(html, /function renderJira/);
     assert.match(html, /data-view="settings"/);
     assert.match(html, /class="settings-nav"/);
     assert.doesNotMatch(html, /id="jira-(?:pat|token)"/);
     assert.doesNotMatch(html, /Authorization|Bearer/);
     assert.match(html, /id="jira-settings-message"/);
-    assert.match(html, /message\?\.type==="integration\.error"/);
+    assert.match(html, /message\.type\s*===\s*"integration\.error"/);
     assert.match(html, /Connecting…/);
   });
 
