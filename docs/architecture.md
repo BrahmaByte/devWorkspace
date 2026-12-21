@@ -26,7 +26,7 @@ integrations or persistence work. Check those in the extension host with test da
 
 1. The VS Code entry point in `src/extension/extension.ts` creates one panel per window.
    Hidden webviews may be destroyed. Restore state on shell readiness.
-   It validates requests before delegating Calendar, Notes and GitHub operations to
+   It validates requests before delegating Calendar, Notes, GitHub and Workspace operations to
    `src/extension/requests/`. The feature handlers own operation-specific
    replies. The entry point owns shared refresh callbacks and error recovery.
 2. Define the message contract in `src/webview/protocol/messages.ts`. Validate all

@@ -8,10 +8,11 @@ import { runInNewContext } from "node:vm";
 import type { handleCalendarRequest } from "../../src/extension/requests/calendar";
 import type { createGitHubRequestHandler } from "../../src/extension/requests/github";
 import type { handleNotesRequest } from "../../src/extension/requests/notes";
+import type { createWorkspaceRequestHandler } from "../../src/extension/requests/workspace";
 import type { ExtensionResponse } from "../../src/webview/protocol/messages";
 
 function loadHandler(
-  file: "calendar" | "notes" | "github",
+  file: "calendar" | "notes" | "github" | "workspace",
   window: object = {},
 ) {
   const exports: Record<string, unknown> = {};
@@ -185,4 +186,48 @@ void it("keeps a pending GitHub operation serialized across a startup status rep
   await pending;
   await handler({ type: "github.refresh" }, post, sendWorkspace);
   assert.equal(refreshes, 2);
+});
+
+void it("keeps project folder authorization within the Workspace request handler", async () => {
+  const { createWorkspaceRequestHandler: create } = loadHandler("workspace", {
+    showOpenDialog: () => Promise.resolve([{ fsPath: "/projects/demo" }]),
+  }) as { createWorkspaceRequestHandler: typeof createWorkspaceRequestHandler };
+  type Services = Parameters<typeof create>[0];
+  const replies: ExtensionResponse[] = [];
+  const projects: string[] = [];
+  const handle = create({
+    workspaceService: {
+      createProject: (_name, path) => {
+        projects.push(path);
+        return Promise.resolve("project");
+      },
+      updateProject: () => Promise.reject(Error("Unexpected project update")),
+      deleteProject: () => Promise.reject(Error("Unexpected project deletion")),
+      createCommand: () => Promise.reject(Error("Unexpected command creation")),
+      deleteCommand: () => Promise.reject(Error("Unexpected command deletion")),
+    },
+    workspaceRepository: {} as Services["workspaceRepository"],
+    commandExecutionService: {} as Services["commandExecutionService"],
+    projectWorkspace: {} as Services["projectWorkspace"],
+    platform: {} as Services["platform"],
+    sendWorkspace: () => Promise.resolve(true),
+    sendIdeState: () => Promise.resolve(true),
+    sendHome: () => Promise.resolve(true),
+    post: (reply) => {
+      replies.push(reply);
+      return Promise.resolve(true);
+    },
+    isWorkspaceActive: () => true,
+  });
+  const project = {
+    type: "projects.create",
+    name: "Demo",
+    localPath: "/projects/demo",
+  } as const;
+  await assert.rejects(handle(project), /not selected/u);
+  await handle({ type: "projects.browse" });
+  assert.equal(replies[0]?.type, "projects.pathSelected");
+  await handle(project);
+  assert.deepEqual(projects, [project.localPath]);
+  await assert.rejects(handle(project), /not selected/u);
 });

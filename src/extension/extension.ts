@@ -1,6 +1,5 @@
 import { HolidayExclusions } from "../infrastructure/calendar/holidayExclusions";
 import * as vscode from "vscode";
-import { basename } from "node:path";
 
 import { NoteService } from "../application/services/noteService";
 import { CalendarService } from "../application/services/calendarService";
@@ -30,7 +29,6 @@ import {
   LocalSearchProvider,
   SearchService,
 } from "../application/services/searchService";
-import { SelectedPathAuthorizer } from "../application/services/pathAuthorizationService";
 import {
   connectionErrorMessage,
   shouldOfferProxySettings,
@@ -89,6 +87,7 @@ import { parseWebviewRequest } from "../webview/protocol/validation";
 
 import { createGitHubRequestHandler } from "./requests/github";
 import { handleCalendarRequest } from "./requests/calendar";
+import { createWorkspaceRequestHandler } from "./requests/workspace";
 import { handleNotesRequest } from "./requests/notes";
 
 const OPEN_COMMAND = "devdashboardv1.open";
@@ -316,8 +315,6 @@ export async function activate(
     };
     let noteQuery = "";
     let searchQuery = "";
-    let selectedCommandPath: string | undefined;
-    const selectedProjectPaths = new SelectedPathAuthorizer();
     const panel = vscode.window.createWebviewPanel(
       "devdashboardv1.main",
       "Work Deck",
@@ -662,6 +659,18 @@ export async function activate(
 
     const pendingCommentConfirmations = new Set<string>();
     const pendingJiraActions = new Set<string>();
+    const handleWorkspaceRequest = createWorkspaceRequestHandler({
+      workspaceService,
+      workspaceRepository,
+      commandExecutionService,
+      projectWorkspace,
+      platform,
+      sendWorkspace,
+      sendIdeState,
+      sendHome,
+      post: (response) => panel.webview.postMessage(response),
+      isWorkspaceActive: () => activePage === "workspace",
+    });
     const messageSubscription = panel.webview.onDidReceiveMessage(
       async (message: unknown) => {
         const parsed = parseWebviewRequest(message);
@@ -1351,112 +1360,20 @@ export async function activate(
               });
               return;
             case "workspace.refresh":
-              await sendWorkspace(true);
-              return;
             case "ide.configure":
-              await projectWorkspace.configure();
-              await sendIdeState();
-              return;
             case "ide.remove":
-              await projectWorkspace.remove(request.id);
-              await sendIdeState();
-              return;
-            case "projects.browse": {
-              const selected = await vscode.window.showOpenDialog({
-                canSelectFiles: false,
-                canSelectFolders: true,
-                canSelectMany: false,
-                openLabel: "Select project folder",
-              });
-              const folder = selected?.[0];
-              if (folder) {
-                selectedProjectPaths.authorize(folder.fsPath);
-                await panel.webview.postMessage({
-                  type: "projects.pathSelected",
-                  localPath: folder.fsPath,
-                  name: basename(folder.fsPath),
-                } satisfies ExtensionResponse);
-              }
-              return;
-            }
-            case "commands.browse": {
-              const selected = await vscode.window.showOpenDialog({
-                canSelectFiles: false,
-                canSelectFolders: true,
-                canSelectMany: false,
-                openLabel: "Select terminal folder",
-              });
-              const folder = selected?.[0];
-              if (folder) {
-                selectedCommandPath = folder.fsPath;
-                await panel.webview.postMessage({
-                  type: "commands.pathSelected",
-                  localPath: folder.fsPath,
-                } satisfies ExtensionResponse);
-              }
-              return;
-            }
+            case "projects.browse":
+            case "commands.browse":
             case "projects.create":
-              if (!selectedProjectPaths.consume(request.localPath))
-                throw new Error("Project path was not selected by the user.");
-              await workspaceService.createProject(
-                request.name,
-                request.localPath,
-              );
-              break;
             case "projects.update":
-              if (
-                workspaceRepository.getProject(request.id as string)
-                  ?.localPath !== request.localPath &&
-                !selectedProjectPaths.consume(request.localPath)
-              )
-                throw new Error("Project path was not selected by the user.");
-              await workspaceService.updateProject(
-                request.id as string,
-                request.name,
-                request.localPath,
-              );
-              break;
             case "projects.delete":
-              await workspaceService.deleteProject(request.id);
-              break;
             case "projects.terminal":
-              await commandExecutionService.openProjectTerminal(
-                request.id,
-                platform.defaultShell,
-              );
-              break;
-            case "projects.open": {
-              const project = workspaceRepository.getProject(request.id);
-              if (!project) throw new Error("Project was not found.");
-              if (activePage === "workspace" && vscode.workspace.isTrusted)
-                void sendWorkspace(project.id).catch(() => undefined);
-              await projectWorkspace.openProject(project.localPath);
-              return;
-            }
+            case "projects.open":
             case "commands.create":
-              if (
-                request.workingDirectory &&
-                request.workingDirectory !== selectedCommandPath
-              )
-                throw new Error("Command path was not selected by the user.");
-              await workspaceService.createCommand(
-                undefined,
-                request.name,
-                request.command,
-                platform.operatingSystem,
-                platform.defaultShell,
-                request.workingDirectory,
-                "always",
-              );
-              selectedCommandPath = undefined;
-              break;
             case "commands.delete":
-              await workspaceService.deleteCommand(request.id);
-              break;
             case "commands.execute":
-              await commandExecutionService.execute(request.id);
-              break;
+              await handleWorkspaceRequest(request);
+              return;
             case "environment.search": {
               const names = vscode.workspace.isTrusted
                 ? await userEnvironment.search(request.query)
