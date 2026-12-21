@@ -631,7 +631,7 @@ void describe("Webview shell", () => {
     );
     assert.match(
       html,
-      /querySelector\("#jira-reader-back"\).addEventListener\("click"/u,
+      /querySelector\("#jira-reader-back"\)\s*\.addEventListener\(\s*"click"/u,
     );
     assert.doesNotMatch(html, /id="jira-reader-close"/u);
     assert.match(html, /id="jira-comment-form"/u);

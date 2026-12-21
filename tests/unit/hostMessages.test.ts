@@ -29,6 +29,9 @@ function setup() {
     knowledgeController: {
       receive: (message: { type: string }) => calls.push(message.type),
     },
+    jiraReaderController: {
+      receive: (message: { type: string }) => calls.push(message.type),
+    },
     notesController: {
       receive: (message: { type: string }) => calls.push(message.type),
       cancelCreation: () => calls.push("cancel"),
@@ -98,6 +101,20 @@ void describe("Host message routing", () => {
     ];
     for (const type of types) send({ type });
     send({ type: "confluence.unknown" });
+    assert.deepEqual(calls, types);
+  });
+  void it("routes Jira reader events and ignores unrelated messages", () => {
+    const { calls, send } = setup();
+    const types = [
+      "jira.issue",
+      "jira.actions",
+      "jira.action.result",
+      "jira.comments",
+      "jira.comment.result",
+      "jira.viewer.error",
+    ];
+    for (const type of types) send({ type });
+    send({ type: "jira.unknown" });
     assert.deepEqual(calls, types);
   });
 });

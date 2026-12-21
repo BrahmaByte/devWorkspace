@@ -237,6 +237,32 @@ def capture(page, output, reference):
     page.locator("#jira-sync").click()
     assert page.evaluate("requests.at(-1)") == {"type":"jira.refresh"}
     assert page.locator("#jira-sync").is_disabled()
+    page.evaluate("""() => {
+      const send = data => window.dispatchEvent(new MessageEvent("message",{data}));
+      send({type:"jira.issue",issue:{key:"DEMO-1",summary:"Current issue",
+        status:"Open",descriptionHtml:"<p>Rich description</p>"}});
+      send({type:"jira.issue",issue:{key:"DEMO-2",summary:"Obsolete issue"}});
+      send({type:"jira.comments",issueKey:"DEMO-1",startAt:0,page:{comments:[{
+        id:"c1",author:"Demo",createdAt:"2026-01-01T00:00:00Z",html:"<p>First reply</p>"
+      }]}});
+      send({type:"jira.comments",issueKey:"DEMO-2",startAt:0,page:{comments:[]}});
+    }""")
+    assert page.locator("#jira-detail h3").inner_text() == "Current issue"
+    assert "Rich description" in page.locator("#jira-detail").inner_text()
+    assert "First reply" in page.locator("#jira-comments").inner_text()
+    comment = page.locator("#jira-comment-body")
+    comment.fill("Draft comment")
+    page.locator("#jira-comment-submit").click()
+    assert page.evaluate("requests.at(-1)") == {
+        "type":"jira.comment.add","issueKey":"DEMO-1","body":"Draft comment"
+    }
+    assert comment.is_disabled()
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+        data:{type:"jira.comment.result",issueKey:"DEMO-1",message:"Cancelled"}
+    }))""")
+    assert comment.is_enabled() and comment.input_value() == "Draft comment"
+    page.locator("#jira-reader-back").click()
+    assert not page.locator("#jira-reader").is_visible()
     page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
       data:{type:"shell.state",page:"knowledge",platform:"Test"}
     }))""")

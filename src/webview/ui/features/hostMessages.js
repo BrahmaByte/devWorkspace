@@ -32,10 +32,12 @@ function receiveHostMessage(message) {
       if (Array.isArray(message.state?.issues)) renderJira(message.state);
       break;
     case "jira.issue":
-      if (!message.issue) return;
-      if (!jiraReaderKey) openJiraIssue(message.issue.key);
-      if (message.issue.key === jiraReaderKey && jiraDialog.open)
-        renderJiraIssue(message.issue);
+    case "jira.actions":
+    case "jira.action.result":
+    case "jira.comments":
+    case "jira.comment.result":
+    case "jira.viewer.error":
+      jiraReaderController.receive(message);
       break;
     case "workspace.upstream":
       workspaceController.updateUpstream(message);

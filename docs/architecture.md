@@ -95,11 +95,14 @@ in `ui/main.js` determines initialization order.
   takes DOM nodes for badges so Search and Settings can render rows without
   accessing project state.
 - For Jira, change board rendering in `features/jira.js`, details in
-  `jiraDetail.js` and form handlers in `jiraActions.js`.
+  `jiraDetail.js` and form handlers in `jiraActions.js`. The issue reader
+  keeps its active issue, comment drafts and pending workflow actions in
+  `jiraReader/`. Check the issue key before applying a response to the dialog.
 - For Calendar, use `features/calendar.js` as an index of the view,
   navigation, notice and editor files.
 - For Knowledge, start in `features/knowledgeReader/messages.js` for incoming
-  responses or `actions.js` for search and connection events. Changes to
+  responses or `actions.js` for search and connection events. Notes opens
+  bookmarks through `knowledgeController.requestFocusReader`. Changes to
   `richContent.js` also affect Jira. Keep the element and media allowlists
   aligned with the extension's sanitizer.
 - For navigation, `features/navigation.js` owns the current page, the Search
@@ -115,7 +118,7 @@ in `ui/main.js` determines initialization order.
 - For onboarding and release highlights, edit `features/walkthrough/steps.js`.
   Navigation and focus restoration live in the adjacent `controller.js`.
 
-Calendar, Knowledge, Notes and Walkthrough use single-level `/* @part name */`
+Calendar, the Jira reader, Knowledge, Notes and Walkthrough use single-level `/* @part name */`
 directives. Add the file in the matching feature directory and insert its
 directive where the code should run. Build and lint both use
 `scripts/webview-source.mjs` to expand parts in order. Parts share scope,
