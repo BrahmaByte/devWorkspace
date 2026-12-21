@@ -214,11 +214,6 @@ void describe("Webview shell", () => {
   });
   void it("accepts the slim Home payload and preserves the separate current Jira task", () => {
     const html = createWebviewHtml("vscode-webview://test");
-    assert.ok(
-      html.includes(
-        "Array.isArray(message.state.stickyNotes)&&Array.isArray(message.state.urlGroups)&&Array.isArray(message.state.developerApplications)",
-      ),
-    );
     assert.doesNotMatch(
       html,
       /message\.state\.(favouriteProjects|recentResources|quickCommands|currentProject)/u,
@@ -360,7 +355,6 @@ void describe("Webview shell", () => {
       /Current project|Quick actions|Favourite projects|Recent resources/,
     );
     assert.doesNotMatch(homeMarkup, /id="global-search"/);
-    assert.match(html, /message\?\.type==="home\.state"/);
     assert.match(html, /renderHome\s*=/);
     assert.doesNotMatch(
       html,
@@ -495,7 +489,6 @@ void describe("Webview shell", () => {
 
     for (const id of ["project-form", "command-form", "environment-search"])
       assert.match(html, new RegExp(`id="${id}"`));
-    assert.match(html, /message\?\.type==="workspace\.state"/);
     assert.match(html, /type:\s*"commands\.execute"/);
     assert.match(html, /aria-label="Save command" title="Save command"/);
     assert.match(
@@ -508,7 +501,6 @@ void describe("Webview shell", () => {
       /id="command-browse"[^>]*aria-label="Browse for terminal folder"/,
     );
     assert.match(html, /type:\s*"commands\.browse"/);
-    assert.match(html, /message\?\.type==="commands\.pathSelected"/);
     assert.match(html, /project\.gitBranch/);
     assert.match(html, /className\s*=\s*"git-branch"/);
     assert.match(

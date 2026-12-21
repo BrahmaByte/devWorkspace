@@ -136,9 +136,20 @@ def capture(page, output, reference):
     page.get_by_role("button", name="Edit project", exact=True).click()
     assert page.locator("#project-path").input_value() == "/example"
     page.locator("#project-name").fill("Renamed")
+    page.evaluate("""() => {
+      const send = data => window.dispatchEvent(new MessageEvent("message", {data}));
+      send({type:"projects.pathSelected",name:"Suggested",localPath:"/selected"});
+      send({type:"commands.pathSelected",localPath:"/terminal"});
+      send({type:"commands.pathSelected",localPath:42});
+      send({type:"workspace.state",projects:[],commands:[]});
+    }""")
+    assert page.locator("#project-name").input_value() == "Renamed"
+    assert page.locator("#project-name").evaluate("el => el === document.activeElement")
+    assert page.locator("#command-directory").input_value() == "/terminal"
+    assert "2 incoming commits" in upstream.inner_text()
     page.locator("#project-form button[type=submit]").click()
     assert page.evaluate("requests.at(-1)") == {
-        "type":"projects.update", "id":"demo", "name":"Renamed", "localPath":"/example"
+        "type":"projects.update", "id":"demo", "name":"Renamed", "localPath":"/selected"
     }
     page.locator("#project-fetch").click()
     assert page.evaluate("requests.at(-1).type") == "workspace.refresh"

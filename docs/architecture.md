@@ -84,6 +84,16 @@ dialogs still live in `index.html`. Match a template placeholder to its
 `asset()` call in `src/webview/app/shell.ts`. The corresponding script slot
 in `ui/main.js` determines initialization order.
 
+- For messages coordinated by the shell, start in `features/hostMessages.js`.
+  The switch lists the events that the shell forwards to each feature. When
+  adding a Notes event, update both this list and the Notes handler. Exercise
+  the route in `tests/unit/hostMessages.test.ts`. Some features still listen
+  directly for their own events, so check for existing consumers before
+  moving a handler.
+- For projects and commands, `features/workspace.js` owns folder selections,
+  Git badges and the current fetch revision. Its shared `workspaceItem` helper
+  takes DOM nodes for badges so Search and Settings can render rows without
+  accessing project state.
 - For Jira, change board rendering in `features/jira.js`, details in
   `jiraDetail.js` and form handlers in `jiraActions.js`.
 - For Calendar, use `features/calendar.js` as an index of the view,

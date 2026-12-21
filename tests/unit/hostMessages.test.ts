@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { Script } from "node:vm";
+
+import { asset } from "../../src/webview/app/assets";
+
+function setup() {
+  const calls: string[] = [];
+  let dispatch: ((event: { data: unknown }) => void) | undefined;
+  const status = { textContent: "", dataset: { error: "" } };
+  new Script(asset("features/hostMessages.js")).runInNewContext({
+    window: {
+      addEventListener(
+        type: string,
+        handler: (event: { data: unknown }) => void,
+      ) {
+        assert.equal(type, "message");
+        dispatch = handler;
+      },
+    },
+    status,
+    selectPage: (page: string) => page === "home",
+    renderHome: () => calls.push("home"),
+    workspaceController: {
+      render: () => calls.push("workspace"),
+      selectCommandPath: () => calls.push("command"),
+      selectProjectPath: () => calls.push("project"),
+    },
+    notesController: {
+      receive: (message: { type: string }) => calls.push(message.type),
+      cancelCreation: () => calls.push("cancel"),
+    },
+    showError: () => calls.push("error"),
+  });
+  assert.ok(dispatch);
+  const handler = dispatch;
+  return { calls, status, send: (data: unknown) => handler({ data }) };
+}
+
+void describe("Host message routing", () => {
+  void it("accepts slim Home and complete Workspace payloads only", () => {
+    const { calls, send } = setup();
+    const home = { stickyNotes: [], urlGroups: [], developerApplications: [] };
+    send({ type: "home.state", state: { ...home, urlGroups: null } });
+    send({ type: "workspace.state", projects: [], commands: [] });
+    assert.deepEqual(calls, []);
+    send({ type: "home.state", state: home });
+    send({
+      type: "workspace.state",
+      projects: [],
+      commands: [],
+      environmentProfiles: [],
+    });
+    send({ type: "commands.pathSelected", localPath: "/terminal" });
+    send({
+      type: "projects.pathSelected",
+      localPath: "/project",
+      name: "Demo",
+    });
+    assert.deepEqual(calls, ["home", "workspace", "command", "project"]);
+  });
+
+  void it("ignores unknown events and invalid navigation without clearing status", () => {
+    const { calls, status, send } = setup();
+    send({ type: "shell.state", page: "home", platform: "Test" });
+    send({ type: "shell.state", page: "unknown", platform: "Other" });
+    send(null);
+    send({ type: "notes.unknown" });
+    send({ type: "constructor" });
+    assert.equal(status.textContent, "Ready · Test");
+    assert.deepEqual(calls, []);
+  });
+
+  void it("routes note acknowledgements and resets draft creation on protocol errors", () => {
+    const { calls, send } = setup();
+    const types = [
+      "notes.created",
+      "notes.state",
+      "notes.saved",
+      "notes.saveFailed",
+    ];
+    for (const type of types) send({ type });
+    send({ type: "protocol.error" });
+    assert.deepEqual(calls, [...types, "cancel", "error"]);
+  });
+});
