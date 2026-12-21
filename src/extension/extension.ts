@@ -539,10 +539,16 @@ export async function activate(
       } satisfies ExtensionResponse);
     };
     let latestHomeRequest = 0;
+    let latestRecentRefresh = 0;
     let deliveredRevision: string | undefined;
     const sendHome = async (refreshRecent = false): Promise<boolean> => {
-      const request = ++latestHomeRequest;
+      const refresh = refreshRecent ? ++latestRecentRefresh : undefined;
+      let request = refreshRecent ? latestHomeRequest : ++latestHomeRequest;
       const recent = await jiraService.getRecentIssues(refreshRecent);
+      if (refresh !== undefined) {
+        if (panelDisposed || refresh !== latestRecentRefresh) return false;
+        request = ++latestHomeRequest;
+      }
       if (panelDisposed || request !== latestHomeRequest) return false;
       const state = homeService.getState();
       const developerApplications = await Promise.all(

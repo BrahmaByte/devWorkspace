@@ -371,6 +371,7 @@ void it("publishes only the newest Home snapshot when icon reads finish out of o
       .replace(" satisfies ExtensionResponse", ""),
     {
       latestHomeRequest: 0,
+      latestRecentRefresh: 0,
       panelDisposed: false,
       jiraService: { getRecentIssues: () => ({ issues: [] }) },
       homeService: {
@@ -446,4 +447,47 @@ void it("delivers a database revision already loaded by a disposed panel", async
   await run();
   assert.equal(deliveries, 1);
   assert.equal(context.deliveredRevision, "new");
+});
+
+void it("publishes fresh Jira tasks after a local Home update during sync", async () => {
+  const source = readFileSync("src/extension/extension.ts", "utf8");
+  const home = source.match(
+    /const sendHome = ([\s\S]*?);\n {4}let calendarRefreshPending/u,
+  )?.[1];
+  assert.ok(home);
+  let finish!: (result: { issues: { key: string }[] }) => void;
+  const posts: unknown[] = [];
+  const send = runInNewContext(
+    home
+      .replace(": Promise<boolean>", "")
+      .replace(" satisfies ExtensionResponse", ""),
+    {
+      latestHomeRequest: 0,
+      latestRecentRefresh: 0,
+      panelDisposed: false,
+      jiraService: {
+        getRecentIssues: (refresh: boolean) =>
+          refresh
+            ? new Promise((resolve) => {
+                finish = resolve;
+              })
+            : { issues: [] },
+      },
+      homeService: { getState: () => ({ developerApplications: [] }) },
+      calendarCards: () => ({}),
+      panel: {
+        webview: {
+          postMessage: (message: { state: { recentJiraIssues: unknown } }) => {
+            posts.push(message.state.recentJiraIssues);
+            return true;
+          },
+        },
+      },
+    },
+  ) as (refresh?: boolean) => Promise<boolean>;
+  const sync = send(true);
+  assert.equal(await send(), true);
+  finish({ issues: [{ key: "DEMO-1" }] });
+  assert.equal(await sync, true);
+  assert.deepEqual(posts, [[], [{ key: "DEMO-1" }]]);
 });
