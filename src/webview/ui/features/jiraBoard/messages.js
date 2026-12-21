@@ -35,9 +35,7 @@ function receive(message) {
     jiraBoardSelections = {};
     document.querySelector("#jira-board-search").value = "";
     document.querySelector("#jira-filter-count").textContent = "";
-    const home = document.querySelector("#home-jira");
-    home.replaceChildren();
-    homeEmpty(home, "Connect Jira from Settings to load recent work.");
+    homeController.clearRecentJira();
   }
   receiveSavedFilters(message);
   receiveJiraQuery(message.state);

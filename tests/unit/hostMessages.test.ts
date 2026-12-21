@@ -20,7 +20,11 @@ function setup() {
     },
     status,
     selectPage: (page: string) => page === "home",
-    renderHome: () => calls.push("home"),
+    homeController: {
+      render: () => calls.push("home"),
+      renderCalendarCards: () => calls.push("meetings"),
+      finishUrlGroupEdit: () => calls.push("urls"),
+    },
     workspaceController: {
       render: () => calls.push("workspace"),
       selectCommandPath: () => calls.push("command"),
@@ -67,6 +71,16 @@ void describe("Host message routing", () => {
       name: "Demo",
     });
     assert.deepEqual(calls, ["home", "workspace", "command", "project"]);
+  });
+
+  void it("keeps partial meeting refreshes and URL save acknowledgements independent", () => {
+    const { calls, send } = setup();
+    send({ type: "home.meetings" });
+    send({ type: "home.meetings", state: { meetings: [] } });
+    send({ type: "error", message: "Save failed" });
+    assert.deepEqual(calls, ["meetings"]);
+    send({ type: "urls.saved" });
+    assert.deepEqual(calls, ["meetings", "urls"]);
   });
 
   void it("ignores unknown events and invalid navigation without clearing status", () => {

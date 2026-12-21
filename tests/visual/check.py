@@ -116,6 +116,22 @@ def capture(page, output, reference):
     }))""")
     page.locator(".url-group-name").click()
     assert page.evaluate("requests.at(-1)") == {"type": "urls.openAll", "id": "docs"}
+    page.get_by_role("button", name="Edit Docs", exact=True).click()
+    group_name = page.locator("#url-group-name")
+    group_name.fill("Updated docs")
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"home.meetings",state:{meetings:[],todaySchedule:[]}}
+    }))""")
+    assert group_name.input_value() == "Updated docs"
+    page.get_by_role("button", name="Save URL group", exact=True).click()
+    assert page.evaluate("requests.at(-1)") == {
+        "type":"urls.update","id":"docs","name":"Updated docs","urls":["https://example.test"]
+    }
+    assert group_name.is_visible()
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"urls.saved"}
+    }))""")
+    assert not group_name.is_visible()
     page.get_by_role("button", name="Launch Editor", exact=True).click()
     assert page.evaluate("requests.at(-1)") == {"type": "apps.launch", "id": "editor"}
     # Changing the workspace invalidates results from a previous fetch.

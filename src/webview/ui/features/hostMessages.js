@@ -8,8 +8,11 @@ function receiveHostMessage(message) {
         status.dataset.error = "false";
       }
       break;
+    case "urls.saved":
+      homeController.finishUrlGroupEdit();
+      break;
     case "home.meetings":
-      if (message.state) renderCalendarCards(message.state);
+      if (message.state) homeController.renderCalendarCards(message.state);
       break;
     case "home.state":
       if (
@@ -18,7 +21,7 @@ function receiveHostMessage(message) {
         Array.isArray(message.state.urlGroups) &&
         Array.isArray(message.state.developerApplications)
       )
-        renderHome(message.state);
+        homeController.render(message.state);
       break;
     case "confluence.state":
     case "confluence.reloadDocuments":
