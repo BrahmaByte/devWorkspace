@@ -1,4 +1,4 @@
-(() => {
+const jsonCalendarController = (() => {
   const card = createSettingsCard(
     "Local JSON calendars",
     "Import a read-only calendar from a local JSON file. Refresh it to load changes.",
@@ -99,13 +99,13 @@
       list.append(empty);
     }
   };
-  window.addEventListener("message", (event) => {
-    const incoming = event.data;
+  function receive(incoming) {
     if (incoming?.type === "calendar.sources") {
       render(incoming.sources || []);
       status.dataset.error = String(Boolean(incoming.error));
       status.textContent = incoming.message || "";
     } else if (["calendar.state", "calendar.saved"].includes(incoming?.type))
       render(incoming.state.sources || []);
-  });
+  }
+  return { receive };
 })();

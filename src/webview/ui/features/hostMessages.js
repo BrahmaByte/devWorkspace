@@ -4,9 +4,23 @@ function receiveHostMessage(message) {
   switch (message?.type) {
     case "shell.state":
       if (selectPage(message.page)) {
+        if (message.page === "calendar") calendarController.receive(message);
         status.textContent = "Ready · " + message.platform;
         status.dataset.error = "false";
       }
+      break;
+    case "calendar.state":
+    case "calendar.saved":
+      if (!message.state) return;
+      calendarController.receive(message);
+      jsonCalendarController.receive(message);
+      break;
+    case "calendar.sources":
+      jsonCalendarController.receive(message);
+      break;
+    case "calendar.invalidated":
+    case "calendar.error":
+      calendarController.receive(message);
       break;
     case "urls.saved":
       homeController.finishUrlGroupEdit();
@@ -72,6 +86,7 @@ function receiveHostMessage(message) {
       break;
     case "protocol.error":
       notesController.cancelCreation();
+      calendarController.receive(message);
       jiraBoardController.receive(message);
       showError();
       break;

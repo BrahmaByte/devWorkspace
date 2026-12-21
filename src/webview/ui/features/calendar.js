@@ -1,4 +1,4 @@
-(() => {
+const calendarController = (() => {
   const root = document.querySelector('[data-view="calendar"]'),
     body = root.querySelector("#calendar-body"),
     form = root.querySelector("#calendar-form"),
@@ -156,8 +156,7 @@
   /* @part planner */
   /* @part forms */
   /* @part navigation */
-  window.addEventListener("message", (event) => {
-    const incoming = event.data;
+  function receive(incoming) {
     if (
       incoming?.type === "calendar.invalidated" ||
       (incoming?.type === "shell.state" && incoming.page === "calendar")
@@ -222,6 +221,7 @@
     } else if (incoming.type === "calendar.saved")
       loadYear(selected.getFullYear());
     render();
-  });
+  }
   reset();
+  return { receive };
 })();

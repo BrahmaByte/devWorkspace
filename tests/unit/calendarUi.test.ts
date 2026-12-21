@@ -109,25 +109,31 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
       selector === "[data-calendar-view]" ? views : [],
   };
   const requests: { type: string; year: number; entry?: unknown }[] = [];
-  let onMessage: (event: { data: unknown }) => void = () => {};
-  runInNewContext(calendarScript, {
-    document: { querySelector: () => root, createElement: () => new Element() },
-    savedState: {},
-    vscode: {
-      setState() {},
-      postMessage: (request: { type: string; year: number; entry?: unknown }) =>
-        requests.push(request),
+  const receive = runInNewContext(
+    calendarScript + "\ncalendarController.receive;",
+    {
+      document: {
+        querySelector: () => root,
+        createElement: () => new Element(),
+      },
+      savedState: {},
+      vscode: {
+        setState() {},
+        postMessage: (request: {
+          type: string;
+          year: number;
+          entry?: unknown;
+        }) => requests.push(request),
+      },
+      iconButton: (_icon: string, _title: string, action: () => void) => {
+        const button = new Element();
+        button.addEventListener("click", action);
+        return button;
+      },
+      window: { addEventListener: () => {} },
     },
-    iconButton: (_icon: string, _title: string, action: () => void) => {
-      const button = new Element();
-      button.addEventListener("click", action);
-      return button;
-    },
-    window: {
-      addEventListener: (_name: string, handler: typeof onMessage) =>
-        (onMessage = handler),
-    },
-  });
+  ) as (message: unknown) => void;
+  const onMessage = ({ data }: { data: unknown }) => receive(data);
   assert.equal(get("#calendar-filter-panel").children[0]?.children.length, 4);
   onMessage({ data: { type: "shell.state", page: "calendar" } });
   const year = requests.find(

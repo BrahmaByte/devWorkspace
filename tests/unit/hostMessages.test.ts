@@ -19,7 +19,9 @@ function setup() {
       },
     },
     status,
-    selectPage: (page: string) => page === "home",
+    selectPage: (page: string) => page === "home" || page === "calendar",
+    calendarController: { receive: () => calls.push("calendar") },
+    jsonCalendarController: { receive: () => calls.push("sources") },
     homeController: {
       render: () => calls.push("home"),
       renderCalendarCards: () => calls.push("meetings"),
@@ -104,7 +106,13 @@ void describe("Host message routing", () => {
     ];
     for (const type of types) send({ type });
     send({ type: "protocol.error" });
-    assert.deepEqual(calls, [...types, "cancel", "protocol.error", "error"]);
+    assert.deepEqual(calls, [
+      ...types,
+      "cancel",
+      "calendar",
+      "protocol.error",
+      "error",
+    ]);
   });
   void it("routes Confluence reader events and ignores unrelated messages", () => {
     const { calls, send } = setup();
@@ -133,5 +141,25 @@ void describe("Host message routing", () => {
     for (const type of types) send({ type });
     send({ type: "jira.unknown" });
     assert.deepEqual(calls, types);
+  });
+  void it("routes calendar activation, shared state, and source-only updates", () => {
+    const { send, calls } = setup();
+    send({ type: "shell.state", page: "calendar" });
+    send({ type: "calendar.sources", sources: [] });
+    send({ type: "calendar.saved" });
+    assert.deepEqual(calls, ["calendar", "sources"]);
+    calls.length = 0;
+    send({ type: "calendar.state", state: {} });
+    send({ type: "calendar.saved", state: {} });
+    send({ type: "calendar.invalidated" });
+    send({ type: "calendar.error" });
+    assert.deepEqual(calls, [
+      "calendar",
+      "sources",
+      "calendar",
+      "sources",
+      "calendar",
+      "calendar",
+    ]);
   });
 });

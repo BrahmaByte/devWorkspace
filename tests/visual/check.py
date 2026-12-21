@@ -236,6 +236,15 @@ def capture(page, output, reference):
     page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
         data:{type:"shell.state", page:"calendar", platform:"Test"}
     }))""")
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"calendar.sources",sources:[
+        {id:"file",format:"json",name:"Office days",holidays:true,color:"#3378e6"},
+        {id:"other",format:"ics",name:"Remote"}
+      ]}
+    }))""")
+    assert page.locator(".json-source-row strong").all_text_contents() == ["Office days"]
+    assert "Yearly holidays" in page.locator(".json-source-row small").text_content()
+    assert page.locator('[data-view="calendar"]').is_visible()
     for view in ("year", "month", "day", "week"):
         control = page.locator(f'[data-calendar-view="{view}"]')
         control.click()
