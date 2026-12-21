@@ -49,6 +49,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Audit production dependencies
+        if: matrix.platform == 'linux'
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Verify runner target
         run: node scripts/verify-release-target.mjs ${{ matrix.platform }} ${{ matrix.arch }}
 
