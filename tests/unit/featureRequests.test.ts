@@ -6,10 +6,14 @@ import { it } from "node:test";
 import { runInNewContext } from "node:vm";
 
 import type { handleCalendarRequest } from "../../src/extension/requests/calendar";
+import type { createGitHubRequestHandler } from "../../src/extension/requests/github";
 import type { handleNotesRequest } from "../../src/extension/requests/notes";
 import type { ExtensionResponse } from "../../src/webview/protocol/messages";
 
-function loadHandler(file: "calendar" | "notes", window: object = {}) {
+function loadHandler(
+  file: "calendar" | "notes" | "github",
+  window: object = {},
+) {
   const exports: Record<string, unknown> = {};
   const filename = resolve(`dist/src/extension/requests/${file}.js`);
   const load = createRequire(filename);
@@ -127,4 +131,58 @@ void it("acknowledges note creation before refreshing and keeps failed drafts co
       failed.type === "notes.createFailed",
   );
   assert.equal(failed.requestId, "second");
+});
+
+void it("keeps a pending GitHub operation serialized across a startup status reply", async () => {
+  const { createGitHubRequestHandler: create } = loadHandler("github") as {
+    createGitHubRequestHandler: typeof createGitHubRequestHandler;
+  };
+  const state = {
+    connected: true,
+    login: "demo",
+    organizations: [],
+    owner: "",
+    repositories: [],
+    hasMore: false,
+    hasMoreOrganizations: false,
+    message: "",
+  };
+  let resolveRefresh!: (value: typeof state) => void;
+  const refresh = new Promise<typeof state>((finish) => {
+    resolveRefresh = finish;
+  });
+  let refreshes = 0;
+  const handler = create({
+    githubService: {
+      state: (message = "") => Promise.resolve({ ...state, message }),
+      connect: () => Promise.reject(Error("Unexpected connection")),
+      disconnect: () => Promise.reject(Error("Unexpected disconnect")),
+      refresh: () => {
+        refreshes++;
+        return refresh;
+      },
+      discoverMore: () => Promise.reject(Error("Unexpected discovery")),
+      browse: () => Promise.reject(Error("Unexpected browse")),
+      repository: () => Promise.reject(Error("Unexpected repository lookup")),
+    },
+    githubClone: { clone: () => Promise.reject(Error("Unexpected clone")) },
+    hasProject: () => false,
+    createProject: () => Promise.reject(Error("Unexpected project creation")),
+  });
+  const replies: ExtensionResponse[] = [];
+  const post = (reply: ExtensionResponse) => {
+    replies.push(reply);
+    return Promise.resolve(true);
+  };
+  const sendWorkspace = () => Promise.resolve(true);
+  const pending = handler({ type: "github.refresh" }, post, sendWorkspace);
+  await handler({ type: "github.status" }, post, sendWorkspace);
+  const initial = replies.at(-1);
+  assert.ok(initial?.type === "github.state" && initial.statusOnly);
+  await handler({ type: "github.refresh" }, post, sendWorkspace);
+  assert.equal(refreshes, 1);
+  resolveRefresh(state);
+  await pending;
+  await handler({ type: "github.refresh" }, post, sendWorkspace);
+  assert.equal(refreshes, 2);
 });

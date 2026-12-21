@@ -147,6 +147,7 @@ const githubController = (() => {
   filter.addEventListener("input", renderList);
   function receive(incoming) {
     if (incoming?.type !== "github.state") return;
+    if (pending && incoming.statusOnly) return;
     lock(false);
     if (
       !Array.isArray(incoming.state?.repositories) ||

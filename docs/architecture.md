@@ -26,7 +26,7 @@ integrations or persistence work. Check those in the extension host with test da
 
 1. The VS Code entry point in `src/extension/extension.ts` creates one panel per window.
    Hidden webviews may be destroyed. Restore state on shell readiness.
-   It validates requests before delegating Calendar and Notes operations to
+   It validates requests before delegating Calendar, Notes and GitHub operations to
    `src/extension/requests/`. The feature handlers own operation-specific
    replies. The entry point owns shared refresh callbacks and error recovery.
 2. Define the message contract in `src/webview/protocol/messages.ts`. Validate all
@@ -74,6 +74,7 @@ shell. The Settings controller handles IDE lists and Jira and Confluence
 connection messages. The GitHub controller in `features/github.js` handles
 repository and connection state. Request GitHub status only after the host
 message listener is registered.
+An initial GitHub status reply cannot complete a pending repository operation.
 
 For an action with an icon and text, use `createButton` from
 `components/buttons.js` and pass an accessible label, text, icon name,

@@ -210,6 +210,10 @@ def capture(page, output, reference):
     assert page.evaluate("requests.at(-1)") == {"type":"github.clone", "id":"repo"}
     assert clone.is_disabled()
     page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"github.state",statusOnly:true,state:{connected:false,repositories:[],organizations:[]}}
+    }))""")
+    assert clone.is_disabled()
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
       data:{type:"github.state",state:{}}
     }))""")
     assert clone.is_enabled()

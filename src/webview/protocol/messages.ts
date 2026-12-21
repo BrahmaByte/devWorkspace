@@ -271,7 +271,11 @@ export interface RequestCorrelation {
 
 export type ExtensionResponse =
   | { readonly type: "calendar.invalidated" }
-  | { readonly type: "github.state"; readonly state: GitHubState }
+  | {
+      readonly type: "github.state";
+      readonly state: GitHubState;
+      readonly statusOnly?: true;
+    }
   | {
       readonly type: "calendar.state" | "calendar.saved";
       readonly correlation?: RequestCorrelation;
