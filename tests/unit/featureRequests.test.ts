@@ -288,6 +288,7 @@ void it("runs startup Git probes only for the active Workspace page", async () =
       {
         activePage,
         webviewReady: false,
+        deliveredRevision: undefined,
         database: { refresh() {} },
         jsonCalendars: { loadSaved() {}, sources: () => [] },
         panel: { webview: { postMessage() {} } },
@@ -353,4 +354,96 @@ void it("skips hidden calendar polls and discards results after disposal", async
   await pending;
   assert.equal(posts, 0);
   assert.equal(context.calendarRefreshPending, false);
+});
+
+void it("publishes only the newest Home snapshot when icon reads finish out of order", async () => {
+  const source = readFileSync("src/extension/extension.ts", "utf8");
+  const home = source.match(
+    /const sendHome = ([\s\S]*?);\n {4}let calendarRefreshPending/u,
+  )?.[1];
+  assert.ok(home);
+  let finish!: (icon: string) => void;
+  let applications = [{ id: "app" }];
+  const posts: unknown[] = [];
+  const send = runInNewContext(
+    home
+      .replace(": Promise<boolean>", "")
+      .replace(" satisfies ExtensionResponse", ""),
+    {
+      latestHomeRequest: 0,
+      panelDisposed: false,
+      jiraService: { getRecentIssues: () => ({ issues: [] }) },
+      homeService: {
+        getState: () => ({ developerApplications: applications }),
+      },
+      developerApplicationService: { getIconSource: () => "app" },
+      developerApplicationIcons: {
+        getIcon: () =>
+          new Promise<string>((resolve) => {
+            finish = resolve;
+          }),
+      },
+      calendarCards: () => ({}),
+      panel: {
+        webview: {
+          postMessage: (message: unknown) => {
+            posts.push(message);
+            return true;
+          },
+        },
+      },
+    },
+  ) as () => Promise<boolean>;
+  const stale = send();
+  await Promise.resolve();
+  applications = [];
+  assert.equal(await send(), true);
+  finish("icon");
+  assert.equal(await stale, false);
+  assert.equal(posts.length, 1);
+});
+
+void it("delivers a database revision already loaded by a disposed panel", async () => {
+  const source = readFileSync("src/extension/extension.ts", "utf8");
+  const refresh = source.match(
+    /const refreshWindow = ([\s\S]*?);\n {4}const focusSubscription/u,
+  )?.[1];
+  assert.ok(refresh);
+  let reads = 0;
+  let deliveries = 0;
+  const context = {
+    panelDisposed: true,
+    webviewReady: true,
+    panel: { visible: true },
+    database: {
+      currentRevision: "new",
+      refresh: () => {
+        reads++;
+        return false;
+      },
+    },
+    deliveredRevision: "old",
+    activePage: "home",
+    noteQuery: "",
+    jsonCalendars: { syncExclusions: () => false },
+    sendNotes() {},
+    sendHome: () => {
+      deliveries++;
+      return true;
+    },
+    sendCalendarCards() {},
+  };
+  const run = runInNewContext(
+    refresh
+      .replace(": Promise<void>", "")
+      .replace(" satisfies ExtensionResponse", ""),
+    context,
+  ) as () => Promise<void>;
+  await run();
+  assert.equal(reads, 0);
+  context.panelDisposed = false;
+  await run();
+  await run();
+  assert.equal(deliveries, 1);
+  assert.equal(context.deliveredRevision, "new");
 });

@@ -593,3 +593,19 @@ void it("waits for longer operations without stealing the lock or replaying edit
   assert.equal(calls, 1);
   database.close();
 });
+
+void it("recovers a database lock belonging to a dead process", async () => {
+  const { database, filePath } = await createDatabase();
+  const lock = filePath + ".lock";
+  await mkdir(lock);
+  await writeFile(
+    join(lock, "owner-2147483647-00000000-0000-4000-8000-000000000001"),
+    "",
+  );
+  let writes = 0;
+  await database.write(() => {
+    writes++;
+  });
+  assert.equal(writes, 1);
+  database.close();
+});

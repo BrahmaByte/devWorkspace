@@ -38,6 +38,11 @@ integrations or persistence work. Check those in the extension host with test da
    cross-window refresh, snapshot and conflict semantics.
    On window focus, refresh database-backed views when the database revision
    changes. Git badges and Home's schedule still refresh independently.
+   A webview tracks the database revision it received. A separate panel
+   refreshing the shared database cannot consume that webview's update.
+   Database locks with a verifiably dead process owner can be recovered.
+   Empty legacy locks and owners whose liveness cannot be verified still
+   require manual recovery with all Work Deck windows closed.
    Startup loads project Git badges only when Workspace is the active page.
    Opening Workspace later loads them through the normal navigation handler.
    Imported calendars poll while the dashboard is visible and reload when the

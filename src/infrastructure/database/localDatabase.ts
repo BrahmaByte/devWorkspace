@@ -44,12 +44,35 @@ function restoreGeneration(bytes: Uint8Array | undefined): number {
 
 export class DatabaseWriteConflict extends Error {}
 
+async function removeDeadLockOwner(lock: string): Promise<void> {
+  const entries = await readdir(lock).catch(() => []);
+  if (entries.length !== 1) return;
+  const owner = entries[0]!;
+  const pid = Number(/^owner-(\d+)-[a-f0-9-]{36}$/u.exec(owner)?.[1]);
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid > 0x7fffffff) return;
+  try {
+    process.kill(pid, 0);
+    return;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") return;
+  }
+  // Only the contender that removes this exact owner may remove the directory.
+  if (
+    await unlink(join(lock, owner)).then(
+      () => true,
+      () => false,
+    )
+  )
+    await rmdir(lock);
+}
+
 async function withWriteLock<T>(
   path: string,
   operation: () => Promise<T>,
 ): Promise<T> {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const lock = path + ".lock";
+  const owner = join(lock, `owner-${process.pid}-${randomUUID()}`);
   const deadline = Date.now() + 10_000;
   let backoff = 20;
   for (;;) {
@@ -58,6 +81,7 @@ async function withWriteLock<T>(
       break;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      await removeDeadLockOwner(lock);
       if (Date.now() >= deadline)
         throw new DatabaseWriteConflict(
           "Work Deck database is locked. Close other windows and retry.",
@@ -67,8 +91,15 @@ async function withWriteLock<T>(
     }
   }
   try {
+    await (await open(owner, "wx", 0o600)).close();
+  } catch (error) {
+    await rmdir(lock).catch(() => undefined);
+    throw error;
+  }
+  try {
     return await operation();
   } finally {
+    await unlink(owner);
     await rmdir(lock);
   }
 }
@@ -144,6 +175,9 @@ export class LocalDatabase {
   private writes: Promise<void> = Promise.resolve();
   private restoring = false;
   private revision: string | undefined;
+  public get currentRevision(): string | undefined {
+    return this.revision;
+  }
   private stale = false;
   private generation = 0;
   private lastAutomaticSnapshot = 0;

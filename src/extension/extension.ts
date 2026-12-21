@@ -538,9 +538,22 @@ export async function activate(
         state: calendarCards(previousDay),
       } satisfies ExtensionResponse);
     };
+    let latestHomeRequest = 0;
+    let deliveredRevision: string | undefined;
     const sendHome = async (refreshRecent = false): Promise<boolean> => {
+      const request = ++latestHomeRequest;
       const recent = await jiraService.getRecentIssues(refreshRecent);
+      if (panelDisposed || request !== latestHomeRequest) return false;
       const state = homeService.getState();
+      const developerApplications = await Promise.all(
+        state.developerApplications.map(async (application) => ({
+          ...application,
+          iconDataUrl: await developerApplicationIcons.getIcon(
+            developerApplicationService.getIconSource(application.id),
+          ),
+        })),
+      );
+      if (panelDisposed || request !== latestHomeRequest) return false;
       return panel.webview.postMessage({
         type: "home.state",
         state: {
@@ -548,15 +561,8 @@ export async function activate(
           recentJiraIssues: recent.issues,
           recentJiraSprints: recent.sprints,
           recentJiraMessage: recent.message,
-          developerApplications: await Promise.all(
-            state.developerApplications.map(async (application) => ({
-              ...application,
-              iconDataUrl: await developerApplicationIcons.getIcon(
-                developerApplicationService.getIconSource(application.id),
-              ),
-            })),
-          ),
-          ...(panelDisposed ? {} : calendarCards()),
+          developerApplications,
+          ...calendarCards(),
         },
       } satisfies ExtensionResponse);
     };
@@ -752,6 +758,7 @@ export async function activate(
               return;
             case "shell.ready":
               await database.refresh();
+              deliveredRevision = database.currentRevision;
               await jsonCalendars.loadSaved();
               webviewReady = true;
               await sendState();
@@ -1169,8 +1176,10 @@ export async function activate(
 
     const refreshWindow = async (): Promise<void> => {
       try {
-        const databaseChanged = await database.refresh();
         if (panelDisposed || !webviewReady || !panel.visible) return;
+        await database.refresh();
+        const revision = database.currentRevision;
+        const databaseChanged = revision !== deliveredRevision;
         const holidaysChanged = await jsonCalendars.syncExclusions();
         if (panelDisposed || !webviewReady || !panel.visible) return;
         if (databaseChanged) await sendNotes(noteQuery);
@@ -1182,8 +1191,9 @@ export async function activate(
           await panel.webview.postMessage({
             type: "calendar.invalidated",
           } satisfies ExtensionResponse);
-        if (databaseChanged) await sendHome();
-        else await sendCalendarCards();
+        if (databaseChanged) {
+          if (await sendHome()) deliveredRevision = revision;
+        } else await sendCalendarCards();
       } catch (error) {
         void vscode.window.showErrorMessage(
           error instanceof DatabaseWriteConflict
