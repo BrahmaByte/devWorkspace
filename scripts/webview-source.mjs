@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { URL } from "node:url";
 
 const root = new URL("../src/webview/ui/", import.meta.url);
 
