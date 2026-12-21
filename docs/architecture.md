@@ -166,3 +166,22 @@ directives. Add the file in the matching feature directory and insert its
 directive where the code should run. Build and lint both use
 `scripts/webview-source.mjs` to expand parts in order. Parts share scope,
 so check for naming collisions and dependencies on later declarations.
+
+## Contributor verification
+
+Run `npm run validate` before committing a milestone. This checks formatting,
+lint, types, tests, and the VSIX. Use the offline Chromium comparison above
+for Webview interactions. Record capture differences and keep the original
+baseline for follow-up comparisons.
+
+In the Extension Development Host, use a throwaway profile to test dashboard
+startup, editor-tab reuse, and native dialogs. Open a second window using the
+same profile to check that saved data appears on focus and that a stale edit
+cannot overwrite a newer edit. Use test integrations for authenticated Jira,
+Confluence, and GitHub checks. Test corporate proxy negotiation on the target
+networks and operating systems.
+
+For release review, record the commit, VSIX version, test results, and any
+unverified environments. The offline harness does not verify credentials,
+system dialogs, or proxy negotiation. Local packaging does not exercise
+GitHub Actions or Marketplace publishing.
