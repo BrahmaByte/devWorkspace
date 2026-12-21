@@ -287,7 +287,7 @@ void describe("Webview shell", () => {
     assert.match(html, /id="clock"/);
     assert.match(
       html,
-      /jiraDisplayName=state.connection&&state.currentUser\?\.displayName/u,
+      /jiraDisplayName\s*=\s*state\.connection\s*&&\s*state\.currentUser\?\.displayName/u,
     );
     assert.match(html, /jiraDisplayName\?", "\+jiraDisplayName/u);
     assert.match(html, /\.clock\{font-size:var\(--type-heading\)/u);
@@ -573,7 +573,7 @@ void describe("Webview shell", () => {
     const html = createWebviewHtml("vscode-webview://test");
 
     assert.match(html, /id="jira-form"/);
-    assert.match(html, /type:"jira\.connect"/);
+    assert.match(html, /type:\s*"jira\.connect"/);
     assert.match(html, /message\?\.type==="jira\.state"/);
     assert.match(html, /function renderJira/);
     assert.match(html, /data-view="settings"/);
@@ -637,33 +637,33 @@ void describe("Webview shell", () => {
     );
     assert.doesNotMatch(html, /id="jira-reader-close"/u);
     assert.match(html, /id="jira-comment-form"/u);
-    assert.match(html, /type:"jira.comment.add"/u);
+    assert.match(html, /type:\s*"jira.comment.add"/u);
     assert.match(html, /jira-assignee/u);
-    assert.match(html, /type:"jira.assign"/u);
-    assert.match(html, /type:"jira.transition"/u);
+    assert.match(html, /type:\s*"jira.assign"/u);
+    assert.match(html, /type:\s*"jira.transition"/u);
     assert.match(html, /Confirm the status change in VS Code/u);
     assert.doesNotMatch(html, /new ResizeObserver/u);
     assert.match(html, /window.addEventListener\("pointerup",finish/u);
     assert.match(html, /max-width:100%;min-width:0!important/u);
     assert.match(html, /class="jira-board"/);
-    assert.match(html, /className="jira-column"/);
+    assert.match(html, /className\s*=\s*"jira-column"/);
     assert.match(html, /To Do|In Progress|Done/);
     assert.match(html, /Custom JQL filter/);
     assert.match(html, /id="jira-local-form"/);
-    assert.match(html, /type:"jira\.local\.create"/);
-    assert.match(html, /type:"jira\.search"/);
+    assert.match(html, /type:\s*"jira\.local\.create"/);
+    assert.match(html, /type:\s*"jira\.search"/);
     assert.match(html, /id="jira-sync"/);
     assert.match(html, /aria-label="Sync Jira now"/);
     assert.match(html, /classList\.add\("is-syncing"\)/);
-    assert.match(html, /type:"jira\.refresh"/);
-    assert.match(html, /type:"jira\.open"/);
+    assert.match(html, /type:\s*"jira\.refresh"/);
+    assert.match(html, /type:\s*"jira\.open"/);
     assert.match(html, /jira-detail-metadata/);
     assert.doesNotMatch(html, /jira-detail-field|jira-detail-grid/);
     assert.match(html, /issue\.descriptionHtml/);
     assert.match(html, /renderRichContent/);
     assert.match(html, /jira-detail-description/);
     assert.match(html, /receiveJiraQuery\(message\.state\)/);
-    assert.doesNotMatch(html, /type:"jira\.(?:associate|startWork)"/);
+    assert.doesNotMatch(html, /type:\s*"jira\.(?:associate|startWork)"/);
     assert.doesNotMatch(
       html,
       /Optional branch name|Associated local project|jira-work-form/,

@@ -202,6 +202,15 @@ def capture(page, output, reference):
     assert page.locator("#calendar-entry-dialog").is_visible()
     page.locator("#calendar-cancel").click()
     assert not page.locator("#calendar-entry-dialog").is_visible()
+    page.evaluate("""() => {
+      const send = data => window.dispatchEvent(new MessageEvent("message",{data}));
+      send({type:"shell.state",page:"jira",platform:"Test"});
+      send({type:"jira.state",state:{connection:{id:"team",displayName:"Demo",
+        baseUrl:"https://example.test"},issues:[],localCards:[],filter:""}});
+    }""")
+    page.locator("#jira-sync").click()
+    assert page.evaluate("requests.at(-1)") == {"type":"jira.refresh"}
+    assert page.locator("#jira-sync").is_disabled()
     # Render the same components that shipped, without adding a production route.
     page.evaluate("""() => {
       const gallery = document.createElement("section");
