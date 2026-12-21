@@ -1,8 +1,10 @@
+let pendingMoreId;
 const more = document.querySelector("#jira-more");
 const pageStatus = document.querySelector("#jira-page-status");
 more.addEventListener("click", () => {
   more.disabled = true;
-  vscode.postMessage({ type: "jira.more" });
+  pendingMoreId = createRequestId();
+  vscode.postMessage({ type: "jira.more", requestId: pendingMoreId });
 });
 
 function highlight(issue) {
@@ -14,7 +16,18 @@ function highlight(issue) {
 
 function receive(message) {
   if (message.type === "protocol.error") {
-    more.disabled = false;
+    const { requestType, requestId } = message.correlation || {};
+    if (!requestId) return;
+    if (requestType === "jira.more" && pendingMoreId === requestId) {
+      pendingMoreId = undefined;
+      more.disabled = false;
+    } else if (requestType === "jira.refresh" && pendingSyncId === requestId) {
+      pendingSyncId = undefined;
+      const sync = document.querySelector("#jira-sync");
+      sync.disabled = false;
+      sync.classList.remove("is-syncing");
+      document.querySelector("#jira-message").textContent = message.message;
+    }
     return;
   }
   if (message.type === "jira.filters") {
@@ -39,6 +52,7 @@ function receive(message) {
   }
   receiveSavedFilters(message);
   receiveJiraQuery(message.state);
+  pendingMoreId = undefined;
   more.hidden = !state.hasMore || !!state.resultLimitReached;
   more.disabled = false;
   pageStatus.hidden = !state.resultLimitReached;

@@ -1,6 +1,6 @@
 let highlightedJiraIssue,
   latestJiraState,
-  jiraSyncPending = false;
+  pendingSyncId = undefined;
 /* @part filters */
 /* @part savedFilters */
 /* @part render */

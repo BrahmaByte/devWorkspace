@@ -24,10 +24,7 @@ const createDraft = () => {
     pending.next = edit;
     return;
   }
-  const requestId = Array.from(
-    window.crypto.getRandomValues(new Uint8Array(16)),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("");
+  const requestId = createRequestId();
   activeCreateId = requestId;
   pendingCreates.set(requestId, { edit });
   vscode.postMessage({ type: "notes.create", requestId, ...edit });

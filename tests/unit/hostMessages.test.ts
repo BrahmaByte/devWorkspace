@@ -116,7 +116,19 @@ void describe("Host message routing", () => {
     ];
     for (const type of types) send({ type });
     send({ type: "protocol.error" });
-    assert.deepEqual(calls, [...types, "calendar", "protocol.error", "error"]);
+    assert.deepEqual(calls, [...types, "error"]);
+    calls.length = 0;
+    send({
+      type: "protocol.error",
+      correlation: { requestType: "jira.more", requestId: "a".repeat(32) },
+    });
+    assert.deepEqual(calls, ["protocol.error", "error"]);
+    calls.length = 0;
+    send({
+      type: "protocol.error",
+      correlation: { requestType: "calendar.save", requestId: "b".repeat(32) },
+    });
+    assert.deepEqual(calls, ["calendar", "error"]);
   });
   void it("routes Confluence reader events and ignores unrelated messages", () => {
     const { calls, send } = setup();

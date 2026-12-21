@@ -1,4 +1,10 @@
-import { shellPages, type ShellPage, type WebviewRequest } from "./messages";
+import {
+  trackedActions,
+  type RequestCorrelation,
+  shellPages,
+  type ShellPage,
+  type WebviewRequest,
+} from "./messages";
 import { githubOwner, githubRepositoryId } from "../../domain/github";
 import {
   calendarYear,
@@ -25,9 +31,10 @@ import {
   type SearchResultType,
 } from "../../domain/search/models";
 
-export type ParseResult =
+export type ParseResult = { readonly correlation?: RequestCorrelation } & (
   | { readonly ok: true; readonly value: WebviewRequest }
-  | { readonly ok: false; readonly error: string };
+  | { readonly ok: false; readonly error: string }
+);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value))
@@ -83,7 +90,28 @@ function isSearchResultType(value: unknown): value is SearchResultType {
     (searchResultTypes as readonly string[]).includes(value)
   );
 }
+function isRequestId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{32}$/u.test(value);
+}
+
 export function parseWebviewRequest(value: unknown): ParseResult {
+  if (isRecord(value) && "requestId" in value) {
+    const requestType = trackedActions.find((type) => type === value.type);
+    if (requestType) {
+      const { requestId, ...payload } = value;
+      if (!isRequestId(requestId))
+        return { ok: false, error: "Invalid request ID." };
+      // Retain only validated metadata so rejected payloads can unlock their own control.
+      return {
+        ...parsePayload(payload),
+        correlation: { requestType, requestId },
+      };
+    }
+  }
+  return parsePayload(value);
+}
+
+function parsePayload(value: unknown): ParseResult {
   if (!isRecord(value) || typeof value.type !== "string") {
     return { ok: false, error: "Message must be an object with a type." };
   }
@@ -573,9 +601,7 @@ export function parseWebviewRequest(value: unknown): ParseResult {
       : ["type", "requestId", "title", "content"];
     if (
       !hasOnlyKeys(value, keys) ||
-      (!isUpdate &&
-        (typeof value.requestId !== "string" ||
-          !/^[a-f0-9]{32}$/u.test(value.requestId))) ||
+      (!isUpdate && !isRequestId(value.requestId)) ||
       (isUpdate &&
         (!isId(value.id) ||
           !isString(value.expected, 64) ||

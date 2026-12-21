@@ -94,6 +94,15 @@ in `ui/main.js` determines initialization order.
   `tests/unit/hostMessages.test.ts` and test the receiving controller separately.
   Register the listener after constructing the controllers and before sending
   startup requests.
+- For a control that stays disabled until an operation completes, generate a
+  fresh ID with `createRequestId()` on every attempt. For Calendar mutations,
+  Jira sync and pagination, `trackedActions` in `protocol/messages.ts` lists
+  the supported operations. The parser separates the ID from the command
+  payload. Echo `parsed.correlation` on failures, including invalid payloads
+  with a valid ID, and on Calendar saves. Only release the pending control
+  when the operation and ID match. Unscoped protocol errors update shell
+  status only. Jira still treats a full board response as authoritative.
+  Notes creation has its own success and failure messages described below.
 - Environment variable search lives in `features/userEnvironment.js`. It
   compares each response with the current query and displays names only.
   Keep variable values in native VS Code prompts.

@@ -405,8 +405,8 @@ void describe("dashboard interactions", () => {
       runInContext("latestJiraState.filter", context),
       "project = OTHER",
     );
-    runInContext("jiraSyncPending=true;refreshJiraBoardFilters()", context);
-    assert.equal(runInContext("jiraSyncPending", context), true);
+    runInContext("pendingSyncId='active';refreshJiraBoardFilters()", context);
+    assert.equal(runInContext("pendingSyncId", context), "active");
     querySelector("#jira-filter-clear").listeners.click!();
     assert.equal(queryInput.value, "project = OTHER");
     assert.equal(runInContext("jiraFilteredIssues(issues).length", context), 2);

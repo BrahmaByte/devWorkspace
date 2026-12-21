@@ -662,6 +662,7 @@ export async function activate(
         if (!parsed.ok) {
           await panel.webview.postMessage({
             type: "protocol.error",
+            correlation: parsed.correlation,
             code: "invalid_message",
             message: "Work Deck rejected an invalid Webview message.",
           } satisfies ExtensionResponse);
@@ -692,6 +693,7 @@ export async function activate(
                   if (choice !== "Delete") {
                     await panel.webview.postMessage({
                       type: "calendar.error",
+                      correlation: parsed.correlation,
                       message: "Deletion cancelled.",
                     } satisfies ExtensionResponse);
                     return;
@@ -705,11 +707,13 @@ export async function activate(
                     request.type === "calendar.refresh"
                       ? "calendar.state"
                       : "calendar.saved",
+                  correlation: parsed.correlation,
                   state: calendarService.getPlannerState(request.year),
                 } satisfies ExtensionResponse);
               } catch (error) {
                 await panel.webview.postMessage({
                   type: "calendar.error",
+                  correlation: parsed.correlation,
                   message:
                     error instanceof Error
                       ? error.message
@@ -754,6 +758,7 @@ export async function activate(
                 } satisfies ExtensionResponse);
                 await panel.webview.postMessage({
                   type: "calendar.saved",
+                  correlation: parsed.correlation,
                   state: calendarService.getPlannerState(request.year),
                 } satisfies ExtensionResponse);
                 await sendHome();
@@ -770,6 +775,7 @@ export async function activate(
                 } satisfies ExtensionResponse);
                 await panel.webview.postMessage({
                   type: "calendar.error",
+                  correlation: parsed.correlation,
                   message,
                 } satisfies ExtensionResponse);
               }
@@ -780,6 +786,7 @@ export async function activate(
               if (!entry) {
                 await panel.webview.postMessage({
                   type: "calendar.error",
+                  correlation: parsed.correlation,
                   message: "Refresh this JSON calendar to view the event.",
                 } satisfies ExtensionResponse);
                 return;
@@ -808,6 +815,7 @@ export async function activate(
                 }
                 await panel.webview.postMessage({
                   type: "calendar.saved",
+                  correlation: parsed.correlation,
                   state: calendarService.getPlannerState(request.year),
                 } satisfies ExtensionResponse);
                 await sendCalendarCards();
@@ -1876,6 +1884,7 @@ export async function activate(
           if (error instanceof DatabaseWriteConflict) {
             await panel.webview.postMessage({
               type: "protocol.error",
+              correlation: parsed.correlation,
               code: "operation_failed",
               message: error.message,
             } satisfies ExtensionResponse);
@@ -1929,6 +1938,7 @@ export async function activate(
             await vscode.window.showErrorMessage(message);
             await panel.webview.postMessage({
               type: "protocol.error",
+              correlation: parsed.correlation,
               code: "operation_failed",
               message,
             } satisfies ExtensionResponse);
@@ -1964,6 +1974,7 @@ export async function activate(
           }
           await panel.webview.postMessage({
             type: "protocol.error",
+            correlation: parsed.correlation,
             code: "operation_failed",
             message: "Work Deck could not complete the requested operation.",
           } satisfies ExtensionResponse);

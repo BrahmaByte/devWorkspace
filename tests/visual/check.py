@@ -316,6 +316,22 @@ def capture(page, output, reference):
         assert control.get_attribute("aria-pressed") == "true"
     page.locator("#calendar-add").click()
     assert page.locator("#calendar-entry-dialog").is_visible()
+    title = page.locator('#calendar-form [name="title"]')
+    title.fill("Keep this plan")
+    page.locator("#calendar-save").click()
+    save = page.evaluate("requests.at(-1)")
+    assert save["type"] == "calendar.save" and len(save["requestId"]) == 32
+    def fail_request(request):
+        page.evaluate("""request => window.dispatchEvent(new MessageEvent("message", {
+          data:{type:"protocol.error",code:"operation_failed",message:"Request failed",
+            correlation:request && {requestType:request.type,requestId:request.requestId}}
+        }))""",request)
+    fail_request(None)
+    assert title.is_disabled()
+    fail_request({**save,"requestId":"0"*32})
+    assert title.is_disabled()
+    fail_request(save)
+    assert title.is_enabled() and title.input_value() == "Keep this plan"
     page.locator("#calendar-cancel").click()
     assert not page.locator("#calendar-entry-dialog").is_visible()
     page.evaluate("""() => {
@@ -326,7 +342,8 @@ def capture(page, output, reference):
         {key:"DEMO-2",summary:"Second",status:"Done"}],localCards:[],filter:"",hasMore:true}});
     }""")
     page.locator("#jira-sync").click()
-    assert page.evaluate("requests.at(-1)") == {"type":"jira.refresh"}
+    sync_request = page.evaluate("requests.at(-1)")
+    assert sync_request["type"] == "jira.refresh" and len(sync_request["requestId"]) == 32
     assert page.locator("#jira-sync").is_disabled()
     board_search = page.locator("#jira-board-search")
     board_search.fill("Second")
@@ -340,7 +357,18 @@ def capture(page, output, reference):
     assert page.locator(".jira-issue-key").count() == 2
     more = page.locator("#jira-more")
     more.click()
-    assert page.evaluate("requests.at(-1)") == {"type":"jira.more"}
+    more_request = page.evaluate("requests.at(-1)")
+    assert more_request["type"] == "jira.more" and len(more_request["requestId"]) == 32
+    fail_request(None)
+    assert more.is_disabled() and page.locator("#jira-sync").is_disabled()
+    fail_request(more_request)
+    assert more.is_enabled() and page.locator("#jira-sync").is_disabled()
+    more.click()
+    fail_request(more_request)
+    assert more.is_disabled()
+    fail_request(sync_request)
+    assert page.locator("#jira-sync").is_enabled()
+    assert page.locator("#jira-message").inner_text() == "Request failed"
     assert more.is_disabled()
     page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
       data:{type:"jira.state",state:{connection:{id:"team",baseUrl:"https://example.test"},

@@ -20,9 +20,9 @@ function renderJira(state, boardOnly = false) {
     message = document.querySelector("#jira-message"),
     url = document.querySelector("#jira-url"),
     sync = document.querySelector("#jira-sync"),
-    wasSyncing = jiraSyncPending && !boardOnly;
+    wasSyncing = pendingSyncId && !boardOnly;
   if (!boardOnly) {
-    jiraSyncPending = false;
+    pendingSyncId = undefined;
     sync.disabled = false;
     sync.classList.remove("is-syncing");
   }

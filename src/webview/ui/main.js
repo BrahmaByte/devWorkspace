@@ -1,4 +1,5 @@
 (()=>{const vscode=acquireVsCodeApi(),savedState=vscode.getState()||{},status=document.querySelector(".status");let jiraDisplayName="";
+/* @slot requestIdScript */
 /* @slot jiraDetailScript */
 /* @slot knowledgeReaderScript */
 /* @slot jiraReaderScript */

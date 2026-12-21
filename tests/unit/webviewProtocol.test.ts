@@ -604,3 +604,30 @@ void it("requires the displayed version for note and sticky changes", () => {
     });
   }
 });
+
+void it("keeps only validated correlation metadata outside the command payload", () => {
+  const requestId = "a".repeat(32);
+  const correlation = { requestType: "jira.more", requestId };
+  assert.deepEqual(parseWebviewRequest({ type: "jira.more", requestId }), {
+    ok: true,
+    value: { type: "jira.more" },
+    correlation,
+  });
+  const rejected = parseWebviewRequest({
+    type: "jira.more",
+    requestId,
+    extra: "ignored",
+  });
+  assert.equal(rejected.ok, false);
+  assert.deepEqual(rejected.correlation, correlation);
+  for (const request of [
+    { type: "jira.more", requestId: "invalid" },
+    { type: "jira.more", requestId: 12 },
+    { type: "shell.ready", requestId },
+    { type: "jira.more", correlation },
+  ]) {
+    const result = parseWebviewRequest(request);
+    assert.equal(result.ok, false);
+    assert.equal(result.correlation, undefined);
+  }
+});

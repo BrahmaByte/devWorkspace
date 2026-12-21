@@ -254,14 +254,34 @@ export type WebviewRequest =
     }
   | { readonly type: "environments.delete"; readonly id: string };
 
+// Only controls that wait for a specific response can opt into correlation.
+export const trackedActions = [
+  "calendar.save",
+  "calendar.delete",
+  "calendar.type.save",
+  "calendar.type.delete",
+  "calendar.json.refresh",
+  "jira.refresh",
+  "jira.more",
+] as const satisfies readonly WebviewRequest["type"][];
+export interface RequestCorrelation {
+  readonly requestType: (typeof trackedActions)[number];
+  readonly requestId: string;
+}
+
 export type ExtensionResponse =
   | { readonly type: "calendar.invalidated" }
   | { readonly type: "github.state"; readonly state: GitHubState }
   | {
       readonly type: "calendar.state" | "calendar.saved";
+      readonly correlation?: RequestCorrelation;
       readonly state: CalendarState;
     }
-  | { readonly type: "calendar.error"; readonly message: string }
+  | {
+      readonly type: "calendar.error";
+      readonly correlation?: RequestCorrelation;
+      readonly message: string;
+    }
   | {
       readonly type: "calendar.sources";
       readonly sources: readonly JsonCalendarSource[];
@@ -352,6 +372,7 @@ export type ExtensionResponse =
     }
   | {
       readonly type: "protocol.error";
+      readonly correlation?: RequestCorrelation;
       readonly code: "invalid_message" | "operation_failed";
       readonly message: string;
     }

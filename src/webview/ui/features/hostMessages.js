@@ -105,8 +105,13 @@ function receiveHostMessage(message) {
       notesController.receive(message);
       break;
     case "protocol.error":
-      calendarController.receive(message);
-      jiraBoardController.receive(message);
+      if (message.correlation?.requestType?.startsWith("calendar."))
+        calendarController.receive(message);
+      else if (
+        message.correlation?.requestType === "jira.more" ||
+        message.correlation?.requestType === "jira.refresh"
+      )
+        jiraBoardController.receive(message);
       showError();
       break;
   }

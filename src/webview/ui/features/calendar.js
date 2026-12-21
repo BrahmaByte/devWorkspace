@@ -29,6 +29,7 @@ const calendarController = (() => {
     pending = false,
     pendingDate = "",
     pendingAction = "",
+    pendingRequestId,
     previousStart = "";
   const years = new Map(),
     loading = new Set();
@@ -55,7 +56,8 @@ const calendarController = (() => {
     message(
       request.type.endsWith(".refresh") ? "Refreshing calendar…" : "Saving…",
     );
-    vscode.postMessage(request);
+    pendingRequestId = createRequestId();
+    vscode.postMessage({ ...request, requestId: pendingRequestId });
   };
   const overlaps = (entry, key) =>
     entry.startDate <= key && entry.endDate >= key;
@@ -166,10 +168,21 @@ const calendarController = (() => {
       refresh();
       return;
     }
+    const matchesPending =
+      pending &&
+      incoming.correlation?.requestId === pendingRequestId &&
+      incoming.correlation?.requestType === pendingAction;
     if (
       incoming?.type === "calendar.error" ||
       (incoming?.type === "protocol.error" && pending)
     ) {
+      if (incoming.correlation && !matchesPending) return;
+      if (pending && !matchesPending) {
+        // A failed background read may be retried without releasing the editor.
+        if (incoming.type === "calendar.error") loading.clear();
+        return;
+      }
+      pendingRequestId = undefined;
       loading.clear();
       lock(false);
       pendingDate = "";
@@ -182,10 +195,17 @@ const calendarController = (() => {
       return;
     }
     if (!["calendar.state", "calendar.saved"].includes(incoming?.type)) return;
+    if (
+      incoming.type === "calendar.saved" &&
+      incoming.correlation &&
+      !matchesPending
+    )
+      return;
     showWorkdayNotice(incoming.state.nextWorkday);
     loading.delete(incoming.state.year);
-    if (incoming.type === "calendar.saved") {
-      years.clear();
+    if (incoming.type === "calendar.saved") years.clear();
+    if (incoming.type === "calendar.saved" && matchesPending) {
+      pendingRequestId = undefined;
       if (pendingDate) selected = fromKey(pendingDate);
       pendingDate = "";
       lock(false);
@@ -206,7 +226,8 @@ const calendarController = (() => {
           : "Saved locally.",
       );
       pendingAction = "";
-    } else if (incoming.state.year === selected.getFullYear()) message("");
+    } else if (!pending && incoming.state.year === selected.getFullYear())
+      message("");
     years.delete(incoming.state.year);
     years.set(incoming.state.year, incoming.state);
     if (years.size > 3) {

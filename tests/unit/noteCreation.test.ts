@@ -35,7 +35,9 @@ function setup() {
     content: string;
   }> = [];
   const receive = runInNewContext(
-    asset("features/notes.js") + "\nnotesController.receive;",
+    asset("features/requestId.js") +
+      asset("features/notes.js") +
+      "\nnotesController.receive;",
     {
       document: { querySelector: get, querySelectorAll: () => [] },
       window: { crypto: webcrypto, clearTimeout() {}, setTimeout: () => 1 },

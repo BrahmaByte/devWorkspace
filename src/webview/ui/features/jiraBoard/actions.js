@@ -11,11 +11,11 @@ document.querySelector("#jira-search").addEventListener("submit", (event) => {
   submitJiraQuery();
 });
 document.querySelector("#jira-sync").addEventListener("click", (event) => {
-  jiraSyncPending = true;
+  pendingSyncId = createRequestId();
   event.currentTarget.disabled = true;
   event.currentTarget.classList.add("is-syncing");
   document.querySelector("#jira-message").textContent = "Syncing Jira…";
-  vscode.postMessage({ type: "jira.refresh" });
+  vscode.postMessage({ type: "jira.refresh", requestId: pendingSyncId });
 });
 document
   .querySelector("#jira-local-form")
