@@ -16,6 +16,7 @@ const notesController = (() => {
   let currentNotes = [],
     selectedNote,
     pendingBookmarkedNoteId,
+    lastSelectedBookmarkId,
     activeFilter = "all",
     autosaveTimer,
     activeCreateId;
@@ -26,6 +27,16 @@ const notesController = (() => {
   /* @part messages */
   /* @part actions */
 
+  function selectPendingBookmark() {
+    if (!pendingBookmarkedNoteId) return false;
+    const bookmark = currentNotes.find((note) => note.id === pendingBookmarkedNoteId);
+    if (!bookmark) return false;
+    pendingBookmarkedNoteId = undefined;
+    lastSelectedBookmarkId = bookmark.id;
+    selectNote(bookmark);
+    return true;
+  }
+
   return {
     flushAutosave,
     renderStickies,
@@ -35,7 +46,9 @@ const notesController = (() => {
       if (note) selectNote(note);
     },
     expectBookmark(id) {
+      if (id === lastSelectedBookmarkId) return;
       pendingBookmarkedNoteId = id;
+      selectPendingBookmark();
     },
   };
 })();

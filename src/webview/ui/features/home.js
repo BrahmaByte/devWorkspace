@@ -4,7 +4,6 @@
 /* @part schedule */
 
 const renderHome = (state) => {
-  notesController.renderStickies(state.stickyNotes || []);
   renderUrlGroups(state.urlGroups || []);
   renderDeveloperApps(state.developerApplications || []);
   renderRecentJira(

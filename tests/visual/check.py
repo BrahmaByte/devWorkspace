@@ -285,6 +285,7 @@ def capture(page, output, reference):
       const send = data => window.dispatchEvent(new MessageEvent("message",{data}));
       send({type:"notes.saved",originalId:"n",id:"n",updatedAt:"2026-01-02T09:00:00Z"});
       send({type:"confluence.bookmarked",noteId:"book"});
+      send({type:"notes.state",stickyNotes:[],notes:[],query:"obsolete"});
       send({type:"notes.state",stickyNotes:[],notes:[
         {id:"n",title:"Draft",content:"My draft",updatedAt:"2026-01-02T09:00:00Z"},
         {id:"book",title:"Handbook",content:"Bookmark",updatedAt:"2026-01-02T09:01:00Z"}
@@ -295,6 +296,25 @@ def capture(page, output, reference):
       data:{type:"search.note",id:"n"}
     }))""")
     assert page.locator("#note-content").input_value() == "My draft"
+    # A Notes payload can arrive before its corresponding bookmark confirmation.
+    page.evaluate("""() => {
+      const send = data => window.dispatchEvent(new MessageEvent("message",{data}));
+      send({type:"notes.state",stickyNotes:[],notes:[
+        {id:"reverse",title:"Later confirmation",updatedAt:"2026-01-02T10:00:00Z",
+          content:"CONFLUENCE REFERENCE BOOKMARK\\nDocument ID: 42\\nURL: https://wiki.test/pages/42"}
+      ]});
+      send({type:"confluence.bookmarked",noteId:"reverse"});
+      send({type:"shell.state",page:"notes",platform:"Test"});
+    }""")
+    assert page.locator("#note-title").input_value() == "Later confirmation"
+    page.get_by_role("button", name="Open Confluence page in focus reader").click()
+    assert page.evaluate("requests.at(-1)") == {
+        "type": "confluence.reader", "id": "42", "noteId": "reverse"
+    }
+    page.locator("#reader-close").click()
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message",{
+      data:{type:"shell.state",page:"home",platform:"Test"}
+    }))""")
     page.locator("#sticky-new").click()
     assert page.locator("#sticky-dialog").is_visible()
     page.locator("#sticky-close").click()
@@ -341,6 +361,29 @@ def capture(page, output, reference):
         baseUrl:"https://example.test"},issues:[{key:"DEMO-1",summary:"First",status:"Open"},
         {key:"DEMO-2",summary:"Second",status:"Done"}],localCards:[],filter:"",hasMore:true}});
     }""")
+    # Open a recent issue outside the active board filter and retain its highlight.
+    page.evaluate("""() => {
+      const send = data => window.dispatchEvent(new MessageEvent("message",{data}));
+      send({type:"home.state",state:{stickyNotes:[],urlGroups:[],developerApplications:[],
+        recentJiraIssues:[{key:"DEMO-9",summary:"Outside filter",status:"Open",
+          updatedAt:"2026-01-02T09:00:00Z"}]}});
+      send({type:"shell.state",page:"home",platform:"Test"});
+    }""")
+    page.get_by_role("button", name="Show and highlight DEMO-9", exact=False).click()
+    assert page.evaluate("requests.at(-1)") == {"type":"navigation.select", "page":"jira"}
+    assert page.locator(".jira-highlighted .jira-issue-key").inner_text() == "DEMO-9"
+    page.evaluate("""() => {
+      const send = data => window.dispatchEvent(new MessageEvent("message",{data}));
+      send({type:"jira.state",state:{issues:[],localCards:[]}});
+      send({type:"home.state",state:{stickyNotes:[],urlGroups:[],developerApplications:[],
+        recentJiraIssues:[{key:"DEMO-9",summary:"Stale",status:"Open",
+          updatedAt:"2026-01-02T09:00:00Z"}]}});
+      send({type:"jira.state",state:{connection:{id:"team",baseUrl:"https://example.test"},
+        issues:[{key:"DEMO-1",summary:"First",status:"Open"},
+        {key:"DEMO-2",summary:"Second",status:"Done"}],localCards:[],filter:"",hasMore:true}});
+    }""")
+    assert "Connect Jira" in page.locator("#home-jira").text_content()
+    assert page.locator(".jira-highlighted").count() == 0
     page.locator("#jira-sync").click()
     sync_request = page.evaluate("requests.at(-1)")
     assert sync_request["type"] == "jira.refresh" and len(sync_request["requestId"]) == 32

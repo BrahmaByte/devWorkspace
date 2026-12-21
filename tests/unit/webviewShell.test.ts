@@ -667,7 +667,7 @@ void describe("Webview shell", () => {
     assert.match(html, /Confluence reference bookmark/);
     assert.match(
       html,
-      /requestFocusReader\(details\.id,\s*note\.title,\s*note\.id\)/u,
+      /openConfluenceBookmark\(details\.id,\s*note\.title,\s*note\.id\)/u,
     );
     assert.match(
       html,

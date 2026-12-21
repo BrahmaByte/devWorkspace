@@ -8,6 +8,14 @@ const setTheme=theme=>{const safeTheme=theme==="dark"?"dark":"light";document.do
 /* @slot buttonsScript */
 /* @slot workspaceScript */
 /* @slot dashboardInteractionsScript */
+function openRecentIssue(issue) {
+  jiraBoardController.highlight(issue);
+  selectPage("jira");
+  vscode.postMessage({ type: "navigation.select", page: "jira" });
+}
+function openConfluenceBookmark(id, title, noteId) {
+  knowledgeController.requestFocusReader(id, title, noteId);
+}
 const homeController = (() => {
   /* @slot homeScript */
   return { render: renderHome, renderCalendarCards, finishUrlGroupEdit, clearRecentJira };

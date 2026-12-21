@@ -9,9 +9,7 @@ more.addEventListener("click", () => {
 
 function highlight(issue) {
   highlightedJiraIssue = issue;
-  selectPage("jira");
   if (latestJiraState) renderJira(latestJiraState, true);
-  vscode.postMessage({ type: "navigation.select", page: "jira" });
 }
 
 function receive(message) {
@@ -48,7 +46,6 @@ function receive(message) {
     jiraBoardSelections = {};
     document.querySelector("#jira-board-search").value = "";
     document.querySelector("#jira-filter-count").textContent = "";
-    homeController.clearRecentJira();
   }
   receiveSavedFilters(message);
   receiveJiraQuery(message.state);

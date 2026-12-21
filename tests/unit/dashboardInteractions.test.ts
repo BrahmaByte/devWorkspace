@@ -85,8 +85,14 @@ void describe("dashboard interactions", () => {
       iconButton: () => new Element(),
     });
     runInContext(asset("features/home.js"), context);
+    const openRecentIssue = asset("main.js").match(
+      /function openRecentIssue\(issue\) \{[\s\S]*?\n\}/u,
+    )?.[0];
+    assert.ok(openRecentIssue);
     runInContext(
-      jiraBoardScript + "\nconst jiraBoardController = { highlight, receive };",
+      jiraBoardScript +
+        "\nconst jiraBoardController = { highlight, receive };\n" +
+        openRecentIssue,
       context,
     );
     runInContext(

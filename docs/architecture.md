@@ -94,6 +94,8 @@ in `ui/main.js` determines initialization order.
   `tests/unit/hostMessages.test.ts` and test the receiving controller separately.
   Register the listener after constructing the controllers and before sending
   startup requests.
+  Route disconnected Jira state to Home and route bookmark confirmations to
+  Notes here. The shell coordinates Home-to-board and Notes-to-reader actions.
 - For a control that stays disabled until an operation completes, generate a
   fresh ID with `createRequestId()` on every attempt. For Calendar mutations,
   Jira sync and pagination, `trackedActions` in `protocol/messages.ts` lists
@@ -127,16 +129,16 @@ in `ui/main.js` determines initialization order.
   update both the view and JSON import settings. Source-only responses go
   directly to `jsonCalendar.js` without refreshing the active calendar.
 - For Knowledge, start in `features/knowledgeReader/messages.js` for incoming
-  responses or `actions.js` for search and connection events. Notes opens
-  bookmarks through `knowledgeController.requestFocusReader`. Changes to
+  responses or `actions.js` for search and connection events. The shell opens
+  the Knowledge reader when Notes requests a bookmark. Changes to
   `richContent.js` also affect Jira. Keep the element and media allowlists
   aligned with the extension's sanitizer.
 - For navigation, `features/navigation.js` owns the current page, the Search
   return page and keyboard focus. Header clicks flush note edits before asking
   the host to switch pages. Back and Escape restore the previous page immediately.
 - For Notes, use the methods returned by `features/notes.js`. Search passes
-  a note ID to `openById`. Knowledge calls `expectBookmark` because its new note
-  arrives with the next Notes payload. Keep the save queue and selected draft
+  a note ID to `openById`. Bookmark confirmations can arrive before or after
+  the Notes payload. Keep the save queue and selected draft
   private to Notes. See `notes/editor.js` for save requests and
   `notes/messages.js` for acknowledgement and refresh handling.
   A new draft uses a 32-character hexadecimal request ID until the extension

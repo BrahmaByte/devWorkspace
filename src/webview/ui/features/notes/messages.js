@@ -59,13 +59,8 @@ function receiveNotes(message) {
   ) {
     currentNotes = message.notes;
     noteSearch.value = typeof message.query === "string" ? message.query : "";
-    if (pendingBookmarkedNoteId) {
-      const bookmarked = currentNotes.find(
-        (note) => note.id === pendingBookmarkedNoteId,
-      );
-      pendingBookmarkedNoteId = undefined;
-      if (bookmarked) selectNote(bookmarked);
-    } else if (
+    if (
+      !selectPendingBookmark() &&
       selectedNote &&
       !pendingSaves.has(selectedNote.id) &&
       !autosaveTimer &&

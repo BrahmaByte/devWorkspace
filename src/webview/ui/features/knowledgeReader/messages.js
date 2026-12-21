@@ -39,9 +39,5 @@ function receive(message) {
       document.querySelector("#confluence-detail").dataset.loadingPage = "";
     } else if (message.target === "reader" && readerPageId === message.id)
       document.querySelector("#reader-meta").textContent = message.message;
-  } else if (
-    message?.type === "confluence.bookmarked" &&
-    typeof message.noteId === "string"
-  )
-    notesController.expectBookmark(message.noteId);
+  }
 }

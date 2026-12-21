@@ -172,9 +172,7 @@ function renderRecentJira(issues, message, sprints = []) {
         issue.status +
         " · Updated " +
         new Date(issue.updatedAt).toLocaleString(),
-      () => {
-        jiraBoardController.highlight(issue);
-      },
+      () => openRecentIssue(issue),
       "Show and highlight " +
         issue.key +
         " on the Jira board: " +

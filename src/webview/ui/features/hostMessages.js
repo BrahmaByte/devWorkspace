@@ -1,4 +1,5 @@
 // Route incoming host events here. Feature controllers own their UI state.
+let jiraDisconnected = false;
 function receiveHostMessage(message) {
   switch (message?.type) {
     case "shell.state":
@@ -43,8 +44,11 @@ function receiveHostMessage(message) {
         Array.isArray(message.state.stickyNotes) &&
         Array.isArray(message.state.urlGroups) &&
         Array.isArray(message.state.developerApplications)
-      )
+      ) {
+        notesController.renderStickies(message.state.stickyNotes);
         homeController.render(message.state);
+        if (jiraDisconnected) homeController.clearRecentJira();
+      }
       break;
     case "ide.state":
     case "integration.error":
@@ -58,15 +62,24 @@ function receiveHostMessage(message) {
     case "confluence.preview":
     case "confluence.reader":
     case "confluence.readError":
-    case "confluence.bookmarked":
       if (message.type === "confluence.state")
         settingsController.receive(message);
       knowledgeController.receive(message);
       break;
+    case "confluence.bookmarked":
+      if (typeof message.noteId === "string" && message.noteId)
+        notesController.expectBookmark(message.noteId);
+      break;
     case "jira.state":
     case "jira.local.state":
     case "jira.filters":
-      if (message.type === "jira.state") settingsController.receive(message);
+      if (message.type === "jira.state") {
+        settingsController.receive(message);
+        if (Array.isArray(message.state?.issues)) {
+          jiraDisconnected = !message.state.connection;
+          if (jiraDisconnected) homeController.clearRecentJira();
+        }
+      }
       jiraBoardController.receive(message);
       break;
     case "jira.issue":

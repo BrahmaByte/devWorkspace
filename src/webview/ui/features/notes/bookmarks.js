@@ -21,7 +21,7 @@ const renderNoteBookmark = (note) => {
     meta = document.createElement("pre"),
     actions = document.createElement("div"),
     reader = iconButton("focus", "Open Confluence page in focus reader", () =>
-      knowledgeController.requestFocusReader(details.id, note.title, note.id),
+      openConfluenceBookmark(details.id, note.title, note.id),
     ),
     browser = iconButton(
       "external",

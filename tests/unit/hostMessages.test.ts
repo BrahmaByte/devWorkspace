@@ -34,6 +34,7 @@ function setup() {
     environmentController: { receive: () => calls.push("environment") },
     homeController: {
       render: () => calls.push("home"),
+      clearRecentJira: () => calls.push("clear-jira"),
       renderCalendarCards: () => calls.push("meetings"),
       finishUrlGroupEdit: () => calls.push("urls"),
     },
@@ -53,6 +54,8 @@ function setup() {
     },
     notesController: {
       receive: (message: { type: string }) => calls.push(message.type),
+      renderStickies: () => calls.push("stickies"),
+      expectBookmark: (id: string) => calls.push("bookmark:" + id),
     },
     showError: () => calls.push("error"),
   });
@@ -81,7 +84,13 @@ void describe("Host message routing", () => {
       localPath: "/project",
       name: "Demo",
     });
-    assert.deepEqual(calls, ["home", "workspace", "command", "project"]);
+    assert.deepEqual(calls, [
+      "stickies",
+      "home",
+      "workspace",
+      "command",
+      "project",
+    ]);
   });
 
   void it("keeps partial meeting refreshes and URL save acknowledgements independent", () => {
@@ -138,11 +147,16 @@ void describe("Host message routing", () => {
       "confluence.preview",
       "confluence.reader",
       "confluence.readError",
-      "confluence.bookmarked",
     ];
     for (const type of types) send({ type });
     send({ type: "confluence.unknown" });
-    assert.deepEqual(calls, ["settings:confluence.state", ...types]);
+    send({ type: "confluence.bookmarked", noteId: "book" });
+    send({ type: "confluence.bookmarked", noteId: "" });
+    assert.deepEqual(calls, [
+      "settings:confluence.state",
+      ...types,
+      "bookmark:book",
+    ]);
   });
   void it("routes Jira reader events and ignores unrelated messages", () => {
     const { calls, send } = setup();
