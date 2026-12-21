@@ -29,6 +29,9 @@ function setup() {
     knowledgeController: {
       receive: (message: { type: string }) => calls.push(message.type),
     },
+    jiraBoardController: {
+      receive: (message: { type: string }) => calls.push(message.type),
+    },
     jiraReaderController: {
       receive: (message: { type: string }) => calls.push(message.type),
     },
@@ -87,7 +90,7 @@ void describe("Host message routing", () => {
     ];
     for (const type of types) send({ type });
     send({ type: "protocol.error" });
-    assert.deepEqual(calls, [...types, "cancel", "error"]);
+    assert.deepEqual(calls, [...types, "cancel", "protocol.error", "error"]);
   });
   void it("routes Confluence reader events and ignores unrelated messages", () => {
     const { calls, send } = setup();

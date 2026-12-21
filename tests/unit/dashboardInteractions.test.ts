@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createContext, runInContext } from "node:vm";
-import { dashboardInteractionsScript } from "../../src/webview/app/dashboardInteractionsScript";
-import { asset } from "../../src/webview/app/assets";
+import {
+  dashboardInteractionsScript,
+  jiraBoardScript,
+} from "../../src/webview/app/dashboardInteractionsScript";
 
 class Element {
   public children: Element[] = [];
@@ -91,11 +93,14 @@ void describe("dashboard interactions", () => {
       },
       updateClock: () => {},
       openJiraIssue: (key: string) => opened.push(key),
-      jiraSyncPending: false,
       jiraDisplayName: "",
       iconButton: () => new Element(),
     });
     runInContext(dashboardInteractionsScript, context);
+    runInContext(
+      jiraBoardScript + "\nconst jiraBoardController = { highlight, receive };",
+      context,
+    );
     runInContext(
       `
       const issues=[
@@ -269,7 +274,6 @@ void describe("dashboard interactions", () => {
       "No sprint percentage legend",
     );
     runInContext("jiraBoardSelections={}", context);
-    runInContext(asset("features/jira.js"), context);
     runInContext(
       `const state={connection:{displayName:"Jira",baseUrl:"https://jira.example.test"},issues:[],localCards:[],filter:"project = OTHER"};
       renderJira(state);

@@ -29,7 +29,9 @@ function receiveHostMessage(message) {
       knowledgeController.receive(message);
       break;
     case "jira.state":
-      if (Array.isArray(message.state?.issues)) renderJira(message.state);
+    case "jira.local.state":
+    case "jira.filters":
+      jiraBoardController.receive(message);
       break;
     case "jira.issue":
     case "jira.actions":
@@ -67,6 +69,7 @@ function receiveHostMessage(message) {
       break;
     case "protocol.error":
       notesController.cancelCreation();
+      jiraBoardController.receive(message);
       showError();
       break;
   }

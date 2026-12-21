@@ -7,6 +7,7 @@ import {
 import { githubStyles, githubScript } from "./githubScript";
 import { randomBytes } from "node:crypto";
 import {
+  jiraBoardScript,
   dashboardInteractionsScript,
   dashboardInteractionsStyles,
 } from "./dashboardInteractionsScript";
@@ -39,9 +40,8 @@ export function createWebviewHtml(cspSource: string, logoUri = ""): string {
     homeScript: asset("features/home.js"),
     workspaceScript: asset("features/workspace.js"),
     notesScript: asset("features/notes.js"),
-    jiraScript: asset("features/jira.js"),
+    jiraBoardScript,
     jiraDetailScript: asset("features/jiraDetail.js"),
-    jiraActionsScript: asset("features/jiraActions.js"),
     navigationScript: asset("features/navigation.js"),
     searchScript: asset("features/search.js"),
     settingsScript: asset("features/settings.js"),

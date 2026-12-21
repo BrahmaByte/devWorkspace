@@ -7,4 +7,8 @@ export const dashboardInteractionsStyles = asset(
 
 export const dashboardInteractionsScript = asset(
   "features/dashboardInteractions.js",
-).replace("DEFAULT_JIRA_BOARD_JQL", () => JSON.stringify(defaultJiraBoardJql));
+);
+export const jiraBoardScript = asset("features/jiraBoard.js").replace(
+  "DEFAULT_JIRA_BOARD_JQL",
+  () => JSON.stringify(defaultJiraBoardJql),
+);

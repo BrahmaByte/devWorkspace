@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { Script } from "node:vm";
 
 import { createWebviewHtml } from "../../src/webview/app/shell";
-import { dashboardInteractionsScript } from "../../src/webview/app/dashboardInteractionsScript";
+import { jiraBoardScript } from "../../src/webview/app/dashboardInteractionsScript";
 
 void describe("Webview shell", () => {
   void it("uses matching inline token guides for Jira, Confluence and GitHub", () => {
@@ -99,27 +99,18 @@ void describe("Webview shell", () => {
   void it("runs saved-filter loading, text-only labels, selection, failure recovery and connection clearing", () => {
     const harness = String.raw`
       const controls=new Map(),messages=[],handlers={};
-      const element=()=>({value:"",maxLength:500,textContent:"",children:[],disabled:false,listeners:{},addEventListener(name,fn){this.listeners[name]=fn},append(child){this.children.push(child)},replaceChildren(){this.children=[]}});
+      const element=()=>({value:"",maxLength:500,textContent:"",children:[],disabled:false,listeners:{},setAttribute(){},addEventListener(name,fn){this.listeners[name]=fn},append(child){this.children.push(child)},replaceChildren(){this.children=[]}});
       const document={querySelector(id){if(!controls.has(id))controls.set(id,element());return controls.get(id)},createElement:element};
-      const window={addEventListener(name,fn){handlers[name]=fn}},vscode={postMessage(message){messages.push(message)}};
-      let jiraFilterBase,jiraBoardSelections,jiraQueryDraft,jiraSubmittedQuery,latestJiraState;
-      const jiraQueryInput=document.querySelector("#jira-search-query");
-      const refreshJiraBoardFilters=()=>{},renderJiraFieldOptions=()=>{};
+      const vscode={postMessage(message){messages.push(message)}};
+      document.addEventListener=()=>{};
+      document.querySelectorAll=()=>[];
     `;
-    const source =
-      dashboardInteractionsScript.slice(
-        dashboardInteractionsScript.indexOf(
-          "function resetJiraFieldSelections",
-        ),
-        dashboardInteractionsScript.indexOf("function receiveJiraQuery"),
-      ) +
-      dashboardInteractionsScript.slice(
-        dashboardInteractionsScript.indexOf("const savedFilters ="),
-      );
+    const source = jiraBoardScript;
     new Script(
       harness +
         source +
         String.raw`
+      handlers.message = ({data})=>receiveSavedFilters(data);
       loadFilters.listeners.click();assert.equal(loadFilters.disabled,true);assert.equal(messages[0].type,"jira.filters");
       handlers.message({data:{type:"jira.filters",filters:[{id:"42",name:"<img onerror=bad()>",jql:"project = DEV ORDER BY updated DESC"}]}});
       assert.equal(loadFilters.disabled,false);assert.equal(savedFilters.children[1].textContent,"<img onerror=bad()>");

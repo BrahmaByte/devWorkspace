@@ -232,11 +232,32 @@ def capture(page, output, reference):
       const send = data => window.dispatchEvent(new MessageEvent("message",{data}));
       send({type:"shell.state",page:"jira",platform:"Test"});
       send({type:"jira.state",state:{connection:{id:"team",displayName:"Demo",
-        baseUrl:"https://example.test"},issues:[],localCards:[],filter:""}});
+        baseUrl:"https://example.test"},issues:[{key:"DEMO-1",summary:"First",status:"Open"},
+        {key:"DEMO-2",summary:"Second",status:"Done"}],localCards:[],filter:"",hasMore:true}});
     }""")
     page.locator("#jira-sync").click()
     assert page.evaluate("requests.at(-1)") == {"type":"jira.refresh"}
     assert page.locator("#jira-sync").is_disabled()
+    board_search = page.locator("#jira-board-search")
+    board_search.fill("Second")
+    assert page.locator(".jira-issue-key").all_text_contents() == ["DEMO-2"]
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"jira.local.state",state:{localCards:[]}}
+    }))""")
+    assert page.locator("#jira-sync").is_disabled()
+    assert page.locator(".jira-issue-key").all_text_contents() == ["DEMO-2"]
+    board_search.fill("")
+    assert page.locator(".jira-issue-key").count() == 2
+    more = page.locator("#jira-more")
+    more.click()
+    assert page.evaluate("requests.at(-1)") == {"type":"jira.more"}
+    assert more.is_disabled()
+    page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
+      data:{type:"jira.state",state:{connection:{id:"team",baseUrl:"https://example.test"},
+        issues:[],localCards:[],filter:"",hasMore:true,resultLimitReached:true}}
+    }))""")
+    assert more.is_hidden() and page.locator("#jira-sync").is_enabled()
+    assert "Board limit reached" in page.locator("#jira-page-status").inner_text()
     page.evaluate("""() => {
       const send = data => window.dispatchEvent(new MessageEvent("message",{data}));
       send({type:"jira.issue",issue:{key:"DEMO-1",summary:"Current issue",

@@ -6,11 +6,10 @@ function renderJira(state, boardOnly = false) {
       highlightedJiraIssue;
   latestJiraState = state;
   const boardIssues = jiraFilteredIssues(state.issues || []);
-  if (
+  const outsideFilter =
     highlightedJiraIssue &&
-    !boardIssues.some((issue) => issue.key === highlightedJiraIssue.key)
-  )
-    boardIssues.push(highlightedJiraIssue);
+    !boardIssues.some((issue) => issue.key === highlightedJiraIssue.key);
+  if (outsideFilter) boardIssues.push(highlightedJiraIssue);
   jiraDisplayName =
     state.connection && state.currentUser?.displayName
       ? state.currentUser.displayName
@@ -106,11 +105,7 @@ function renderJira(state, boardOnly = false) {
       title.className = "jira-issue-title";
       title.textContent = issue.summary;
       row.append(key, title);
-      if (
-        !jiraFilteredIssues(state.issues || []).some(
-          (item) => item.key === issue.key,
-        )
-      ) {
+      if (outsideFilter && issue === highlightedJiraIssue) {
         const badge = document.createElement("small");
         badge.textContent = "Selected from Home · outside current filter";
         row.append(badge);

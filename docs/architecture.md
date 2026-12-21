@@ -94,8 +94,12 @@ in `ui/main.js` determines initialization order.
   Git badges and the current fetch revision. Its shared `workspaceItem` helper
   takes DOM nodes for badges so Search and Settings can render rows without
   accessing project state.
-- For Jira, change board rendering in `features/jira.js`, details in
-  `jiraDetail.js` and form handlers in `jiraActions.js`. The issue reader
+- For Jira, start in `features/jiraBoard.js`. Its parts run inside the board
+  controller in `main.js`. Edit `jiraBoard/filters.js` for local search and JQL,
+  `savedFilters.js` for saved queries, `actions.js` for forms, `messages.js` for
+  paging and host responses, and `render.js` for cards. Local updates and
+  Home highlights redraw the board without completing an in-flight sync.
+  Issue details live in `jiraDetail.js`. The issue reader
   keeps its active issue, comment drafts and pending workflow actions in
   `jiraReader/`. Check the issue key before applying a response to the dialog.
 - For Calendar, use `features/calendar.js` as an index of the view,
@@ -118,7 +122,7 @@ in `ui/main.js` determines initialization order.
 - For onboarding and release highlights, edit `features/walkthrough/steps.js`.
   Navigation and focus restoration live in the adjacent `controller.js`.
 
-Calendar, the Jira reader, Knowledge, Notes and Walkthrough use single-level `/* @part name */`
+Calendar, the Jira board and reader, Knowledge, Notes and Walkthrough use single-level `/* @part name */`
 directives. Add the file in the matching feature directory and insert its
 directive where the code should run. Build and lint both use
 `scripts/webview-source.mjs` to expand parts in order. Parts share scope,
