@@ -26,6 +26,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -35,6 +36,7 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
         run: |
           test "$REF_TYPE" = tag
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
           node scripts/verify-release.mjs "$RELEASE_TAG"
 
   validate:
@@ -98,19 +100,19 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" release-assets/* --clobber
+            existing=$(mktemp -d)
+            gh release download "$RELEASE_TAG" -D "$existing" -p SHA256SUMS.txt -p "devdashboardv1-${RELEASE_TAG#v}.vsix"
+            (cd "$existing" && sha256sum --check SHA256SUMS.txt)
           else
             gh release create "$RELEASE_TAG" release-assets/* --verify-tag --title "Work Deck ${RELEASE_TAG#v}" --notes-file "releases/${RELEASE_TAG#v}.txt"
           fi
 
   marketplace:
     needs: github-release
-    # Dispatch from main to publish an existing release without rewriting its tag.
     if: >-
-      ${{ !cancelled() &&
-      ((github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && needs.github-release.result == 'skipped') ||
-       (github.ref_type == 'tag' && needs.github-release.result == 'success' &&
-        ((github.event_name == 'push' && vars.MARKETPLACE_PUBLISH_ENABLED == 'true') || inputs.publish_marketplace))) }}
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && inputs.publish_marketplace &&
+      needs.github-release.result == 'skipped' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: marketplace
@@ -128,18 +130,12 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Download the current version from GitHub Releases
-        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(node -p 'require("./package.json").version')
           node scripts/verify-release.mjs "v$version"
           gh release download "v$version" -D release-assets -p "devdashboardv1-$version.vsix" -p SHA256SUMS.txt
-      - uses: actions/download-artifact@v4
-        if: github.ref_type == 'tag'
-        with:
-          name: release-assets
-          path: release-assets
       - name: Verify exact Marketplace package
         run: |
           version=$(node -p 'require("./package.json").version')
@@ -148,5 +144,4 @@ jobs:
           node scripts/verify-vsix.mjs "release-assets/$file" --check-public-images
           echo "VSIX_PATH=release-assets/$file" >> "$GITHUB_ENV"
       - name: Publish via Marketplace Trusted Publishing
-        if: github.event_name == 'push' || inputs.publish_marketplace
         run: ./node_modules/.bin/vsce publish --oidc --packagePath "$VSIX_PATH" --skip-duplicate

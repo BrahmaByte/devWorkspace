@@ -1,0 +1,17 @@
+name: Bug report
+description: Report a problem with Work Deck
+labels: ["bug"]
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: Work Deck and VS Code versions, and OS
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Describe what happened and what you expected. Use synthetic data and redact credentials and corporate details.
+    validations:
+      required: true
