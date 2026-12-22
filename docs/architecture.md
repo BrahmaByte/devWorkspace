@@ -85,8 +85,9 @@ Settings uses the shared card and button factories.
 Change the category layout and IDE or network controls in
 `src/webview/ui/features/settings.js`. The JSON calendar settings live in
 `features/jsonCalendar.js`. Both call `createSettingsCard`. Token instructions
-live in `components/tokenHelp.ts`. The integration forms still use the HTML
-shell. The Settings controller handles IDE lists and Jira and Confluence
+live in `components/tokenHelp.ts`. The integration forms live in `views/settings.html`. Use the shared icon sprite
+for static actions and the button factory for dynamic actions. Use
+`.settings-actions` for wrapping, right-aligned action rows. The Settings controller handles IDE lists and Jira and Confluence
 connection messages. The GitHub controller in `features/github.js` handles
 repository and connection state. Request GitHub status only after the host
 message listener is registered.

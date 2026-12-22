@@ -18,7 +18,7 @@ function buildSettings() {
     "Use VS Code's system proxy route by default, or configure an extension-only proxy for Jira, Confluence and GitHub. Credentials are entered securely in VS Code.",
   );
   const networkControls = document.createElement("div");
-  networkControls.className = "jira-controls jira-summary";
+  networkControls.className = "settings-actions";
   networkControls.append(
     iconButton("edit", "Configure extension-only proxy", () =>
       vscode.postMessage({ type: "network.configure" }),
@@ -34,7 +34,7 @@ function buildSettings() {
   ideList.className = "ide-settings-list";
   ideList.setAttribute("aria-live", "polite");
   const ideActions = document.createElement("div");
-  ideActions.className = "ide-settings-actions";
+  ideActions.className = "settings-actions";
   ideActions.append(
     iconButton("plus", "Add an IDE", () =>
       vscode.postMessage({ type: "ide.configure" }),

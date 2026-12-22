@@ -72,8 +72,10 @@ export function createWebviewHtml(cspSource: string, logoUri = ""): string {
     styles,
     script,
     jiraStyles: asset("styles/jiraPaging.css"),
-    jiraHelp: tokenHelp("Jira"),
-    confluenceHelp: tokenHelp("Confluence"),
-    githubHelp: tokenHelp("GitHub"),
+    settingsView: template("views/settings.html", {
+      jiraHelp: tokenHelp("Jira"),
+      confluenceHelp: tokenHelp("Confluence"),
+      githubHelp: tokenHelp("GitHub"),
+    }),
   });
 }

@@ -78,7 +78,7 @@ const githubController = (() => {
   document.querySelector(".workspace-grid").append(card);
   const settings = document.querySelector("#github-settings"),
     settingsStatus = settings.querySelector(".jira-summary"),
-    actions = settings.querySelector(".github-settings-actions");
+    actions = settings.querySelector(".settings-actions");
   actions.append(
     iconButton("edit", "Configure GitHub PAT", () =>
       request({ type: "github.configure" }),
