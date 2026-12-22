@@ -95,6 +95,7 @@ function renderHomeSprint(sprints) {
       bar.max = max;
       bar.value = Math.max(0, Math.min(value, max));
       bar.dataset.tone = tone;
+      if (bar.value > 0) bar.dataset.pulse = "";
       bar.setAttribute("aria-label", label + " · " + detail);
       wrapper.append(bar);
     }

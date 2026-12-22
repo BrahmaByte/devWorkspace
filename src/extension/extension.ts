@@ -1223,7 +1223,7 @@ export async function activate(
         const databaseChanged = revision !== deliveredRevision;
         const holidaysChanged = await jsonCalendars.syncExclusions();
         if (!isCurrentDelivery() || !webviewReady || !panel.visible) return;
-        if (databaseChanged) await sendNotes(noteQuery);
+        const notesDelivered = !databaseChanged || (await sendNotes(noteQuery));
         if (activePage === "workspace") await sendWorkspace();
         if (databaseChanged && activePage === "jira") await sendLocalJira();
         if (databaseChanged && activePage === "search")
@@ -1233,7 +1233,7 @@ export async function activate(
             type: "calendar.invalidated",
           } satisfies ExtensionResponse);
         if (databaseChanged) {
-          if ((await sendHome()) && isCurrentDelivery())
+          if ((await sendHome()) && notesDelivered && isCurrentDelivery())
             deliveredRevision = revision;
         } else await sendCalendarCards();
       } catch (error) {

@@ -40,7 +40,8 @@ integrations or persistence work. Check those in the extension host with test da
    exclusion files. Use LocalDatabase.write for database mutations and preserve
    cross-window refresh, snapshot and conflict semantics.
    On window focus, refresh database-backed views when the database revision
-   changes. Git badges and Home's schedule still refresh independently.
+   changes. A revision remains pending until Notes and Home acknowledge delivery.
+   Git badges and Home's schedule still refresh independently.
    A webview tracks the database revision it received. A separate panel
    refreshing the shared database cannot consume that webview's update.
    Database locks with a verifiably dead process owner can be recovered.

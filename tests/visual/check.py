@@ -150,6 +150,12 @@ def capture(page, output, reference):
       }});
     }""")
     assert page.locator("#home-jira progress").count() == 2
+    page.emulate_media(reduced_motion="no-preference")
+    bar = page.locator("#home-jira progress").first
+    assert bar.evaluate("el => getComputedStyle(el).animationName") == "sprint-progress-pulse"
+    page.emulate_media(reduced_motion="reduce")
+    assert bar.evaluate("el => getComputedStyle(el).animationName") == "none"
+    page.emulate_media(reduced_motion=None)
     assert "Design review" in page.locator("#home-next-meeting").inner_text()
     page.screenshot(path=path / "populated-home.png", animations="disabled")
     page.locator(".meeting-action").first.click()

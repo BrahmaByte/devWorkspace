@@ -78,6 +78,13 @@
 .home-sprint [data-tone="tasks"]{--sprint-color:#3987f7}
 .home-sprint progress::-webkit-progress-bar{background:transparent}
 .home-sprint progress::-webkit-progress-value{background:var(--sprint-color);border-radius:999px;box-shadow:0 0 7px color-mix(in srgb,var(--sprint-color) 42%,transparent)}
+@media (prefers-reduced-motion: no-preference) {
+  .home-sprint progress[data-pulse] { animation: sprint-progress-pulse 2.4s ease-in-out 2 }
+}
+@keyframes sprint-progress-pulse {
+  50% { filter: drop-shadow(0 0 .28rem color-mix(in srgb,var(--sprint-color) 45%,transparent)) }
+}
+
 
 .jira-reader-content .jira-workflow{max-width:70rem;margin:0 auto 1rem}
 .jira-workflow{align-items:end;background:var(--panel2);border:1px solid var(--border);border-radius:.65rem;display:grid;gap:var(--space-md);grid-template-columns:minmax(12rem,1fr) auto minmax(12rem,1fr) auto;padding:1rem}

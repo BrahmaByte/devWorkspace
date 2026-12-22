@@ -424,6 +424,7 @@ void it("delivers a database revision already loaded by a disposed panel", async
   assert.ok(refresh);
   let reads = 0;
   let deliveries = 0;
+  let notesDelivered = false;
   const context = {
     panelDisposed: true,
     isCurrentDelivery: () => !context.panelDisposed,
@@ -446,7 +447,7 @@ void it("delivers a database revision already loaded by a disposed panel", async
     activePage: "home",
     noteQuery: "",
     jsonCalendars: { syncExclusions: () => false },
-    sendNotes() {},
+    sendNotes: () => notesDelivered,
     sendHome: () => {
       deliveries++;
       return true;
@@ -463,8 +464,11 @@ void it("delivers a database revision already loaded by a disposed panel", async
   assert.equal(reads, 0);
   context.panelDisposed = false;
   await run();
+  assert.equal(context.deliveredRevision, "old");
+  notesDelivered = true;
   await run();
-  assert.equal(deliveries, 1);
+  await run();
+  assert.equal(deliveries, 2);
   assert.equal(context.deliveredRevision, "new");
 });
 
