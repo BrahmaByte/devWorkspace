@@ -38,6 +38,7 @@ export function createWebviewHtml(cspSource: string, logoUri = ""): string {
   const script = template("main.js", {
     requestIdScript: asset("features/requestId.js"),
     hostMessagesScript: asset("features/hostMessages.js"),
+    cardLayoutsScript: asset("features/cardLayouts.js"),
     homeScript: asset("features/home.js"),
     workspaceScript: asset("features/workspace.js"),
     notesScript: asset("features/notes.js"),

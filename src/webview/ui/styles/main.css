@@ -317,7 +317,11 @@ dialog::backdrop{background:#0008;backdrop-filter:blur(3px)}
 .url-group-link .ui-icon{color:var(--accent)}
 .layout-card{min-height:8rem;min-width:16rem;resize:both}
 .layout-card.dragging{opacity:.45}
-.layout-drag-handle{cursor:grab;flex:0 0 auto;margin-left:auto;padding:.3rem}
+.layout-card-header:not(.settings-category-header){display:flex;align-items:center;gap:var(--space-sm)}
+.layout-card-header :is(h2,span){min-width:0;overflow-wrap:anywhere}
+.layout-card-header.dashboard-card-header{flex-wrap:wrap}
+.layout-card-header.dashboard-card-header h2{flex:1 0 min(100%,8rem)}
+.layout-drag-handle{align-items:center;cursor:grab;display:inline-flex;flex:0 0 auto;justify-content:center;inline-size:1.9rem;block-size:1.9rem;margin-inline-start:auto;padding:0}
 .layout-drag-handle:active{cursor:grabbing}
 .layout-drag-handle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 aside{display:flex;flex-direction:column}

@@ -196,3 +196,10 @@ For release review, record the commit, VSIX version, test results, and any
 unverified environments. The offline harness does not verify credentials,
 system dialogs, or proxy negotiation. Local packaging does not exercise
 GitHub Actions or Marketplace publishing.
+
+## Dashboard card layout
+
+Use stable layout group and card keys in the view markup. An existing article
+ID can serve as its card key. Keep legacy aliases when changing a persisted key.
+The card layout controller adds shared header alignment and grips, restores sizes
+and order, and saves only manual changes.

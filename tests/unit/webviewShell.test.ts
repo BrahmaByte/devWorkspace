@@ -289,7 +289,7 @@ void describe("Webview shell", () => {
     assert.match(html, /border:2px dotted/u);
     assert.match(html, /\.sticky::before/u);
     assert.match(html, /dashboard-grid>\.dashboard-card\{height:20rem/u);
-    assert.match(html, /card\.matches\("\.settings-grid \.jira-card"\)/u);
+    assert.match(html, /surface\.dataset\.layoutGroup = "settings"/u);
     assert.match(html, /function createSettingsCard/u);
     assert.match(html, /--settings-tone:#22a284/u);
     assert.match(html, /--settings-tone:#d8891f/u);
@@ -414,12 +414,9 @@ void describe("Webview shell", () => {
     assert.match(html, /initializeCardLayouts/);
     assert.match(html, /card.addEventListener\("pointerdown"/);
     assert.match(html, /cardLayouts/);
-    assert.match(
-      html,
-      /iconButton\("grip","Drag to rearrange card",\(\)=>\{\}\)/,
-    );
-    assert.match(html, /handle\.draggable=true/);
-    assert.match(html, /event\.key==="ArrowUp"/);
+    assert.match(html, /iconButton\("grip", hint,/u);
+    assert.match(html, /grip\.draggable = true/u);
+    assert.match(html, /event\.key === "ArrowUp"/u);
     assert.match(html, /persistCardOrder/);
   });
 
@@ -632,7 +629,7 @@ void describe("Webview shell", () => {
     assert.match(html, /type:\s*"jira.transition"/u);
     assert.match(html, /Confirm the status change in VS Code/u);
     assert.doesNotMatch(html, /new ResizeObserver/u);
-    assert.match(html, /window.addEventListener\("pointerup",finish/u);
+    assert.match(html, /window\.addEventListener\("pointerup",/u);
     assert.match(html, /max-width:100%;min-width:0!important/u);
     assert.match(html, /class="jira-board"/);
     assert.match(html, /className\s*=\s*"jira-column"/);

@@ -55,7 +55,6 @@
 .calendar-status[data-error="true"]{color:#c94d54}
 .calendar-form #calendar-unit{margin:.4rem 0;padding:0;font-size:var(--type-label)}
 .calendar-card h2{margin-bottom:.5rem!important}
-.calendar-card>h2{display:flex;align-items:center;gap:var(--space-sm)}
 .app>aside nav button[data-page="calendar"] .ui-icon{color:#9863c9}
 @media(max-width:1000px){.calendar-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:500px){.calendar-year{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));min-height:32rem}}

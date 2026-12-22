@@ -50,26 +50,21 @@ function buildSettings() {
       body = document.createElement("div");
     section.className = "settings-category";
     section.id = "settings-category-" + tone;
+    section.dataset.layoutId = section.id;
     section.dataset.tone = tone;
     header.className = "settings-category-header";
     body.className = "settings-category-body";
     heading.textContent = title;
     copy.textContent = description;
     header.append(heading, copy);
-    cards.forEach((card) => {
-      card
-        .querySelectorAll(".layout-drag-handle")
-        .forEach((handle) => handle.remove());
-      card.classList.remove("layout-card");
-      card.style.removeProperty("width");
-      card.style.removeProperty("height");
-      body.append(card);
-    });
+    body.append(...cards);
     section.append(header, body);
     return section;
   };
   const surface = document.createElement("div");
   surface.className = "settings-surface";
+  surface.dataset.layoutGroup = "settings";
+  surface.dataset.legacyLayoutGroup = "settings:settings-surface";
   surface.append(
     settingsCategory(
       "Connections",

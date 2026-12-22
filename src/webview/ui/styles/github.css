@@ -10,7 +10,6 @@
 .github-row>.icon-button{flex-shrink:0}
 .github-message{margin:0;padding:0 1rem 1rem;font-size:var(--type-label);color:var(--muted)}
 .github-more{margin:0 1rem 1rem}
-.github-card .github-heading{display:flex;align-items:center;justify-content:space-between}
 .github-toolbar{display:grid;grid-template-columns:minmax(10rem,1fr) minmax(0,2fr) auto auto;padding:1rem 1.25rem .75rem;gap:.65rem}
 .github-toolbar select,.github-toolbar input{width:100%;font-size:var(--type-body);padding:.65rem}
 .github-list{padding:.25rem 1.25rem 1rem}

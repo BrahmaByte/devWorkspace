@@ -9,6 +9,41 @@ from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
 
 
+def check_saved_card_layouts(page, html):
+    page.evaluate("""() => {
+      window.savedLayout = {
+        cardLayouts: {"home-card-0": {width:"720px", height:"410px"},
+          "workspace-card-7": {width:"700px", height:"365px"}},
+        cardOrder: {"home:dashboard-grid":["home-card-2", "home-card-4",
+          "home-next-meeting-card", "home-today-card", "home-card-0"]}
+      };
+      window.acquireVsCodeApi = () => ({
+        getState: () => structuredClone(window.savedLayout),
+        setState: (state) => window.savedLayout = structuredClone(state),
+        postMessage: () => {}
+      });
+    }""")
+    page.set_content(html)
+    sticky = page.locator('[data-layout-id="home-sticky-notes"]')
+    project = page.locator('[data-layout-id="workspace-projects"]')
+    assert sticky.evaluate("el => [el.style.width, el.style.getPropertyValue('--saved-card-height')]") == ["720px", "410px"]
+    assert project.evaluate("el => [el.style.width, el.style.height]") == ["700px", "365px"]
+    cards = page.locator('[data-layout-group="home"] > .layout-card')
+    assert cards.first.get_attribute("data-layout-id") == "home-recent-jira"
+    for width in (640, 1366):
+        page.set_viewport_size({"width": width, "height": 880})
+        assert sticky.evaluate("el => el.getBoundingClientRect().width <= el.parentElement.clientWidth")
+        assert "home-sticky-notes" not in page.evaluate("savedLayout.cardLayouts")
+    grip = sticky.locator(".layout-drag-handle")
+    assert grip.get_attribute("title") == grip.get_attribute("aria-label")
+    grip.press("ArrowUp")
+    assert page.evaluate("savedLayout.cardOrder.home.at(-2)") == "home-sticky-notes"
+    page.set_content(html)
+    assert cards.nth(3).get_attribute("data-layout-id") == "home-sticky-notes"
+    assert sticky.evaluate("el => el.style.width") == "720px"
+    page.close()
+
+
 def capture(page, output, reference):
     path = Path("artifacts/visual") / output
     path.mkdir(parents=True, exist_ok=True)
@@ -21,6 +56,7 @@ def capture(page, output, reference):
            .createWebviewHtml('vscode-webview://test', 'data:image/png;base64,' +
              require('node:fs').readFileSync('assets/devdashboardv1-icon.png','base64')))"""
     ]).decode()
+    check_saved_card_layouts(page.context.browser.new_page(offline=True), html)
     page.evaluate("""() => {
       window.requests = [];
       window.acquireVsCodeApi = () => ({
