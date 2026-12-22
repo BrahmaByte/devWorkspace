@@ -13,18 +13,18 @@ export function createConfluenceRequestHandler({
   confluenceService,
   noteService,
   getNote,
-  sendConfluence,
   showNotes,
   post,
 }: {
   confluenceService: ConfluenceService;
   noteService: NoteService;
   getNote: (id: string) => Note;
-  sendConfluence: () => Promise<boolean>;
   showNotes: () => Promise<void>;
   post: (response: ExtensionResponse) => Thenable<boolean>;
 }) {
   let confluenceSearchSequence = 0;
+  let connectionRefreshSequence = 0;
+  let searching = false;
   const confluenceLinks = {
     preview: { request: 0, links: new Map<string, string>() },
     reader: { request: 0, links: new Map<string, string>() },
@@ -37,8 +37,18 @@ export function createConfluenceRequestHandler({
   };
   function invalidate() {
     confluenceSearchSequence++;
+    connectionRefreshSequence++;
+    searching = false;
     clearConfluenceLinks();
     confluenceService.clearReaderCache();
+  }
+
+  async function refreshConnection(): Promise<void> {
+    if (searching) return;
+    const sequence = ++connectionRefreshSequence;
+    const state = await confluenceService.refresh();
+    if (sequence === connectionRefreshSequence)
+      await post({ type: "confluence.state", state });
   }
 
   async function handle(
@@ -81,15 +91,17 @@ export function createConfluenceRequestHandler({
       }
       case "confluence.refresh":
         invalidate();
-        await sendConfluence();
+        await refreshConnection();
         return;
       case "confluence.disconnect":
         invalidate();
         await confluenceService.disconnect();
-        await sendConfluence();
+        await refreshConnection();
         return;
       case "confluence.search": {
         const sequence = ++confluenceSearchSequence;
+        connectionRefreshSequence++;
+        searching = true;
         try {
           const state = await confluenceService.search(request.query);
           if (sequence !== confluenceSearchSequence) return;
@@ -100,6 +112,8 @@ export function createConfluenceRequestHandler({
         } catch (error) {
           if (sequence !== confluenceSearchSequence) return;
           throw error;
+        } finally {
+          if (sequence === confluenceSearchSequence) searching = false;
         }
         return;
       }
@@ -202,5 +216,5 @@ export function createConfluenceRequestHandler({
       }
     }
   }
-  return { handle, invalidate };
+  return { handle, invalidate, refreshConnection };
 }

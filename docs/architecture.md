@@ -25,7 +25,10 @@ integrations or persistence work. Check those in the extension host with test da
 ## Trace a change
 
 1. The VS Code entry point in `src/extension/extension.ts` creates one panel per window.
-   Hidden webviews may be destroyed. Restore state on shell readiness.
+   Hidden webviews may be destroyed. Each delivery belongs to the webview
+   generation that started it. Hiding or disposing the panel blocks replies
+   from earlier work. Restore state on shell readiness and coalesce overlapping
+   focus refreshes, with one trailing refresh when another focus event arrives.
    It validates requests before delegating Calendar, Notes, GitHub, Workspace, Jira and Confluence operations to
    `src/extension/requests/`. The feature handlers own operation-specific
    replies. The entry point owns shared refresh callbacks and error recovery.

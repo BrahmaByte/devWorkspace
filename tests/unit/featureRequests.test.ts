@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -278,7 +279,7 @@ void it("discards an older Jira issue reply even when reopening the same issue",
 void it("runs startup Git probes only for the active Workspace page", async () => {
   const source = readFileSync("src/extension/extension.ts", "utf8");
   const startup = source.match(
-    /case "shell.ready":([\s\S]*?)case "home.refresh":/u,
+    /case "shell.ready": \{([\s\S]*?)\n +\}\n +case "home.refresh":/u,
   )?.[1];
   assert.ok(startup);
   for (const activePage of ["home", "workspace", "search"]) {
@@ -290,6 +291,10 @@ void it("runs startup Git probes only for the active Workspace page", async () =
       {
         activePage,
         webviewReady: false,
+        webviewGeneration: 1,
+        startingGeneration: undefined,
+        isCurrentDelivery: () => true,
+        post() {},
         deliveredRevision: undefined,
         database: { refresh() {} },
         jsonCalendars: { loadSaved() {}, sources: () => [] },
@@ -299,9 +304,9 @@ void it("runs startup Git probes only for the active Workspace page", async () =
         sendWalkthrough() {},
         sendNotes() {},
         sendJira() {},
-        sendConfluence() {},
+        confluenceRequests: { refreshConnection() {} },
         sendSearch() {},
-        sendHome: () => calls.push("home"),
+        sendHome: () => Promise.resolve(calls.push("home")),
         sendWorkspace: () => calls.push("workspace"),
       },
     ) as () => Promise<void>;
@@ -324,6 +329,7 @@ void it("skips hidden calendar polls and discards results after disposal", async
   let finish!: () => void;
   const context = {
     calendarRefreshPending: false,
+    isCurrentDelivery: () => !context.panelDisposed,
     panelDisposed: false,
     webviewReady: true,
     activePage: "home",
@@ -374,7 +380,11 @@ void it("publishes only the newest Home snapshot when icon reads finish out of o
     {
       latestHomeRequest: 0,
       latestRecentRefresh: 0,
-      panelDisposed: false,
+      isCurrentDelivery: () => true,
+      post: (message: unknown) => {
+        posts.push(message);
+        return true;
+      },
       jiraService: { getRecentIssues: () => ({ issues: [] }) },
       homeService: {
         getState: () => ({ developerApplications: applications }),
@@ -416,6 +426,13 @@ void it("delivers a database revision already loaded by a disposed panel", async
   let deliveries = 0;
   const context = {
     panelDisposed: true,
+    isCurrentDelivery: () => !context.panelDisposed,
+    windowRefreshPending: false,
+    windowRefreshQueued: false,
+    deliveryScope: {
+      run: (_: number, callback: () => Promise<void>) => callback(),
+    },
+    webviewGeneration: 0,
     webviewReady: true,
     panel: { visible: true },
     database: {
@@ -466,7 +483,11 @@ void it("publishes fresh Jira tasks after a local Home update during sync", asyn
     {
       latestHomeRequest: 0,
       latestRecentRefresh: 0,
-      panelDisposed: false,
+      isCurrentDelivery: () => true,
+      post: (message: { state: { recentJiraIssues: unknown } }) => {
+        posts.push(message.state.recentJiraIssues);
+        return true;
+      },
       jiraService: {
         getRecentIssues: (refresh: boolean) =>
           refresh
@@ -539,7 +560,6 @@ void it("preserves open Confluence links when replacement credentials are reject
     getNote: () => {
       throw new Error("Unexpected note lookup");
     },
-    sendConfluence: () => Promise.resolve(true),
     showNotes: () => Promise.resolve(),
     post: (reply) => {
       replies.push(reply.type);
@@ -560,5 +580,81 @@ void it("preserves open Confluence links when replacement credentials are reject
     "confluence.preview",
     "confluence.state",
     "confluence.reloadDocuments",
+  ]);
+});
+
+void it("drops delayed messages from a hidden or disposed webview", async () => {
+  const source = readFileSync("src/extension/extension.ts", "utf8");
+  const delivery = source
+    .match(
+      /const isCurrentDelivery = ([\s\S]*?)\n\n {4}const restoreFocusPreferences/u,
+    )?.[0]
+    .split("\n\n")[0];
+  assert.ok(delivery);
+  const scope = new AsyncLocalStorage<number>();
+  const posts: string[] = [];
+  const host = runInNewContext(
+    `let panelDisposed = false, webviewGeneration = 0;
+      ${delivery.replace(": boolean", "").replace("(response: ExtensionResponse): Thenable<boolean>", "(response)")}
+      ({ post, hide: () => webviewGeneration++, dispose: () => { panelDisposed = true; } })`,
+    {
+      deliveryScope: scope,
+      panel: { webview: { postMessage: (value: string) => posts.push(value) } },
+    },
+  ) as {
+    post: (value: string) => Promise<boolean>;
+    hide: () => void;
+    dispose: () => void;
+  };
+  let release!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const pending = scope.run(0, async () => {
+    await delayed;
+    return host.post("stale");
+  });
+  host.hide();
+  await scope.run(1, () => host.post("reopened"));
+  release();
+  assert.equal(await pending, false);
+  host.dispose();
+  assert.equal(await scope.run(1, () => host.post("disposed")), false);
+  assert.deepEqual(posts, ["reopened"]);
+});
+
+void it("keeps a delayed Confluence connection refresh from replacing search results", async () => {
+  const { createConfluenceRequestHandler: create } = loadHandler(
+    "confluence",
+    {},
+  ) as {
+    createConfluenceRequestHandler: typeof createConfluenceRequestHandler;
+  };
+  let finish!: (state: unknown) => void;
+  const replies: unknown[] = [];
+  const handler = create({
+    confluenceService: {
+      refresh: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      search: () => Promise.resolve({ pages: [{ id: "42" }] }),
+    } as unknown as Parameters<typeof create>[0]["confluenceService"],
+    noteService: {} as Parameters<typeof create>[0]["noteService"],
+    getNote: () => {
+      throw Error("Unexpected note lookup");
+    },
+    showNotes: () => Promise.resolve(),
+    post: (reply: unknown) => {
+      replies.push(reply);
+      return Promise.resolve(true);
+    },
+  });
+  const refresh = handler.refreshConnection();
+  await handler.handle({ type: "confluence.search", query: "page" });
+  finish({ pages: [] });
+  await refresh;
+  assert.deepEqual(structuredClone(replies), [
+    { type: "confluence.state", state: { pages: [{ id: "42" }] } },
   ]);
 });

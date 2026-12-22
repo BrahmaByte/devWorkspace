@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { HolidayExclusions } from "../infrastructure/calendar/holidayExclusions";
 import * as vscode from "vscode";
 
@@ -286,6 +287,10 @@ export async function activate(
     let replayPending = replayGuide;
     let activePage: ShellPage = initialPage ?? "home";
     let webviewReady = false;
+    let panelDisposed = false;
+    let webviewGeneration = 0;
+    let startingGeneration: number | undefined;
+    const deliveryScope = new AsyncLocalStorage<number>();
     let dashboardFocusMode = false;
     let focusPreferences:
       | {
@@ -316,6 +321,13 @@ export async function activate(
         retainContextWhenHidden: false,
       },
     );
+
+    const isCurrentDelivery = (): boolean =>
+      !panelDisposed && deliveryScope.getStore() === webviewGeneration;
+    const post = (response: ExtensionResponse): Thenable<boolean> =>
+      isCurrentDelivery()
+        ? panel.webview.postMessage(response)
+        : Promise.resolve(false);
 
     const restoreFocusPreferences = async (): Promise<void> => {
       if (!focusPreferences) return;
@@ -409,7 +421,7 @@ export async function activate(
     );
 
     const sendState = (): Thenable<boolean> =>
-      panel.webview.postMessage({
+      post({
         type: "shell.state",
         page: activePage,
         platform: platform.operatingSystem,
@@ -418,7 +430,7 @@ export async function activate(
     const sendNotes = (query = ""): Thenable<boolean> => {
       noteQuery = query;
       const state = noteService.getState(query);
-      return panel.webview.postMessage({
+      return post({
         type: "notes.state",
         query,
         ...state,
@@ -436,10 +448,10 @@ export async function activate(
           gitBranch: await gitBranchService.getBranch(project.localPath),
         })),
       );
-      if (revision !== workspaceRevision || panelDisposed) return false;
+      if (revision !== workspaceRevision || !isCurrentDelivery()) return false;
       const checkUpstream =
         activePage === "workspace" && vscode.workspace.isTrusted;
-      const sent = await panel.webview.postMessage({
+      const sent = await post({
         type: "workspace.state",
         ...state,
         projects,
@@ -452,7 +464,7 @@ export async function activate(
           while (
             revision === workspaceRevision &&
             activePage === "workspace" &&
-            !panelDisposed
+            isCurrentDelivery()
           ) {
             const project = queue.shift();
             if (!project?.gitBranch) return;
@@ -471,8 +483,8 @@ export async function activate(
                   force === true || force === project.id,
                 )
               : "restricted";
-            if (revision !== workspaceRevision || panelDisposed) return;
-            await panel.webview.postMessage({
+            if (revision !== workspaceRevision || !isCurrentDelivery()) return;
+            await post({
               type: "workspace.upstream",
               revision,
               id: project.id,
@@ -488,12 +500,11 @@ export async function activate(
       return sent;
     };
     const sendIdeState = (): Thenable<boolean> =>
-      panel.webview.postMessage({
+      post({
         type: "ide.state",
         ides: projectWorkspace.ides(),
       } satisfies ExtensionResponse);
     let nextMeetingTimer: ReturnType<typeof setTimeout> | undefined;
-    let panelDisposed = false;
     const calendarCards = (previousDay?: string) => {
       const now = new Date();
       const entries = calendarService.getState(now.getFullYear()).entries;
@@ -501,7 +512,7 @@ export async function activate(
       clearTimeout(nextMeetingTimer);
       nextMeetingTimer = setTimeout(
         () => {
-          if (webviewReady && !panelDisposed)
+          if (webviewReady && isCurrentDelivery())
             void sendCalendarCards(today).catch(() =>
               vscode.window.showWarningMessage(
                 "Work Deck could not refresh today's meetings.",
@@ -532,8 +543,8 @@ export async function activate(
       return { ...cards, todaySchedule };
     };
     const sendCalendarCards = async (previousDay?: string): Promise<void> => {
-      if (panelDisposed) return;
-      await panel.webview.postMessage({
+      if (!isCurrentDelivery()) return;
+      await post({
         type: "home.meetings",
         state: calendarCards(previousDay),
       } satisfies ExtensionResponse);
@@ -546,10 +557,11 @@ export async function activate(
       let request = refreshRecent ? latestHomeRequest : ++latestHomeRequest;
       const recent = await jiraService.getRecentIssues(refreshRecent);
       if (refresh !== undefined) {
-        if (panelDisposed || refresh !== latestRecentRefresh) return false;
+        if (!isCurrentDelivery() || refresh !== latestRecentRefresh)
+          return false;
         request = ++latestHomeRequest;
       }
-      if (panelDisposed || request !== latestHomeRequest) return false;
+      if (!isCurrentDelivery() || request !== latestHomeRequest) return false;
       const state = homeService.getState();
       const developerApplications = await Promise.all(
         state.developerApplications.map(async (application) => ({
@@ -559,8 +571,8 @@ export async function activate(
           ),
         })),
       );
-      if (panelDisposed || request !== latestHomeRequest) return false;
-      return panel.webview.postMessage({
+      if (!isCurrentDelivery() || request !== latestHomeRequest) return false;
+      return post({
         type: "home.state",
         state: {
           ...state,
@@ -576,7 +588,7 @@ export async function activate(
     const refreshConfiguredCalendars = async (): Promise<void> => {
       if (
         calendarRefreshPending ||
-        panelDisposed ||
+        !isCurrentDelivery() ||
         !webviewReady ||
         !panel.visible
       )
@@ -584,19 +596,19 @@ export async function activate(
       calendarRefreshPending = true;
       try {
         await jsonCalendars.loadSaved();
-        if (panelDisposed || !webviewReady || !panel.visible) return;
-        await panel.webview.postMessage({
+        if (!isCurrentDelivery() || !webviewReady || !panel.visible) return;
+        await post({
           type: "calendar.sources",
           sources: jsonCalendars.sources(),
         } satisfies ExtensionResponse);
         if (activePage === "calendar") {
-          await panel.webview.postMessage({
+          await post({
             type: "calendar.invalidated",
           } satisfies ExtensionResponse);
         }
         await sendCalendarCards();
       } catch {
-        if (!panelDisposed && webviewReady && panel.visible)
+        if (isCurrentDelivery() && webviewReady && panel.visible)
           void vscode.window.showWarningMessage(
             "Work Deck could not refresh imported calendars.",
           );
@@ -605,32 +617,31 @@ export async function activate(
       }
     };
     const calendarRefreshTimer = setInterval(
-      () => void refreshConfiguredCalendars(),
+      () =>
+        void deliveryScope.run(webviewGeneration, refreshConfiguredCalendars),
       5 * 60_000,
     );
     const appChangeSubscription = developerApplicationService.onDidChange(
       () => {
-        void sendHome();
+        if (webviewReady)
+          void deliveryScope
+            .run(webviewGeneration, sendHome)
+            .catch(() => undefined);
       },
     );
     const sendJira = async (): Promise<boolean> =>
-      panel.webview.postMessage({
+      post({
         type: "jira.state",
         state: await jiraService.refresh(),
       } satisfies ExtensionResponse);
     const sendLocalJira = () =>
-      panel.webview.postMessage({
+      post({
         type: "jira.local.state",
         state: jiraService.boardState(),
       } satisfies ExtensionResponse);
-    const sendConfluence = async (): Promise<boolean> =>
-      panel.webview.postMessage({
-        type: "confluence.state",
-        state: await confluenceService.refresh(),
-      } satisfies ExtensionResponse);
     const sendSearch = (query = ""): Thenable<boolean> => {
       searchQuery = query;
-      return panel.webview.postMessage({
+      return post({
         type: "search.state",
         state: searchService.search(query),
       } satisfies ExtensionResponse);
@@ -649,7 +660,7 @@ export async function activate(
       if (mode) {
         walkthroughShown = true;
         await context.globalState.update(walkthroughVersionKey, version);
-        await panel.webview.postMessage({
+        await post({
           type: "walkthrough.state",
           mode,
           version,
@@ -657,26 +668,24 @@ export async function activate(
       }
     };
 
-    showExistingDashboard = async (page, replay = false) => {
-      if (page) activePage = page;
-      replayPending ||= replay;
-      const alreadyVisible = panel.visible;
-      panel.reveal(panel.viewColumn, false);
-      // Hidden webviews reload and process the requested action on shell.ready.
-      if (!alreadyVisible || !webviewReady) return;
-      if (page) await sendState();
-      if (page === "workspace") await sendWorkspace();
-      if (page === "search" && activePage === "search") await sendSearch();
-      if (replay && replayPending) await sendWalkthrough();
-    };
+    showExistingDashboard = (page, replay = false) =>
+      deliveryScope.run(webviewGeneration, async () => {
+        if (page) activePage = page;
+        replayPending ||= replay;
+        const alreadyVisible = panel.visible;
+        panel.reveal(panel.viewColumn, false);
+        // Hidden webviews reload and process the requested action on shell.ready.
+        if (!alreadyVisible || !webviewReady) return;
+        if (page) await sendState();
+        if (page === "workspace") await sendWorkspace();
+        if (page === "search" && activePage === "search") await sendSearch();
+        if (replay && replayPending) await sendWalkthrough();
+      });
 
-    const post = (response: ExtensionResponse) =>
-      panel.webview.postMessage(response);
     const confluenceRequests = createConfluenceRequestHandler({
       confluenceService,
       noteService,
       getNote: (id) => noteRepository.get(id),
-      sendConfluence,
       post,
       showNotes: async () => {
         activePage = "notes";
@@ -700,14 +709,20 @@ export async function activate(
       sendWorkspace,
       sendIdeState,
       sendHome,
-      post: (response) => panel.webview.postMessage(response),
+      post,
       isWorkspaceActive: () => activePage === "workspace",
     });
-    const messageSubscription = panel.webview.onDidReceiveMessage(
+    const receiveMessageInCurrentWebviewGeneration = (
+      handler: (message: unknown) => Promise<void>,
+    ) =>
+      panel.webview.onDidReceiveMessage((message: unknown) =>
+        deliveryScope.run(webviewGeneration, () => handler(message)),
+      );
+    const messageSubscription = receiveMessageInCurrentWebviewGeneration(
       async (message: unknown) => {
         const parsed = parseWebviewRequest(message);
         if (!parsed.ok) {
-          await panel.webview.postMessage({
+          await post({
             type: "protocol.error",
             correlation: parsed.correlation,
             code: "invalid_message",
@@ -731,7 +746,7 @@ export async function activate(
               await handleCalendarRequest(request, parsed.correlation, {
                 calendarService,
                 jsonCalendars,
-                post: (response) => panel.webview.postMessage(response),
+                post,
                 sendHome,
                 sendCalendarCards,
               });
@@ -743,17 +758,13 @@ export async function activate(
             case "github.discoverMore":
             case "github.repositories":
             case "github.clone":
-              await handleGitHubRequest(
-                request,
-                (response) => panel.webview.postMessage(response),
-                sendWorkspace,
-              );
+              await handleGitHubRequest(request, post, sendWorkspace);
               return;
             case "network.configure":
               await configureProxy();
               return;
             case "walkthrough.open":
-              await panel.webview.postMessage({
+              await post({
                 type: "walkthrough.state",
                 mode: "tour",
                 version,
@@ -762,25 +773,41 @@ export async function activate(
             case "shell.fullscreen":
               await toggleDashboardFocusMode();
               return;
-            case "shell.ready":
-              await database.refresh();
-              deliveredRevision = database.currentRevision;
-              await jsonCalendars.loadSaved();
-              webviewReady = true;
-              await sendState();
-              await sendIdeState();
-              await panel.webview.postMessage({
-                type: "calendar.sources",
-                sources: jsonCalendars.sources(),
-              } satisfies ExtensionResponse);
-              await sendWalkthrough();
-              await sendNotes();
-              void sendHome(true);
-              if (activePage === "workspace") await sendWorkspace();
-              await sendJira();
-              await sendConfluence();
-              if (activePage === "search") await sendSearch();
+            case "shell.ready": {
+              const generation = webviewGeneration;
+              if (webviewReady || startingGeneration === generation) return;
+              startingGeneration = generation;
+              try {
+                await database.refresh();
+                const initialRevision = database.currentRevision;
+                if (!isCurrentDelivery()) return;
+                await jsonCalendars.loadSaved();
+                if (!isCurrentDelivery()) return;
+                webviewReady = true;
+                deliveredRevision = initialRevision;
+                await sendState();
+                await sendIdeState();
+                await post({
+                  type: "calendar.sources",
+                  sources: jsonCalendars.sources(),
+                } satisfies ExtensionResponse);
+                await sendWalkthrough();
+                await sendNotes();
+                if (!isCurrentDelivery()) return;
+                void sendHome(true).catch(() => undefined);
+                if (activePage === "workspace") await sendWorkspace();
+                if (!isCurrentDelivery()) return;
+                if (activePage === "search") await sendSearch();
+                await Promise.all([
+                  sendJira(),
+                  confluenceRequests.refreshConnection(),
+                ]);
+              } finally {
+                if (startingGeneration === generation)
+                  startingGeneration = undefined;
+              }
               return;
+            }
             case "home.refresh":
               await sendHome(true);
               return;
@@ -791,7 +818,7 @@ export async function activate(
               return;
             case "urls.create":
               await urlGroupService.create(request.name, request.urls);
-              await panel.webview.postMessage({
+              await post({
                 type: "urls.saved",
               } satisfies ExtensionResponse);
               await sendHome();
@@ -802,7 +829,7 @@ export async function activate(
                 request.name,
                 request.urls,
               );
-              await panel.webview.postMessage({
+              await post({
                 type: "urls.saved",
               } satisfies ExtensionResponse);
               await sendHome();
@@ -863,7 +890,7 @@ export async function activate(
                 activePage = "notes";
                 await sendState();
                 await sendNotes();
-                await panel.webview.postMessage({
+                await post({
                   type: "search.note",
                   id: request.id,
                 } satisfies ExtensionResponse);
@@ -924,7 +951,7 @@ export async function activate(
               activePage = request.page;
               await sendState();
               if (activePage === "settings")
-                await panel.webview.postMessage({
+                await post({
                   type: "calendar.sources",
                   sources: jsonCalendars.sources(),
                 } satisfies ExtensionResponse);
@@ -935,7 +962,7 @@ export async function activate(
               if (activePage === "jira" || activePage === "settings")
                 await sendJira();
               if (activePage === "knowledge" || activePage === "settings")
-                await sendConfluence();
+                await confluenceRequests.refreshConnection();
               if (activePage === "search") await sendSearch();
               return;
             case "notes.refresh":
@@ -948,7 +975,7 @@ export async function activate(
               await handleNotesRequest(request, {
                 noteService,
                 getUpdatedAt: (id) => noteRepository.get(id).updatedAt,
-                post: (response) => panel.webview.postMessage(response),
+                post,
                 sendNotes: (query = noteQuery) => sendNotes(query),
                 sendHome,
               });
@@ -972,7 +999,7 @@ export async function activate(
               const names = vscode.workspace.isTrusted
                 ? await userEnvironment.search(request.query)
                 : [];
-              await panel.webview.postMessage({
+              await post({
                 type: "environment.results",
                 query: request.query,
                 names,
@@ -1072,15 +1099,16 @@ export async function activate(
           await sendWorkspace();
           await sendHome();
         } catch (error) {
+          if (!isCurrentDelivery()) return;
           if (error instanceof JiraBoardRequestSuperseded) return;
           if (request.type === "notes.update") {
-            await panel.webview.postMessage({
+            await post({
               type: "notes.saveFailed",
               id: request.id,
             } satisfies ExtensionResponse);
           }
           if (error instanceof DatabaseWriteConflict) {
-            await panel.webview.postMessage({
+            await post({
               type: "protocol.error",
               correlation: parsed.correlation,
               code: "operation_failed",
@@ -1115,7 +1143,7 @@ export async function activate(
                 ? error.message
                 : "The user environment operation could not finish. Check OS permissions and retry; no administrator elevation or policy bypass was attempted.";
             if (request.type === "environment.search")
-              await panel.webview.postMessage({
+              await post({
                 type: "environment.results",
                 query: request.query,
                 names: [],
@@ -1134,7 +1162,7 @@ export async function activate(
                     ? "Work Deck could not close that application. Save your work and close it from the application."
                     : "Work Deck could not remove that application. Close it first if it is running.";
             await vscode.window.showErrorMessage(message);
-            await panel.webview.postMessage({
+            await post({
               type: "protocol.error",
               correlation: parsed.correlation,
               code: "operation_failed",
@@ -1150,7 +1178,7 @@ export async function activate(
               ? "jira"
               : "confluence";
             const message = connectionErrorMessage(provider, error);
-            await panel.webview.postMessage({
+            await post({
               type: "integration.error",
               provider,
               message,
@@ -1170,7 +1198,7 @@ export async function activate(
             }
             return;
           }
-          await panel.webview.postMessage({
+          await post({
             type: "protocol.error",
             correlation: parsed.correlation,
             code: "operation_failed",
@@ -1180,39 +1208,59 @@ export async function activate(
       },
     );
 
+    let windowRefreshPending = false;
+    let windowRefreshQueued = false;
     const refreshWindow = async (): Promise<void> => {
+      if (!isCurrentDelivery() || !webviewReady || !panel.visible) return;
+      if (windowRefreshPending) {
+        windowRefreshQueued = true;
+        return;
+      }
+      windowRefreshPending = true;
       try {
-        if (panelDisposed || !webviewReady || !panel.visible) return;
         await database.refresh();
         const revision = database.currentRevision;
         const databaseChanged = revision !== deliveredRevision;
         const holidaysChanged = await jsonCalendars.syncExclusions();
-        if (panelDisposed || !webviewReady || !panel.visible) return;
+        if (!isCurrentDelivery() || !webviewReady || !panel.visible) return;
         if (databaseChanged) await sendNotes(noteQuery);
         if (activePage === "workspace") await sendWorkspace();
         if (databaseChanged && activePage === "jira") await sendLocalJira();
         if (databaseChanged && activePage === "search")
           await sendSearch(searchQuery);
         if ((databaseChanged || holidaysChanged) && activePage === "calendar")
-          await panel.webview.postMessage({
+          await post({
             type: "calendar.invalidated",
           } satisfies ExtensionResponse);
         if (databaseChanged) {
-          if (await sendHome()) deliveredRevision = revision;
+          if ((await sendHome()) && isCurrentDelivery())
+            deliveredRevision = revision;
         } else await sendCalendarCards();
       } catch (error) {
+        if (!isCurrentDelivery()) return;
         void vscode.window.showErrorMessage(
           error instanceof DatabaseWriteConflict
             ? error.message
             : "Work Deck could not refresh local data.",
         );
+      } finally {
+        windowRefreshPending = false;
+        if (windowRefreshQueued) {
+          windowRefreshQueued = false;
+          void deliveryScope.run(webviewGeneration, refreshWindow);
+        }
       }
     };
     const focusSubscription = vscode.window.onDidChangeWindowState((state) => {
-      if (state.focused) void refreshWindow();
+      if (state.focused)
+        void deliveryScope.run(webviewGeneration, refreshWindow);
     });
     const viewStateSubscription = panel.onDidChangeViewState(() => {
-      if (!panel.visible) webviewReady = false;
+      if (!panel.visible) {
+        webviewReady = false;
+        webviewGeneration++;
+        clearTimeout(nextMeetingTimer);
+      }
     });
     panel.onDidDispose(() => {
       showExistingDashboard = undefined;
