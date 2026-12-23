@@ -226,6 +226,84 @@ try {
           type: "confluence.state",
           state: { connection, pages: [page], status: "connected" },
         },
+        {
+          type: "github.pullRequests.state",
+          state: {
+            connected: true,
+            login: "demo-dev",
+            reviewRequested: [
+              {
+                repository: "acme/workspace-api",
+                number: 184,
+                title: "Add team review routing for PR inbox",
+                author: "sam-lee",
+                url: "https://github.com/acme/workspace-api/pull/184",
+                headSha: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+                isDraft: false,
+                updatedAt: createdAt,
+                viaTeam: "platform-team",
+                checkRollup: "success",
+                checks: [
+                  {
+                    name: "Validate (Linux x64)",
+                    status: "completed",
+                    conclusion: "success",
+                    url: "https://github.com/acme/workspace-api/actions/runs/1",
+                  },
+                  {
+                    name: "Validate (Windows x64)",
+                    status: "completed",
+                    conclusion: "success",
+                    url: "https://github.com/acme/workspace-api/actions/runs/2",
+                  },
+                ],
+              },
+              {
+                repository: "acme/docs-portal",
+                number: 72,
+                title: "Refresh release checklist and screenshots",
+                author: "priya-n",
+                url: "https://github.com/acme/docs-portal/pull/72",
+                headSha: "b2c3d4e5f60718293a4b5c6d7e8f901234567890",
+                isDraft: false,
+                updatedAt: createdAt,
+                checkRollup: "pending",
+                checks: [
+                  {
+                    name: "Build & Visual Checks",
+                    status: "in_progress",
+                    conclusion: "neutral",
+                    url: "https://github.com/acme/docs-portal/actions/runs/3",
+                  },
+                ],
+              },
+            ],
+            authored: [
+              {
+                repository: "acme/workspace-api",
+                number: 179,
+                title: "Tighten snapshot restore validation",
+                author: "demo-dev",
+                url: "https://github.com/acme/workspace-api/pull/179",
+                headSha: "c3d4e5f60718293a4b5c6d7e8f90123456789012",
+                isDraft: false,
+                updatedAt: createdAt,
+                checkRollup: "success",
+                checks: [
+                  {
+                    name: "Unit & Integration Tests",
+                    status: "completed",
+                    conclusion: "success",
+                    url: "https://github.com/acme/workspace-api/actions/runs/4",
+                  },
+                ],
+              },
+            ],
+            hasMoreReviewRequested: false,
+            hasMoreAuthored: false,
+            lastSyncedAt: createdAt,
+          },
+        },
       ];
       const stub = `const errors=[];window.addEventListener('error',e=>errors.push(e.message));const send=data=>window.dispatchEvent(new MessageEvent('message',{data}));window.acquireVsCodeApi=()=>({getState:()=>({theme:${JSON.stringify(theme)}}),setState:()=>{},postMessage:m=>{if(m.type==='shell.ready')setTimeout(()=>{${JSON.stringify(initial)}.forEach(send);if(${JSON.stringify(view)}==='notes')document.querySelector('.note-row')?.click();if(${JSON.stringify(view)}==='jira')document.querySelector('[data-issue-key=DEMO-12]').click();if(${JSON.stringify(view)}==='knowledge')document.querySelector('.knowledge-page-row').click();},0);if(m.type==='jira.issue')setTimeout(()=>send({type:'jira.issue',issue:${JSON.stringify(issue)}}),0);if(m.type==='jira.comments')setTimeout(()=>send({type:'jira.comments',issueKey:m.issueKey,startAt:0,page:{comments:[{id:'1',author:'Documentation team',createdAt:${JSON.stringify(createdAt)},html:'<p>The setup checklist is ready for review.</p>'}]}}),0);if(m.type==='confluence.preview')setTimeout(()=>send({type:'confluence.preview',document:${JSON.stringify(documentData)}}),0)}});setTimeout(()=>{if(${JSON.stringify(view)}==='jira'&&!document.querySelector('#jira-detail').textContent.includes(${JSON.stringify(issue.summary)}))errors.push('Jira issue details did not render');document.body.dataset.qa=errors.length?'failed':'passed';document.body.dataset.qaErrors=JSON.stringify(errors);},1000);`;
       html = html.replace(
