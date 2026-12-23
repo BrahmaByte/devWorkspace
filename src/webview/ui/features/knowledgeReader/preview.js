@@ -67,7 +67,9 @@ function renderConfluenceDetail(page) {
     toggle.focus();
   });
   header.className = "knowledge-detail-header";
-  actions.className = "knowledge-detail-actions";
+  actions.className = "knowledge-detail-actions knowledge-preview-actions";
+  actions.setAttribute("role", "group");
+  actions.setAttribute("aria-label", "Confluence page actions");
   heading.textContent = page.title;
   meta.className = "knowledge-detail-meta";
   meta.textContent =
@@ -80,12 +82,13 @@ function renderConfluenceDetail(page) {
     "Download " + page.title,
     () => vscode.postMessage({ type: "confluence.export", id: page.id }),
   ));
-  header.append(copy, actions);
+  header.append(copy);
   panel.append(header);
   dropdown.append(toggle, panel);
   article.className = "reader-article knowledge-article";
   article.setAttribute("aria-busy", "true");
   article.textContent = "Loading page content…";
+  dropdown.prepend(actions);
   detail.replaceChildren(dropdown, article);
   if (selectedConfluenceDocument?.page.id === page.id)
     renderWikiPreview(selectedConfluenceDocument);

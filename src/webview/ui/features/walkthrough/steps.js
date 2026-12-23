@@ -50,7 +50,7 @@ const updateSteps = [
   {
     page: "knowledge",
     title: "Find a Confluence page by ID",
-    text: "Enter a numeric page ID in Knowledge search. Select the matching page, then open its details dropdown for Focus Reader or Download.",
+    text: "Enter a numeric page ID in Knowledge search. Select the matching page, then use the toolbar for Focus Reader or Download.",
   },
   {
     page: "notes",

@@ -541,8 +541,10 @@ def capture(page, output, reference):
     assert toggle.get_attribute("aria-expanded") == "true"
     toggle.press("Escape")
     assert not header.is_visible()
-    toggle.press("Enter")
-    page.get_by_role("button", name="Download Handbook").click()
+    assert header.get_by_role("button").count() == 0
+    actions = page.get_by_role("group", name="Confluence page actions")
+    assert actions.get_by_role("button").count() == 4
+    actions.get_by_role("button", name="Download Handbook").click()
     assert page.evaluate("requests.at(-1)") == {"type": "confluence.export", "id": "42"}
     page.get_by_role("button",name="Open Handbook in Focus Reader").click()
     assert page.locator("#reader-article").inner_text().strip() == "Current handbook"
