@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { it } from "node:test";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, inflateSync } from "node:zlib";
 import { exportConfluencePage } from "../../src/infrastructure/confluence/exportPage";
 import { parseWebviewRequest } from "../../src/webview/protocol/validation";
 
@@ -14,7 +14,7 @@ void it("exports a local PDF and a self-contained compressed Confluence document
       webUrl: "https://wiki.example.test/pages/42",
     },
     headings: [],
-    html: '<h2 data-reader-anchor="setup">Setup</h2><p>Deploy <strong>only</strong> <a data-reader-link="safe">after</a> approval.</p><p>手順の確認</p><pre>  indented\n  next</pre><a data-reader-fragment="setup" data-reader-link="original">Jump</a><p><a data-reader-link="safe">Guide</a> <a data-reader-link="unsafe">Other</a></p><img data-reader-media="diagram"><script>alert(1)</script>',
+    html: '<h2 data-reader-anchor="setup">Setup</h2><p>Deploy <strong>only</strong> <a data-reader-link="safe">after</a> approval.</p><p>手順の確認 <em>emphasis</em> <u>underlined</u> <del>obsolete</del></p><ol><li>Initialize</li><li>Deploy</li></ol><pre>  indented\n  next</pre><a data-reader-fragment="setup" data-reader-link="original">Jump</a><p><a data-reader-link="safe">Guide</a> <a data-reader-link="unsafe">Other</a></p><img data-reader-media="diagram"><script>alert(1)</script>',
     links: {
       original: "https://wiki.example.test/pages/42#setup",
       safe: "https://example.test/guide",
@@ -44,6 +44,19 @@ void it("exports a local PDF and a self-contained compressed Confluence document
   const pdf = bytes.toString("latin1");
   assert.match(pdf, /\/FontFile2/u);
   assert.match(pdf, /\/ToUnicode/u);
+  const content = [
+    ...pdf.matchAll(
+      /<<[^<>]*\/Filter \/FlateDecode[^<>]*>>\nstream\n([\s\S]*?)\nendstream/gu,
+    ),
+  ]
+    .map((match) =>
+      inflateSync(Buffer.from(match[1]!, "latin1")).toString("latin1"),
+    )
+    .find((stream) => stream.includes("BT"));
+  assert.ok(content);
+  assert.match(content, /2 Tr/u);
+  assert.match(content, /1 0 -0\.\d+ 1 /u);
+
   const extracted = spawnSync("pdftotext", ["-layout", "-", "-"], {
     input: bytes,
     encoding: "utf8",
@@ -57,6 +70,7 @@ void it("exports a local PDF and a self-contained compressed Confluence document
     assert.equal(extracted.status, 0, extracted.stderr);
     assert.match(extracted.stdout, /Deploy only after approval\./u);
     assert.match(extracted.stdout, /手順の確認/u);
+    assert.match(extracted.stdout, /1\. Initialize\n2\. Deploy/u);
     assert.match(extracted.stdout, / +indented\n +next/u);
   }
   assert.match(pdf, /^%PDF-/u);

@@ -50,7 +50,7 @@ const updateSteps = [
   {
     page: "knowledge",
     title: "Download a Confluence page",
-    text: "Select a page and choose Download in the toolbar to save a PDF or compressed HTML. Open the chevron to see page metadata.",
+    text: "Select a page and choose Download in the toolbar to save a PDF or compressed HTML.",
   },
   {
     page: "home",

@@ -528,20 +528,8 @@ def capture(page, output, reference):
       preview("41","<p>Stale handbook</p>");
     }""")
     assert page.locator(".knowledge-article").inner_text().strip() == "Current handbook"
-    toggle = page.get_by_role("button", name="Show Confluence page details")
-    header = page.locator(".knowledge-header-panel")
-    page.mouse.move(0, 0)
-    assert not header.is_visible()
-    toggle.hover()
-    assert header.is_visible()
-    page.mouse.move(0, 0)
-    assert not header.is_visible()
-    toggle.press("Enter")
-    assert header.is_visible()
-    assert toggle.get_attribute("aria-expanded") == "true"
-    toggle.press("Escape")
-    assert not header.is_visible()
-    assert header.get_by_role("button").count() == 0
+    assert page.locator(".knowledge-detail-header h2").inner_text() == "Handbook"
+    assert page.locator("#confluence-detail .wiki-metadata").is_visible()
     actions = page.get_by_role("group", name="Confluence page actions")
     assert actions.get_by_role("button").count() == 4
     actions.get_by_role("button", name="Download Handbook").click()

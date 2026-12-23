@@ -133,16 +133,36 @@ export async function exportConfluencePage(
         .fillColor(link ? "#234cb0" : "#17213b")
         .text(value, { link: link ?? null, underline: !!link });
   };
-  const runs: { text: string; link?: string }[] = [];
+  const styles = new Map([
+    ["b", 1],
+    ["strong", 1],
+    ["th", 1],
+    ["i", 2],
+    ["em", 2],
+    ["u", 4],
+    ["s", 8],
+    ["del", 8],
+    ["code", 16],
+    ["pre", 16],
+  ]);
+  const runs: { text: string; link?: string; style: number }[] = [];
   function flush(size = 10): void {
-    runs.forEach(({ text, link }, index) => {
+    runs.forEach(({ text, link, style }, index) => {
+      const bold = Boolean(style & 1);
+      const color = link ? "#234cb0" : style & 16 ? "#39566e" : "#17213b";
       pdf
         .fontSize(size)
-        .fillColor(link ? "#234cb0" : "#17213b")
+        .fillColor(color)
+        .strokeColor(color)
+        .lineWidth(0.3)
         .text(text, {
           continued: index < runs.length - 1,
           link: link ?? null,
-          underline: !!link,
+          underline: !!link || Boolean(style & 4),
+          strike: Boolean(style & 8),
+          oblique: Boolean(style & 2),
+          stroke: bold,
+          fill: true,
         });
     });
     runs.length = 0;
@@ -150,13 +170,15 @@ export async function exportConfluencePage(
   pdf.fontSize(23).text(page.page.title);
   if (source) line("Original Confluence page", source);
   pdf.moveDown();
-  function render(node: AnyNode, link?: string, pre = false): void {
+  const listNumbers = new WeakMap<Tree.Element, number>();
+  function render(node: AnyNode, link?: string, pre = false, style = 0): void {
     if (isText(node)) {
       const text = pre ? node.value : node.value.replace(/[\t\n\r ]+/gu, " ");
       if ((pre && text) || text.trim() || (runs.length && text)) {
         const last = runs.at(-1);
-        if (last && last.link === link) last.text += text;
-        else runs.push({ text, link });
+        if (last && last.link === link && last.style === style)
+          last.text += text;
+        else runs.push({ text, link, style });
       }
       return;
     }
@@ -199,8 +221,19 @@ export async function exportConfluencePage(
       ["p", "li", "pre", "tr", "div", "blockquote"].includes(node.tagName);
     const breakLine = node.tagName === "br" || node.tagName === "hr";
     if (block || breakLine) flush();
+    const nextStyle =
+      style | (styles.get(node.tagName) ?? 0) | (heading ? 1 : 0);
+    if (node.tagName === "li") {
+      const parent = node.parentNode;
+      const ordered = parent && "tagName" in parent && parent.tagName === "ol";
+      const number = ordered ? (listNumbers.get(parent) ?? 0) + 1 : 0;
+      if (ordered) listNumbers.set(parent, number);
+      runs.push({ text: number ? `${number}. ` : "• ", style });
+    }
     for (const child of node.childNodes)
-      render(child, destination, pre || node.tagName === "pre");
+      render(child, destination, pre || node.tagName === "pre", nextStyle);
+    if ((node.tagName === "td" || node.tagName === "th") && runs.length)
+      runs.push({ text: "  ", style });
     if (block) flush(heading ? 14 : 10);
   }
   for (const node of nodes) render(node);
