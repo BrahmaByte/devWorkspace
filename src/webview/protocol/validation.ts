@@ -5,7 +5,11 @@ import {
   type ShellPage,
   type WebviewRequest,
 } from "./messages";
-import { githubOwner, githubRepositoryId } from "../../domain/github";
+import {
+  githubOwner,
+  githubPullRequestId,
+  githubRepositoryId,
+} from "../../domain/github";
 import {
   calendarYear,
   calendarId,
@@ -153,6 +157,28 @@ function parsePayload(value: unknown): ParseResult {
       githubRepositoryId(value.id)
     )
       return { ok: true, value: { type: value.type, id: value.id } };
+    if (
+      value.type === "github.pullRequests.refresh" &&
+      hasOnlyKeys(value, ["type"])
+    )
+      return { ok: true, value: { type: value.type } };
+    if (
+      (value.type === "github.pullRequests.open" ||
+        value.type === "github.pullRequests.diff") &&
+      hasOnlyKeys(value, ["type", "id"]) &&
+      githubPullRequestId(value.id)
+    )
+      return { ok: true, value: { type: value.type, id: value.id } };
+    if (
+      value.type === "github.pullRequests.review" &&
+      hasOnlyKeys(value, ["type", "id", "decision"]) &&
+      githubPullRequestId(value.id) &&
+      (value.decision === "approve" || value.decision === "request_changes")
+    )
+      return {
+        ok: true,
+        value: { type: value.type, id: value.id, decision: value.decision },
+      };
     return {
       ok: false,
       error:

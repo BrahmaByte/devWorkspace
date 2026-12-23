@@ -169,6 +169,12 @@ void it("keeps a pending GitHub operation serialized across a startup status rep
       discoverMore: () => Promise.reject(Error("Unexpected discovery")),
       browse: () => Promise.reject(Error("Unexpected browse")),
       repository: () => Promise.reject(Error("Unexpected repository lookup")),
+      pullRequestsState: () =>
+        Promise.reject(Error("Unexpected pull requests lookup")),
+      pullRequestUrl: () => Promise.reject(Error("Unexpected PR URL lookup")),
+      pullRequestFiles: () =>
+        Promise.reject(Error("Unexpected PR files lookup")),
+      reviewPullRequest: () => Promise.reject(Error("Unexpected PR review")),
     },
     githubClone: { clone: () => Promise.reject(Error("Unexpected clone")) },
     hasProject: () => false,

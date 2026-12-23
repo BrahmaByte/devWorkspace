@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import {
   githubOwner,
+  githubPullRequestId,
   githubRepositoryId,
+  type GitHubPullRequest,
+  type GitHubPullRequestCheck,
+  type GitHubPullRequestDiffFile,
+  type GitHubPullRequestReviewDecision,
+  type GitHubPullRequestsState,
   type GitHubRepository,
   type GitHubState,
 } from "../../domain/github";
@@ -88,6 +94,17 @@ export class GitHubService {
   private owner = "";
   private repositories: GitHubRepository[] = [];
   private nextPage = 0;
+  private pullRequests = new Map<
+    string,
+    {
+      pr: GitHubPullRequest;
+      url: string;
+      owner: string;
+      repo: string;
+      number: number;
+    }
+  >();
+  private prLoadedAt = 0;
   private nextDiscoveryPage = 0;
   private notice = "";
   private loadedAt = 0;
@@ -102,6 +119,8 @@ export class GitHubService {
     this.organizations = [];
     this.repositories = [];
     this.nextPage = this.nextDiscoveryPage = this.loadedAt = 0;
+    this.pullRequests.clear();
+    this.prLoadedAt = 0;
     this.credentialHash = "";
   }
   public async state(message = this.notice): Promise<GitHubState> {
@@ -377,5 +396,247 @@ export class GitHubService {
         "Repository selection expired. Refresh the list before cloning.",
       );
     return repo;
+  }
+  private async requestJson(
+    url: string,
+    token: string,
+    init?: RequestInit,
+  ): Promise<unknown> {
+    let response: Response;
+    try {
+      response = await this.http.fetch(url, {
+        ...init,
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: "Bearer " + token,
+          "User-Agent": "WorkDeck",
+          "X-GitHub-Api-Version": "2022-11-28",
+          ...(init?.headers ?? {}),
+        },
+      });
+    } catch (error) {
+      const tunnel = proxyTunnelErrorMessage(error);
+      if (tunnel) throw new GitHubError(tunnel);
+      throw new GitHubError(
+        `Unable to reach GitHub. ${networkDiagnosticHint(error)}`,
+      );
+    }
+    if (!response.ok) throw githubResponseError(response);
+    return response.json();
+  }
+  public async pullRequestsState(): Promise<GitHubPullRequestsState> {
+    const token = await this.secrets.get(githubSecretKey);
+    if (!token) {
+      this.pullRequests.clear();
+      this.prLoadedAt = 0;
+      return {
+        connected: false,
+        reviewRequested: [],
+        authored: [],
+        message: "Connect GitHub in Settings to view pull requests.",
+      };
+    }
+    const generation = ++this.generation;
+    const query = `query {
+      review: search(query: "is:pr is:open review-requested:@me sort:updated-desc", type: ISSUE, first: 10) {
+        nodes { ... on PullRequest { number title url isDraft updatedAt author { login } repository { nameWithOwner } reviewRequests(first: 5) { nodes { requestedReviewer { ... on Team { slug } } } } commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 20) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } } } }
+      }
+      authored: search(query: "is:pr is:open author:@me sort:updated-desc", type: ISSUE, first: 10) {
+        nodes { ... on PullRequest { number title url isDraft updatedAt author { login } repository { nameWithOwner } commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 20) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } } } }
+      }
+    }`;
+    const payload = record(
+      await this.requestJson("https://api.github.com/graphql", token, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query }),
+      }),
+    );
+    await this.checkConnection(generation, token);
+    const data = record(payload.data);
+    const nextMap = new Map<
+      string,
+      {
+        pr: GitHubPullRequest;
+        url: string;
+        owner: string;
+        repo: string;
+        number: number;
+      }
+    >();
+    const mapCheckStatus = (
+      raw: unknown,
+    ): "passing" | "failing" | "pending" | "none" => {
+      const value = typeof raw === "string" ? raw.toUpperCase() : "";
+      if (value === "SUCCESS") return "passing";
+      if (value === "FAILURE" || value === "ERROR") return "failing";
+      if (value === "PENDING" || value === "EXPECTED") return "pending";
+      return "none";
+    };
+    const parseNodes = (section: unknown): GitHubPullRequest[] => {
+      const nodes = record(section).nodes;
+      if (!Array.isArray(nodes)) return [];
+      const items: GitHubPullRequest[] = [];
+      for (const raw of nodes.slice(0, 10)) {
+        const node = record(raw);
+        const repoName = record(node.repository).nameWithOwner;
+        const num = Number(node.number);
+        const url = typeof node.url === "string" ? node.url : "";
+        if (
+          typeof repoName !== "string" ||
+          !Number.isSafeInteger(num) ||
+          num <= 0 ||
+          !url.startsWith("https://github.com/")
+        )
+          continue;
+        const [owner, repo] = repoName.split("/");
+        const id = `${repoName}#${num}`;
+        if (!owner || !repo || !githubPullRequestId(id)) continue;
+        const reqNodes = record(node.reviewRequests).nodes;
+        const team = Array.isArray(reqNodes)
+          ? (reqNodes
+              .map((entry) => record(record(entry).requestedReviewer).slug)
+              .find(
+                (slug): slug is string => typeof slug === "string" && !!slug,
+              ) ?? "")
+          : "";
+        const commitNodes = record(node.commits).nodes;
+        const rollup = Array.isArray(commitNodes)
+          ? record(record(record(commitNodes[0]).commit).statusCheckRollup)
+          : {};
+        const contextNodes = record(rollup.contexts).nodes;
+        const checks: GitHubPullRequestCheck[] = [];
+        if (Array.isArray(contextNodes)) {
+          for (const ctxRaw of contextNodes.slice(0, 20)) {
+            const ctx = record(ctxRaw);
+            const kind = ctx.__typename;
+            if (kind === "CheckRun" && typeof ctx.name === "string") {
+              const conclusion =
+                typeof ctx.conclusion === "string"
+                  ? ctx.conclusion.toUpperCase()
+                  : "";
+              const runStatus =
+                typeof ctx.status === "string" ? ctx.status.toUpperCase() : "";
+              const status: GitHubPullRequestCheck["status"] =
+                runStatus !== "COMPLETED"
+                  ? "pending"
+                  : conclusion === "SUCCESS"
+                    ? "passing"
+                    : ["SKIPPED", "NEUTRAL"].includes(conclusion)
+                      ? "skipped"
+                      : "failing";
+              checks.push({ name: ctx.name.slice(0, 120), status });
+            } else if (
+              kind === "StatusContext" &&
+              typeof ctx.context === "string"
+            ) {
+              const mapped = mapCheckStatus(ctx.state);
+              checks.push({
+                name: ctx.context.slice(0, 120),
+                status: mapped === "none" ? "skipped" : mapped,
+              });
+            }
+          }
+        }
+        const pr: GitHubPullRequest = {
+          id,
+          repository: repoName,
+          number: num,
+          title:
+            typeof node.title === "string"
+              ? node.title.slice(0, 200)
+              : `#${num}`,
+          author:
+            typeof record(node.author).login === "string"
+              ? String(record(node.author).login).slice(0, 40)
+              : "unknown",
+          team: team.slice(0, 60),
+          draft: node.isDraft === true,
+          updatedAt:
+            typeof node.updatedAt === "string"
+              ? node.updatedAt.slice(0, 40)
+              : "",
+          checkStatus: mapCheckStatus(rollup.state),
+          checks,
+        };
+        nextMap.set(id, { pr, url, owner, repo, number: num });
+        items.push(pr);
+      }
+      return items;
+    };
+    const reviewRequested = parseNodes(data.review);
+    const authored = parseNodes(data.authored);
+    this.pullRequests = nextMap;
+    this.prLoadedAt = Date.now();
+    return { connected: true, reviewRequested, authored, message: "" };
+  }
+  private async resolvePullRequest(id: string) {
+    if (!githubPullRequestId(id))
+      throw new GitHubError("Invalid pull request selection.");
+    const token = await this.token();
+    const entry = this.pullRequests.get(id);
+    if (!entry || Date.now() - this.prLoadedAt > 10 * 60_000)
+      throw new GitHubError(
+        "Pull request selection expired. Refresh the list and retry.",
+      );
+    return { token, entry };
+  }
+  public async pullRequestUrl(id: string): Promise<string> {
+    const { entry } = await this.resolvePullRequest(id);
+    return entry.url;
+  }
+  public async pullRequestFiles(id: string): Promise<{
+    pr: GitHubPullRequest;
+    files: readonly GitHubPullRequestDiffFile[];
+  }> {
+    const { token, entry } = await this.resolvePullRequest(id);
+    const list = await this.requestJson(
+      `https://api.github.com/repos/${encodeURIComponent(entry.owner)}/${encodeURIComponent(entry.repo)}/pulls/${entry.number}/files?per_page=50`,
+      token,
+    );
+    if (!Array.isArray(list))
+      throw new GitHubError("GitHub returned invalid pull request files.");
+    const files: GitHubPullRequestDiffFile[] = list.slice(0, 50).map((raw) => {
+      const item = record(raw);
+      const rawPatch = typeof item.patch === "string" ? item.patch : "";
+      const truncated = rawPatch.length > 12_000;
+      return {
+        filename:
+          typeof item.filename === "string"
+            ? item.filename.slice(0, 300)
+            : "unknown",
+        status:
+          typeof item.status === "string"
+            ? item.status.slice(0, 20)
+            : "modified",
+        additions: Number(item.additions) || 0,
+        deletions: Number(item.deletions) || 0,
+        patch: truncated ? rawPatch.slice(0, 12_000) : rawPatch,
+        truncated,
+      };
+    });
+    return { pr: entry.pr, files };
+  }
+  public async reviewPullRequest(
+    id: string,
+    decision: GitHubPullRequestReviewDecision,
+    body: string,
+  ): Promise<void> {
+    const { token, entry } = await this.resolvePullRequest(id);
+    const trimmed = body.trim().slice(0, 4000);
+    if (decision === "request_changes" && !trimmed)
+      throw new GitHubError("A comment is required when requesting changes.");
+    await this.requestJson(
+      `https://api.github.com/repos/${encodeURIComponent(entry.owner)}/${encodeURIComponent(entry.repo)}/pulls/${entry.number}/reviews`,
+      token,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event: decision === "approve" ? "APPROVE" : "REQUEST_CHANGES",
+          body: trimmed,
+        }),
+      },
+    );
   }
 }

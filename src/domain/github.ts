@@ -16,7 +16,43 @@ export interface GitHubState {
   readonly hasMoreOrganizations: boolean;
   readonly message: string;
 }
+export interface GitHubPullRequestCheck {
+  readonly name: string;
+  readonly status: "passing" | "failing" | "pending" | "skipped";
+}
+export interface GitHubPullRequest {
+  readonly id: string;
+  readonly repository: string;
+  readonly number: number;
+  readonly title: string;
+  readonly author: string;
+  readonly team: string;
+  readonly draft: boolean;
+  readonly updatedAt: string;
+  readonly checkStatus: "passing" | "failing" | "pending" | "none";
+  readonly checks: readonly GitHubPullRequestCheck[];
+}
+export interface GitHubPullRequestDiffFile {
+  readonly filename: string;
+  readonly status: string;
+  readonly additions: number;
+  readonly deletions: number;
+  readonly patch: string;
+  readonly truncated: boolean;
+}
+export interface GitHubPullRequestsState {
+  readonly connected: boolean;
+  readonly reviewRequested: readonly GitHubPullRequest[];
+  readonly authored: readonly GitHubPullRequest[];
+  readonly message: string;
+}
+export type GitHubPullRequestReviewDecision = "approve" | "request_changes";
 export const githubOwner = (value: unknown): value is string =>
   typeof value === "string" && /^[a-z0-9][a-z0-9_-]{0,38}$/iu.test(value);
 export const githubRepositoryId = (value: unknown): value is string =>
   typeof value === "string" && /^[1-9][0-9]{0,19}$/u.test(value);
+export const githubPullRequestId = (value: unknown): value is string =>
+  typeof value === "string" &&
+  /^[a-z0-9][a-z0-9_-]{0,38}\/[a-z0-9_.-]{1,100}#[1-9][0-9]{0,9}$/iu.test(
+    value,
+  );

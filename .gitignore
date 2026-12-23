@@ -17,3 +17,6 @@ artifacts/
 !README.md
 
 !docs/architecture.md
+graphify-out/
+.graphifyignore
+.test-data/

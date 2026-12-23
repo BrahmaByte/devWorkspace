@@ -31,6 +31,10 @@ export function createGitHubRequestHandler({
     | "discoverMore"
     | "browse"
     | "repository"
+    | "pullRequestsState"
+    | "pullRequestUrl"
+    | "pullRequestFiles"
+    | "reviewPullRequest"
   >;
   githubClone: Pick<VscodeGitHubClone, "clone">;
   hasProject: (path: string) => boolean;
@@ -50,6 +54,105 @@ export function createGitHubRequestHandler({
           state: await githubService.state(),
         });
         return;
+      case "github.pullRequests.refresh":
+        try {
+          await post({
+            type: "github.pullRequests.state",
+            state: await githubService.pullRequestsState(),
+          });
+        } catch (error) {
+          await post({
+            type: "github.pullRequests.state",
+            state: {
+              connected: true,
+              reviewRequested: [],
+              authored: [],
+              message:
+                error instanceof GitHubError
+                  ? error.message
+                  : "Pull requests could not be loaded. Check GitHub access and retry.",
+            },
+          });
+        }
+        return;
+      case "github.pullRequests.open":
+        try {
+          const url = await githubService.pullRequestUrl(request.id);
+          await vscode.env.openExternal(vscode.Uri.parse(url));
+        } catch (error) {
+          void vscode.window.showErrorMessage(
+            error instanceof GitHubError
+              ? error.message
+              : "Pull request could not be opened.",
+          );
+        }
+        return;
+      case "github.pullRequests.diff":
+        try {
+          const result = await githubService.pullRequestFiles(request.id);
+          await post({
+            type: "github.pullRequests.diff",
+            pr: result.pr,
+            files: result.files,
+          });
+        } catch (error) {
+          await post({
+            type: "github.pullRequests.diffError",
+            message:
+              error instanceof GitHubError
+                ? error.message
+                : "Pull request diff could not be loaded.",
+          });
+        }
+        return;
+      case "github.pullRequests.review": {
+        const approve = request.decision === "approve";
+        const comment = await vscode.window.showInputBox({
+          title: approve
+            ? `Approve ${request.id}`
+            : `Request changes on ${request.id}`,
+          prompt: approve
+            ? "Optional approval comment"
+            : "Enter a review comment explaining the requested changes",
+          ignoreFocusOut: true,
+          validateInput: (value) => {
+            if (!approve && !value.trim())
+              return "A comment is required when requesting changes.";
+            if (value.length > 4000)
+              return "Comment must be at most 4000 characters.";
+            return undefined;
+          },
+        });
+        if (comment === undefined) return;
+        const actionLabel = approve ? "Approve" : "Request changes";
+        const confirmed = await vscode.window.showWarningMessage(
+          `${actionLabel} on ${request.id}?`,
+          { modal: true },
+          actionLabel,
+        );
+        if (confirmed !== actionLabel) return;
+        try {
+          await githubService.reviewPullRequest(
+            request.id,
+            request.decision,
+            comment,
+          );
+          await post({
+            type: "github.pullRequests.state",
+            state: await githubService.pullRequestsState(),
+          });
+          void vscode.window.showInformationMessage(
+            `${approve ? "Approved" : "Requested changes on"} ${request.id}.`,
+          );
+        } catch (error) {
+          void vscode.window.showErrorMessage(
+            error instanceof GitHubError
+              ? error.message
+              : "Review could not be submitted. No automatic retry was attempted.",
+          );
+        }
+        return;
+      }
       case "github.configure":
       case "github.disconnect":
       case "github.refresh":
