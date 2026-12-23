@@ -2,7 +2,7 @@ const tourSteps = [
   {
     page: "home",
     title: "Review today's work",
-    text: "Work Deck opens when your VS Code window starts. Check the sprint deadline in Recent Jira tasks and look for overlaps in Today's schedule.",
+    text: "Work Deck opens when your VS Code window starts. Check the sprint deadline in Recent Jira tasks, inspect open GitHub Pull requests and CI checks, and look for overlaps in Today's schedule.",
   },
   {
     page: "settings",

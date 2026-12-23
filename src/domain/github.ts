@@ -28,6 +28,7 @@ export interface GitHubPullRequest {
   readonly number: number;
   readonly title: string;
   readonly author: string;
+  readonly authorName?: string;
   readonly team: string;
   readonly draft: boolean;
   readonly updatedAt: string;

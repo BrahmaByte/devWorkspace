@@ -104,14 +104,6 @@ function renderPullRequests(state) {
     if (!prState.connected) return;
   }
 
-  if (prActiveTab === "review" ? prState.moreReviews : prState.moreAuthored) {
-    const more = document.createElement("button");
-    more.type = "button";
-    more.textContent = "View all on GitHub";
-    more.addEventListener("click", () =>
-      vscode.postMessage({ type: "github.pullRequests.more", tab: prActiveTab }));
-    prListEl.append(more);
-  }
   const items =
     prActiveTab === "review" ? prState.reviewRequested : prState.authored;
   if (!items.length) {
@@ -163,7 +155,11 @@ function renderPullRequests(state) {
 
     const meta = document.createElement("div");
     meta.className = "pr-row-meta muted";
-    meta.textContent = `${pr.repository} #${pr.number} · ${pr.author}${pr.team ? ` · team:${pr.team}` : ""}`;
+    const authorLabel =
+      pr.authorName && pr.authorName !== pr.author
+        ? `${pr.authorName} (@${pr.author})`
+        : pr.author;
+    meta.textContent = `${pr.repository} #${pr.number} · ${authorLabel}${pr.team ? ` · team:${pr.team}` : ""}`;
     main.append(top, meta);
 
     const actions = document.createElement("div");
@@ -203,6 +199,16 @@ function renderPullRequests(state) {
 
     row.append(main, actions);
     prListEl.append(row);
+  }
+  if (prActiveTab === "review" ? prState.moreReviews : prState.moreAuthored) {
+    const more = document.createElement("button");
+    more.type = "button";
+    more.textContent = "View all on GitHub";
+    more.title = "Open full pull request list on GitHub";
+    more.addEventListener("click", () =>
+      vscode.postMessage({ type: "github.pullRequests.more", tab: prActiveTab }),
+    );
+    prListEl.append(more);
   }
 }
 

@@ -22,7 +22,7 @@ export const inboxQuery = `
   }
   fragment InboxPullRequest on PullRequest {
     headRefOid changedFiles number title url isDraft updatedAt
-    author { login }
+    author { login ... on User { name } }
     repository { nameWithOwner }
     commits(last: 1) {
       nodes {
@@ -68,6 +68,7 @@ export function parseInbox(data: Record<string, unknown>) {
       throw new GitHubError("GitHub returned incomplete inbox data.");
     const items: GitHubPullRequest[] = [];
     for (const raw of nodes.slice(0, 10)) {
+      if (!raw || typeof raw !== "object") continue;
       const node = record(raw);
       const repoName = record(node.repository).nameWithOwner;
       const num = Number(node.number);
@@ -150,6 +151,15 @@ export function parseInbox(data: Record<string, unknown>) {
           }
         }
       }
+      const authorRecord = record(node.author);
+      const authorLogin =
+        typeof authorRecord.login === "string"
+          ? authorRecord.login.slice(0, 40)
+          : "unknown";
+      const authorName =
+        typeof authorRecord.name === "string"
+          ? authorRecord.name.trim().slice(0, 80)
+          : "";
       const pr: GitHubPullRequest = {
         id,
         repository: repoName,
@@ -158,10 +168,8 @@ export function parseInbox(data: Record<string, unknown>) {
         number: num,
         title:
           typeof node.title === "string" ? node.title.slice(0, 200) : `#${num}`,
-        author:
-          typeof record(node.author).login === "string"
-            ? String(record(node.author).login).slice(0, 40)
-            : "unknown",
+        author: authorLogin,
+        ...(authorName ? { authorName } : {}),
         team: team.slice(0, 60),
         draft: node.isDraft === true,
         updatedAt:
