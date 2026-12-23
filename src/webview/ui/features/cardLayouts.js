@@ -143,7 +143,11 @@ function initializeCardLayouts() {
       if (home) {
         syncHomeCardSpan(card, parent);
         if (typeof window.ResizeObserver === "function") {
-          new window.ResizeObserver(() => syncHomeCardSpan(card, parent)).observe(card);
+          const observer = new window.ResizeObserver(() =>
+            syncHomeCardSpan(card, parent),
+          );
+          observer.observe(card);
+          observer.observe(parent);
         }
       }
     }
