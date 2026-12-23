@@ -167,9 +167,45 @@ export async function exportConfluencePage(
     });
     runs.length = 0;
   }
+  const headings = new Map(
+    page.headings
+      .filter(
+        ({ id, level }) =>
+          /^reader-section-\d+$/u.test(id) && level >= 1 && level <= 6,
+      )
+      .map((heading) => [heading.id, heading]),
+  );
   pdf.fontSize(23).text(page.page.title);
+  const metadata = [
+    page.page.spaceName || "Confluence",
+    page.metadata?.spaceKey,
+    page.metadata?.version === undefined
+      ? undefined
+      : "Version " + page.metadata.version,
+    page.page.updatedAt ? "Updated " + page.page.updatedAt : undefined,
+    page.metadata?.updatedBy,
+  ].filter(Boolean);
+  line(metadata.join(" · "));
   if (source) line("Original Confluence page", source);
   pdf.moveDown();
+  if (headings.size) {
+    pdf.fontSize(16).fillColor("#17213b").text("Contents");
+    for (const heading of headings.values()) {
+      pdf
+        .fontSize(10)
+        .fillColor("#234cb0")
+        .text(heading.text, {
+          indent: (heading.level - 1) * 12,
+          goTo: heading.id,
+          underline: true,
+        });
+    }
+    pdf.moveDown();
+  }
+  const outlines: {
+    level: number;
+    item: ReturnType<typeof pdf.outline.addItem>;
+  }[] = [];
   const listNumbers = new WeakMap<Tree.Element, number>();
   function render(node: AnyNode, link?: string, pre = false, style = 0): void {
     if (isText(node)) {
@@ -221,6 +257,20 @@ export async function exportConfluencePage(
       ["p", "li", "pre", "tr", "div", "blockquote"].includes(node.tagName);
     const breakLine = node.tagName === "br" || node.tagName === "hr";
     if (block || breakLine) flush();
+    const section = heading
+      ? headings.get(attr(node, "data-reader-id") ?? "")
+      : undefined;
+    if (section) {
+      if (pdf.y + 44 > pdf.page.height - pdf.page.margins.bottom) pdf.addPage();
+      pdf.addNamedDestination(section.id, "XYZ", pdf.x, pdf.y, null);
+      while (outlines.length && outlines.at(-1)!.level >= section.level)
+        outlines.pop();
+      const parent = outlines.at(-1)?.item ?? pdf.outline;
+      outlines.push({
+        level: section.level,
+        item: parent.addItem(section.text),
+      });
+    }
     const nextStyle =
       style | (styles.get(node.tagName) ?? 0) | (heading ? 1 : 0);
     if (node.tagName === "li") {
@@ -234,7 +284,10 @@ export async function exportConfluencePage(
       render(child, destination, pre || node.tagName === "pre", nextStyle);
     if ((node.tagName === "td" || node.tagName === "th") && runs.length)
       runs.push({ text: "  ", style });
-    if (block) flush(heading ? 14 : 10);
+    if (block) {
+      flush(heading ? Math.max(11, 19 - Number(node.tagName[1]) * 2) : 10);
+      if (heading || node.tagName === "p") pdf.moveDown(0.25);
+    }
   }
   for (const node of nodes) render(node);
   flush();

@@ -13,8 +13,11 @@ void it("exports a local PDF and a self-contained compressed Confluence document
       updatedAt: "",
       webUrl: "https://wiki.example.test/pages/42",
     },
-    headings: [],
-    html: '<h2 data-reader-anchor="setup">Setup</h2><p>Deploy <strong>only</strong> <a data-reader-link="safe">after</a> approval.</p><p>手順の確認 <em>emphasis</em> <u>underlined</u> <del>obsolete</del></p><ol><li>Initialize</li><li>Deploy</li></ol><pre>  indented\n  next</pre><a data-reader-fragment="setup" data-reader-link="original">Jump</a><p><a data-reader-link="safe">Guide</a> <a data-reader-link="unsafe">Other</a></p><img data-reader-media="diagram"><script>alert(1)</script>',
+    headings: [
+      { id: "reader-section-1", level: 2, text: "Setup" },
+      { id: "reader-section-2", level: 3, text: "Details" },
+    ],
+    html: '<h2 data-reader-anchor="setup" data-reader-id="reader-section-1">Setup</h2><h3 data-reader-id="reader-section-2">Details</h3><p>Deploy <strong>only</strong> <a data-reader-link="safe">after</a> approval.</p><p>手順の確認 <em>emphasis</em> <u>underlined</u> <del>obsolete</del></p><ol><li>Initialize</li><li>Deploy</li></ol><pre>  indented\n  next</pre><a data-reader-fragment="setup" data-reader-link="original">Jump</a><p><a data-reader-link="safe">Guide</a> <a data-reader-link="unsafe">Other</a></p><img data-reader-media="diagram"><script>alert(1)</script>',
     links: {
       original: "https://wiki.example.test/pages/42#setup",
       safe: "https://example.test/guide",
@@ -44,6 +47,10 @@ void it("exports a local PDF and a self-contained compressed Confluence document
   const pdf = bytes.toString("latin1");
   assert.match(pdf, /\/FontFile2/u);
   assert.match(pdf, /\/ToUnicode/u);
+  assert.match(pdf, /\/Outlines/u);
+  assert.match(pdf, /\/S \/GoTo[\s\S]*?reader-section-1/u);
+  assert.match(pdf, /\/S \/GoTo[\s\S]*?reader-section-2/u);
+
   const content = [
     ...pdf.matchAll(
       /<<[^<>]*\/Filter \/FlateDecode[^<>]*>>\nstream\n([\s\S]*?)\nendstream/gu,
@@ -69,6 +76,10 @@ void it("exports a local PDF and a self-contained compressed Confluence document
   if (!extracted.error) {
     assert.equal(extracted.status, 0, extracted.stderr);
     assert.match(extracted.stdout, /Deploy only after approval\./u);
+    assert.match(
+      extracted.stdout,
+      /Contents[\s\S]*Setup[\s\S]*Details[\s\S]*Setup/u,
+    );
     assert.match(extracted.stdout, /手順の確認/u);
     assert.match(extracted.stdout, /1\. Initialize\n2\. Deploy/u);
     assert.match(extracted.stdout, / +indented\n +next/u);
