@@ -10,6 +10,7 @@ const prDiffFiles = document.getElementById("home-pr-diff-files");
 const prDiffPatch = document.getElementById("home-pr-diff-patch");
 const prDiffApprove = document.getElementById("home-pr-diff-approve");
 const prDiffChanges = document.getElementById("home-pr-diff-changes");
+const prDiffOpen = document.getElementById("home-pr-diff-open");
 const prDiffClose = document.getElementById("home-pr-diff-close");
 
 let prState = {
@@ -145,10 +146,16 @@ function renderPullRequests(state) {
 
     const actions = document.createElement("div");
     actions.className = "pr-row-actions";
+    const openExternalBtn = iconButton(
+      "external",
+      "Open pull request in browser",
+      () =>
+        vscode.postMessage({ type: "github.pullRequests.open", id: pr.id }),
+    );
     const diffBtn = iconButton("diff", "View changed files and diff", () =>
       vscode.postMessage({ type: "github.pullRequests.diff", id: pr.id }),
     );
-    actions.append(diffBtn);
+    actions.append(openExternalBtn, diffBtn);
 
     if (prActiveTab === "review") {
       const approveBtn = iconButton("check", "Approve pull request", () =>
@@ -263,6 +270,14 @@ if (prRefreshBtn)
   prRefreshBtn.addEventListener("click", () =>
     vscode.postMessage({ type: "github.pullRequests.refresh" }),
   );
+if (prDiffOpen)
+  prDiffOpen.addEventListener("click", () => {
+    if (!prDiffContext) return;
+    vscode.postMessage({
+      type: "github.pullRequests.open",
+      id: prDiffContext.pr.id,
+    });
+  });
 if (prDiffClose)
   prDiffClose.addEventListener("click", () => prDiffDialog?.close());
 if (prDiffApprove)
