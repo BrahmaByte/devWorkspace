@@ -69,12 +69,15 @@ function renderHomeSprint(sprints) {
   const now = Date.now(),
     start = Date.parse(sprint.startDate),
     end = Date.parse(sprint.endDate);
+  if (Number.isFinite(end)) ending.dateTime = new Date(end).toISOString();
   ending.textContent = Number.isFinite(end)
     ? "Ends " +
-      new Date(end).toLocaleDateString(undefined, {
+      new Date(end).toLocaleString(undefined, {
         month: "short",
         day: "numeric",
         year: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
       })
     : "End date unavailable";
   heading.append(name, ending);

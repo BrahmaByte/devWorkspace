@@ -149,6 +149,7 @@ def capture(page, output, reference):
           timeLabel:"10:30 – 11:35 · 1hr 5 min",organizer:"Test team",canJoin:true}]
       }});
     }""")
+    assert page.locator(".home-sprint-heading time").inner_text() == "Ends Jan 9, 2026, 5:00 PM"
     assert page.locator("#home-jira progress").count() == 2
     page.emulate_media(reduced_motion="no-preference")
     bar = page.locator("#home-jira progress").first
