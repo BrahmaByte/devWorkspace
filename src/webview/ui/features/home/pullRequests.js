@@ -1,17 +1,21 @@
-const prListEl = document.getElementById("home-pr-list");
-const prChecksEl = document.getElementById("home-pr-checks");
-const prTabReview = document.getElementById("home-pr-tab-review");
-const prTabAuthored = document.getElementById("home-pr-tab-authored");
-const prRefreshBtn = document.getElementById("home-pr-refresh");
-const prDiffDialog = document.getElementById("home-pr-diff-dialog");
-const prDiffTitle = document.getElementById("home-pr-diff-title");
-const prDiffStats = document.getElementById("home-pr-diff-stats");
-const prDiffFiles = document.getElementById("home-pr-diff-files");
-const prDiffPatch = document.getElementById("home-pr-diff-patch");
-const prDiffApprove = document.getElementById("home-pr-diff-approve");
-const prDiffChanges = document.getElementById("home-pr-diff-changes");
-const prDiffOpen = document.getElementById("home-pr-diff-open");
-const prDiffClose = document.getElementById("home-pr-diff-close");
+const prEl = (id) =>
+  typeof document.getElementById === "function"
+    ? document.getElementById(id)
+    : document.querySelector?.("#" + id) || null;
+const prListEl = prEl("home-pr-list");
+const prChecksEl = prEl("home-pr-checks");
+const prTabReview = prEl("home-pr-tab-review");
+const prTabAuthored = prEl("home-pr-tab-authored");
+const prRefreshBtn = prEl("home-pr-refresh");
+const prDiffDialog = prEl("home-pr-diff-dialog");
+const prDiffTitle = prEl("home-pr-diff-title");
+const prDiffStats = prEl("home-pr-diff-stats");
+const prDiffFiles = prEl("home-pr-diff-files");
+const prDiffPatch = prEl("home-pr-diff-patch");
+const prDiffApprove = prEl("home-pr-diff-approve");
+const prDiffChanges = prEl("home-pr-diff-changes");
+const prDiffOpen = prEl("home-pr-diff-open");
+const prDiffClose = prEl("home-pr-diff-close");
 
 let prState = {
   connected: false,
