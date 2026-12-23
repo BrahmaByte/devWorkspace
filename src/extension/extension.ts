@@ -576,6 +576,28 @@ export async function activate(
         void deliveryScope.run(webviewGeneration, refreshConfiguredCalendars),
       5 * 60_000,
     );
+    let prRefreshPending = false;
+    const pullRequestsRefreshTimer = setInterval(() => {
+      if (
+        !webviewReady ||
+        !panel.visible ||
+        panelDisposed ||
+        activePage !== "home" ||
+        prRefreshPending
+      )
+        return;
+      prRefreshPending = true;
+      void deliveryScope
+        .run(webviewGeneration, async () => {
+          const state = await githubService.pullRequestsState();
+          if (state.connected)
+            await post({ type: "github.pullRequests.state", state });
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          prRefreshPending = false;
+        });
+    }, 15 * 60_000);
     const appChangeSubscription = developerApplicationService.onDidChange(
       () => {
         if (webviewReady)
@@ -1231,6 +1253,7 @@ export async function activate(
       workspaceRevision++;
       clearTimeout(nextMeetingTimer);
       clearInterval(calendarRefreshTimer);
+      clearInterval(pullRequestsRefreshTimer);
       messageSubscription.dispose();
       appChangeSubscription.dispose();
       if (dashboardFocusMode) void toggleDashboardFocusMode();

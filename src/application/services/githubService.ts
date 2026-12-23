@@ -455,7 +455,7 @@ export class GitHubService {
       throw new GitHubError("Invalid pull request selection.");
     const token = await this.token();
     const entry = this.pullRequests.get(id);
-    if (!entry || Date.now() - this.prLoadedAt > 10 * 60_000)
+    if (!entry || Date.now() - this.prLoadedAt > 20 * 60_000)
       throw new GitHubError(
         "Pull request selection expired. Refresh the list and retry.",
       );
