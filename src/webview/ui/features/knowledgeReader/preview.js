@@ -5,8 +5,8 @@ function renderWikiPreview(documentData) {
   detail.dataset.loadingPage = "";
   detail.querySelector(".wiki-metadata")?.remove();
   detail
-    .querySelector(".knowledge-detail-header")
-    .after(wikiMetadata(documentData));
+    .querySelector(".knowledge-header-panel")
+    .append(wikiMetadata(documentData));
   const article = detail.querySelector(".knowledge-article");
   article.removeAttribute("aria-busy");
   article.removeAttribute("role");
@@ -29,7 +29,9 @@ function renderConfluenceDetail(page) {
     return;
   }
   if (changed) selectedConfluenceDocument = undefined;
-  const header = document.createElement("div"),
+  const dropdown = document.createElement("div"),
+    panel = document.createElement("div"),
+    header = document.createElement("div"),
     copy = document.createElement("div"),
     heading = document.createElement("h2"),
     meta = document.createElement("p"),
@@ -50,6 +52,20 @@ function renderConfluenceDetail(page) {
       () => vscode.postMessage({ type: "confluence.open", id: page.id }),
     ),
     article = document.createElement("article");
+  const toggle = iconButton("chevron-down", "Show Confluence page details", () => {
+    const expanded = toggle.getAttribute("aria-expanded") === "true";
+    toggle.setAttribute("aria-expanded", String(!expanded));
+  });
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.setAttribute("aria-controls", "confluence-page-header");
+  dropdown.className = "knowledge-header-dropdown";
+  panel.id = "confluence-page-header";
+  panel.className = "knowledge-header-panel";
+  dropdown.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.focus();
+  });
   header.className = "knowledge-detail-header";
   actions.className = "knowledge-detail-actions";
   heading.textContent = page.title;
@@ -61,10 +77,12 @@ function renderConfluenceDetail(page) {
   copy.append(heading, meta);
   actions.append(reader, bookmark, open);
   header.append(copy, actions);
+  panel.append(header);
+  dropdown.append(toggle, panel);
   article.className = "reader-article knowledge-article";
   article.setAttribute("aria-busy", "true");
   article.textContent = "Loading page content…";
-  detail.replaceChildren(header, article);
+  detail.replaceChildren(dropdown, article);
   if (selectedConfluenceDocument?.page.id === page.id)
     renderWikiPreview(selectedConfluenceDocument);
   else if (changed || !detail.dataset.loadingPage) {

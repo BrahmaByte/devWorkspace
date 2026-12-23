@@ -528,6 +528,20 @@ def capture(page, output, reference):
       preview("41","<p>Stale handbook</p>");
     }""")
     assert page.locator(".knowledge-article").inner_text().strip() == "Current handbook"
+    toggle = page.get_by_role("button", name="Show Confluence page details")
+    header = page.locator(".knowledge-header-panel")
+    page.mouse.move(0, 0)
+    assert not header.is_visible()
+    toggle.hover()
+    assert header.is_visible()
+    page.mouse.move(0, 0)
+    assert not header.is_visible()
+    toggle.press("Enter")
+    assert header.is_visible()
+    assert toggle.get_attribute("aria-expanded") == "true"
+    toggle.press("Escape")
+    assert not header.is_visible()
+    toggle.press("Enter")
     page.get_by_role("button",name="Open Handbook in Focus Reader").click()
     assert page.locator("#reader-article").inner_text().strip() == "Current handbook"
     page.locator("#reader-browser").click()
