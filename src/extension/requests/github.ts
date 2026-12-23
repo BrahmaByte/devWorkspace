@@ -54,6 +54,18 @@ export function createGitHubRequestHandler({
           state: await githubService.state(),
         });
         return;
+      case "github.pullRequests.more": {
+        const filter = request.tab === "review" ? "review-requested" : "author";
+        await vscode.env.openExternal(
+          vscode.Uri.parse(
+            "https://github.com/pulls?q=" +
+              encodeURIComponent(
+                "is:pr is:open " + filter + ":@me sort:updated-desc",
+              ),
+          ),
+        );
+        return;
+      }
       case "github.pullRequests.refresh":
         try {
           await post({
@@ -92,12 +104,14 @@ export function createGitHubRequestHandler({
           const result = await githubService.pullRequestFiles(request.id);
           await post({
             type: "github.pullRequests.diff",
+            requestId: request.requestId,
             pr: result.pr,
             files: result.files,
           });
         } catch (error) {
           await post({
             type: "github.pullRequests.diffError",
+            requestId: request.requestId,
             message:
               error instanceof GitHubError
                 ? error.message
@@ -136,19 +150,27 @@ export function createGitHubRequestHandler({
             request.id,
             request.decision,
             comment,
-          );
-          await post({
-            type: "github.pullRequests.state",
-            state: await githubService.pullRequestsState(),
-          });
-          void vscode.window.showInformationMessage(
-            `${approve ? "Approved" : "Requested changes on"} ${request.id}.`,
+            request.headSha,
           );
         } catch (error) {
           void vscode.window.showErrorMessage(
             error instanceof GitHubError
               ? error.message
               : "Review could not be submitted. No automatic retry was attempted.",
+          );
+          return;
+        }
+        void vscode.window.showInformationMessage(
+          `${approve ? "Approved" : "Requested changes on"} ${request.id}.`,
+        );
+        try {
+          await post({
+            type: "github.pullRequests.state",
+            state: await githubService.pullRequestsState(),
+          });
+        } catch {
+          void vscode.window.showWarningMessage(
+            "Review submitted. Refresh the inbox to see updated results.",
           );
         }
         return;

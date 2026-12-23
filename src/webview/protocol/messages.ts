@@ -61,12 +61,22 @@ export type WebviewRequest =
   | { readonly type: "github.clone"; readonly id: string }
   | { readonly type: "github.pullRequests.refresh" }
   | {
-      readonly type: "github.pullRequests.open" | "github.pullRequests.diff";
+      readonly type: "github.pullRequests.open";
+      readonly id: string;
+    }
+  | {
+      readonly type: "github.pullRequests.more";
+      readonly tab: "review" | "authored";
+    }
+  | {
+      readonly type: "github.pullRequests.diff";
+      readonly requestId: number;
       readonly id: string;
     }
   | {
       readonly type: "github.pullRequests.review";
       readonly id: string;
+      readonly headSha: string;
       readonly decision: GitHubPullRequestReviewDecision;
     }
   | { readonly type: "calendar.refresh"; readonly year: number }
@@ -299,11 +309,13 @@ export type ExtensionResponse =
     }
   | {
       readonly type: "github.pullRequests.diff";
+      readonly requestId: number;
       readonly pr: GitHubPullRequest;
       readonly files: readonly GitHubPullRequestDiffFile[];
     }
   | {
       readonly type: "github.pullRequests.diffError";
+      readonly requestId: number;
       readonly message: string;
     }
   | {

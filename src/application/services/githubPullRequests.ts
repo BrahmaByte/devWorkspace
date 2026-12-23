@@ -1,0 +1,189 @@
+import {
+  githubPullRequestId,
+  type GitHubPullRequest,
+  type GitHubPullRequestCheck,
+} from "../../domain/github";
+import { record, GitHubError } from "./githubCommon";
+export const inboxQuery = `
+  query {
+    review: search(query: "is:pr is:open review-requested:@me sort:updated-desc", type: ISSUE, first: 10) {
+      pageInfo { hasNextPage }
+      nodes {
+        ...InboxPullRequest
+        ... on PullRequest {
+          reviewRequests(first: 5) { nodes { requestedReviewer { ... on Team { slug } } } }
+        }
+      }
+    }
+    authored: search(query: "is:pr is:open author:@me sort:updated-desc", type: ISSUE, first: 10) {
+      pageInfo { hasNextPage }
+      nodes { ...InboxPullRequest }
+    }
+  }
+  fragment InboxPullRequest on PullRequest {
+    headRefOid changedFiles number title url isDraft updatedAt
+    author { login }
+    repository { nameWithOwner }
+    commits(last: 1) {
+      nodes {
+        commit {
+          statusCheckRollup {
+            state
+            contexts(first: 20) {
+              nodes {
+                __typename
+                ... on CheckRun { name status conclusion }
+                ... on StatusContext { context state }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+export function parseInbox(data: Record<string, unknown>) {
+  const nextMap = new Map<
+    string,
+    {
+      pr: GitHubPullRequest;
+      url: string;
+      owner: string;
+      repo: string;
+      number: number;
+    }
+  >();
+  const mapCheckStatus = (
+    raw: unknown,
+  ): "passing" | "failing" | "pending" | "none" => {
+    const value = typeof raw === "string" ? raw.toUpperCase() : "";
+    if (value === "SUCCESS") return "passing";
+    if (value === "FAILURE" || value === "ERROR") return "failing";
+    if (value === "PENDING" || value === "EXPECTED") return "pending";
+    return "none";
+  };
+  const parseNodes = (section: unknown): GitHubPullRequest[] => {
+    const nodes = record(section).nodes;
+    if (!Array.isArray(nodes))
+      throw new GitHubError("GitHub returned incomplete inbox data.");
+    const items: GitHubPullRequest[] = [];
+    for (const raw of nodes.slice(0, 10)) {
+      const node = record(raw);
+      const repoName = record(node.repository).nameWithOwner;
+      const num = Number(node.number);
+      if (
+        typeof node.headRefOid !== "string" ||
+        !/^[a-f0-9]{40}$/u.test(node.headRefOid) ||
+        typeof node.changedFiles !== "number" ||
+        !Number.isSafeInteger(node.changedFiles) ||
+        node.changedFiles < 0
+      )
+        throw new GitHubError(
+          "GitHub returned incomplete pull request details.",
+        );
+      const rawUrl = typeof node.url === "string" ? node.url : "";
+      let safeUrl = "";
+      try {
+        const parsed = new URL(rawUrl);
+        if (
+          parsed.origin === "https://github.com" &&
+          !parsed.username &&
+          !parsed.password
+        )
+          safeUrl = parsed.href;
+      } catch {
+        safeUrl = "";
+      }
+      if (
+        typeof repoName !== "string" ||
+        !Number.isSafeInteger(num) ||
+        num <= 0 ||
+        !safeUrl
+      )
+        continue;
+      const [owner, repo] = repoName.split("/");
+      const id = `${repoName}#${num}`;
+      if (!owner || !repo || !githubPullRequestId(id)) continue;
+      const reqNodes = record(node.reviewRequests).nodes;
+      const team = Array.isArray(reqNodes)
+        ? (reqNodes
+            .map((entry) => record(record(entry).requestedReviewer).slug)
+            .find(
+              (slug): slug is string => typeof slug === "string" && !!slug,
+            ) ?? "")
+        : "";
+      const commitNodes = record(node.commits).nodes;
+      const rollup = Array.isArray(commitNodes)
+        ? record(record(record(commitNodes[0]).commit).statusCheckRollup)
+        : {};
+      const contextNodes = record(rollup.contexts).nodes;
+      const checks: GitHubPullRequestCheck[] = [];
+      if (Array.isArray(contextNodes)) {
+        for (const ctxRaw of contextNodes.slice(0, 20)) {
+          const ctx = record(ctxRaw);
+          const kind = ctx.__typename;
+          if (kind === "CheckRun" && typeof ctx.name === "string") {
+            const conclusion =
+              typeof ctx.conclusion === "string"
+                ? ctx.conclusion.toUpperCase()
+                : "";
+            const runStatus =
+              typeof ctx.status === "string" ? ctx.status.toUpperCase() : "";
+            const status: GitHubPullRequestCheck["status"] =
+              runStatus !== "COMPLETED"
+                ? "pending"
+                : conclusion === "SUCCESS"
+                  ? "passing"
+                  : ["SKIPPED", "NEUTRAL"].includes(conclusion)
+                    ? "skipped"
+                    : "failing";
+            checks.push({ name: ctx.name.slice(0, 120), status });
+          } else if (
+            kind === "StatusContext" &&
+            typeof ctx.context === "string"
+          ) {
+            const mapped = mapCheckStatus(ctx.state);
+            checks.push({
+              name: ctx.context.slice(0, 120),
+              status: mapped === "none" ? "skipped" : mapped,
+            });
+          }
+        }
+      }
+      const pr: GitHubPullRequest = {
+        id,
+        repository: repoName,
+        headSha: node.headRefOid,
+        changedFiles: node.changedFiles,
+        number: num,
+        title:
+          typeof node.title === "string" ? node.title.slice(0, 200) : `#${num}`,
+        author:
+          typeof record(node.author).login === "string"
+            ? String(record(node.author).login).slice(0, 40)
+            : "unknown",
+        team: team.slice(0, 60),
+        draft: node.isDraft === true,
+        updatedAt:
+          typeof node.updatedAt === "string" ? node.updatedAt.slice(0, 40) : "",
+        checkStatus: mapCheckStatus(rollup.state),
+        checks,
+      };
+      nextMap.set(id, { pr, url: safeUrl, owner, repo, number: num });
+      items.push(pr);
+    }
+    return items;
+  };
+  const reviewRequested = parseNodes(data.review);
+  const authored = parseNodes(data.authored);
+
+  const more = (section: unknown) =>
+    record(record(section).pageInfo).hasNextPage === true;
+  return {
+    nextMap,
+    reviewRequested,
+    authored,
+    moreReviews: more(data.review),
+    moreAuthored: more(data.authored),
+  };
+}

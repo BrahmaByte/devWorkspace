@@ -21,6 +21,7 @@ void it("validates GitHub pull request protocol actions and rejects unsafe field
   assert.equal(
     parseWebviewRequest({
       type: "github.pullRequests.diff",
+      requestId: 1,
       id: "BrahmaByte/devWorkspace#42",
     }).ok,
     true,
@@ -30,6 +31,7 @@ void it("validates GitHub pull request protocol actions and rejects unsafe field
       type: "github.pullRequests.review",
       id: "BrahmaByte/devWorkspace#42",
       decision: "approve",
+      headSha: "a".repeat(40),
     }).ok,
     true,
   );
@@ -60,6 +62,9 @@ void it("validates GitHub pull request protocol actions and rejects unsafe field
 
 void it("loads PRs with team reviews and CI checks via GraphQL, fetches diffs, and submits reviews", async () => {
   const store = new Map<string, string>([[githubSecretKey, "ghp_fake_token"]]);
+  const headSha = "a".repeat(40);
+  let currentHead = headSha;
+  let partial = false;
   const calls: string[] = [];
   const service = new GitHubService(
     {
@@ -80,11 +85,15 @@ void it("loads PRs with team reviews and CI checks via GraphQL, fetches diffs, a
           return Promise.resolve(
             new Response(
               JSON.stringify({
+                errors: partial ? [{ message: "partial failure" }] : [],
                 data: {
                   review: {
+                    pageInfo: { hasNextPage: true },
                     nodes: [
                       {
                         number: 42,
+                        headRefOid: headSha,
+                        changedFiles: 51,
                         title: "Use Helvetica",
                         url: "https://github.com/BrahmaByte/devWorkspace/pull/42",
                         isDraft: false,
@@ -133,7 +142,20 @@ void it("loads PRs with team reviews and CI checks via GraphQL, fetches diffs, a
             ),
           );
         }
-        if (url.endsWith("/pulls/42/files?per_page=50")) {
+        if (url.endsWith("/pulls/42"))
+          return Promise.resolve(
+            Response.json({ head: { sha: currentHead }, state: "open" }),
+          );
+        if (url.endsWith("/pulls/42/files?per_page=50&page=1"))
+          return Promise.resolve(
+            Response.json(
+              Array.from({ length: 50 }, (_, i) => ({
+                filename: "file" + i,
+                patch: "+",
+              })),
+            ),
+          );
+        if (url.endsWith("/pulls/42/files?per_page=50&page=2")) {
           return Promise.resolve(
             new Response(
               JSON.stringify([
@@ -150,6 +172,12 @@ void it("loads PRs with team reviews and CI checks via GraphQL, fetches diffs, a
           );
         }
         if (url.endsWith("/pulls/42/reviews")) {
+          assert.equal(typeof init?.body, "string");
+          assert.deepEqual(JSON.parse(init!.body as string), {
+            commit_id: headSha,
+            event: "APPROVE",
+            body: "LGTM",
+          });
           return Promise.resolve(
             new Response(JSON.stringify({ id: 99 }), {
               status: 200,
@@ -180,15 +208,25 @@ void it("loads PRs with team reviews and CI checks via GraphQL, fetches diffs, a
   );
 
   const diff = await service.pullRequestFiles(pr.id);
-  assert.equal(diff.files.length, 1);
-  assert.equal(diff.files[0]?.filename, "src/app.ts");
+  assert.equal(diff.files.length, 51);
+  assert.equal(diff.files[50]?.filename, "src/app.ts");
 
   await assert.rejects(
-    () => service.reviewPullRequest(pr.id, "request_changes", "   "),
+    () => service.reviewPullRequest(pr.id, "request_changes", "   ", headSha),
     /comment is required/iu,
   );
-  await service.reviewPullRequest(pr.id, "approve", "LGTM");
-  assert.equal(calls.length, 3);
+  await service.reviewPullRequest(pr.id, "approve", "LGTM", headSha);
+  assert.equal(state.moreReviews, true);
+  partial = true;
+  await assert.rejects(service.pullRequestsState(), /could not load/iu);
+  assert.match(await service.pullRequestUrl(pr.id), /pull\/42/u);
+  currentHead = "b".repeat(40);
+  await assert.rejects(
+    service.reviewPullRequest(pr.id, "approve", "", headSha),
+    /changed/iu,
+  );
+  await assert.rejects(service.pullRequestFiles(pr.id), /changed/iu);
+  assert.equal(calls.filter((c) => c.endsWith("/reviews")).length, 1);
 });
 
 void it("reports a safe error when GitHub GraphQL returns HTTP 200 with errors and no data", async () => {

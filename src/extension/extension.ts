@@ -706,6 +706,11 @@ export async function activate(
                 sendCalendarCards,
               });
               return;
+            case "github.pullRequests.refresh":
+            case "github.pullRequests.more":
+            case "github.pullRequests.diff":
+            case "github.pullRequests.open":
+            case "github.pullRequests.review":
             case "github.status":
             case "github.configure":
             case "github.disconnect":

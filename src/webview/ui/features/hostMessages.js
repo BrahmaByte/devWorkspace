@@ -73,7 +73,7 @@ function receiveHostMessage(message) {
       homeController.renderPullRequestDiff?.(message);
       break;
     case "github.pullRequests.diffError":
-      homeController.renderPullRequestDiffError?.(message.message);
+      homeController.renderPullRequestDiffError?.(message);
       break;
     case "confluence.state":
     case "confluence.reloadDocuments":

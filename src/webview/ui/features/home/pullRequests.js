@@ -25,7 +25,7 @@ let prState = {
 };
 let prActiveTab = "review";
 let prDiffContext = null;
-let pendingDiffPrId = "";
+let diffRequestId = 0;
 
 function formatCheckLabel(status) {
   if (status === "passing") return "Passing";
@@ -71,18 +71,26 @@ function renderChecksPanel(pr) {
 }
 
 function renderPullRequests(state) {
-  if (state) prState = state;
+  if (state) {
+    if (!state.connected) {
+      diffRequestId++;
+      prDiffDialog?.close();
+      prDiffContext = null;
+    }
+    prState = state.connected && state.message && prState.connected
+      ? { ...prState, message: state.message } : state;
+  }
   if (!prListEl) return;
   if (prTabReview) {
     prTabReview.setAttribute("aria-selected", String(prActiveTab === "review"));
-    prTabReview.textContent = `Review requested (${prState.reviewRequested.length})`;
+    prTabReview.textContent = `Review requested (${prState.reviewRequested.length}${prState.moreReviews ? "+" : ""})`;
   }
   if (prTabAuthored) {
     prTabAuthored.setAttribute(
       "aria-selected",
       String(prActiveTab === "authored"),
     );
-    prTabAuthored.textContent = `Authored (${prState.authored.length})`;
+    prTabAuthored.textContent = `Authored (${prState.authored.length}${prState.moreAuthored ? "+" : ""})`;
   }
   if (prChecksEl) prChecksEl.hidden = true;
   prListEl.replaceChildren();
@@ -93,12 +101,21 @@ function renderPullRequests(state) {
     empty.textContent =
       prState.message || "Connect GitHub in Settings to view pull requests.";
     prListEl.append(empty);
-    return;
+    if (!prState.connected) return;
   }
 
+  if (prActiveTab === "review" ? prState.moreReviews : prState.moreAuthored) {
+    const more = document.createElement("button");
+    more.type = "button";
+    more.textContent = "View all on GitHub";
+    more.addEventListener("click", () =>
+      vscode.postMessage({ type: "github.pullRequests.more", tab: prActiveTab }));
+    prListEl.append(more);
+  }
   const items =
     prActiveTab === "review" ? prState.reviewRequested : prState.authored;
   if (!items.length) {
+    if (prState.message) return;
     const empty = document.createElement("p");
     empty.className = "muted";
     empty.textContent =
@@ -158,8 +175,7 @@ function renderPullRequests(state) {
         vscode.postMessage({ type: "github.pullRequests.open", id: pr.id }),
     );
     const diffBtn = iconButton("diff", "View changed files and diff", () => {
-      pendingDiffPrId = pr.id;
-      vscode.postMessage({ type: "github.pullRequests.diff", id: pr.id });
+      vscode.postMessage({ type: "github.pullRequests.diff", id: pr.id, requestId: ++diffRequestId });
     });
     actions.append(openExternalBtn, diffBtn);
 
@@ -168,6 +184,7 @@ function renderPullRequests(state) {
         vscode.postMessage({
           type: "github.pullRequests.review",
           id: pr.id,
+          headSha: pr.headSha,
           decision: "approve",
         }),
       );
@@ -176,6 +193,7 @@ function renderPullRequests(state) {
         vscode.postMessage({
           type: "github.pullRequests.review",
           id: pr.id,
+          headSha: pr.headSha,
           decision: "request_changes",
         }),
       );
@@ -226,21 +244,24 @@ function renderDiffFile(index) {
   if (active.truncated) {
     const note = document.createElement("div");
     note.className = "pr-diff-hunk";
-    note.textContent = "… diff truncated. Open the PR on GitHub for full diff.";
+    note.textContent = "… diff incomplete or unavailable. Open the PR on GitHub for full diff.";
     prDiffPatch.append(note);
   }
 }
 
 function renderPullRequestDiff(message) {
   if (!prDiffDialog || !message?.pr) return;
-  if (pendingDiffPrId && message.pr.id !== pendingDiffPrId) return;
+  if (message.requestId !== diffRequestId) return;
   prDiffContext = { pr: message.pr, files: message.files || [] };
   if (prDiffTitle)
     prDiffTitle.textContent = `${message.pr.repository} #${message.pr.number} · ${message.pr.title}`;
   if (prDiffStats) {
     const add = prDiffContext.files.reduce((s, f) => s + f.additions, 0);
     const del = prDiffContext.files.reduce((s, f) => s + f.deletions, 0);
-    prDiffStats.textContent = `${prDiffContext.files.length} file${prDiffContext.files.length === 1 ? "" : "s"} changed (+${add} -${del})`;
+    const shown = prDiffContext.files.length;
+    prDiffStats.textContent = shown !== message.pr.changedFiles
+      ? `Partial diff · Showing ${shown} of ${message.pr.changedFiles} files. Open GitHub for the full diff.`
+      : `${prDiffContext.files.length} file${prDiffContext.files.length === 1 ? "" : "s"} changed (+${add} -${del})`;
   }
   const isReview = prState.reviewRequested.some(
     (item) => item.id === message.pr.id,
@@ -252,7 +273,8 @@ function renderPullRequestDiff(message) {
     prDiffDialog.showModal();
 }
 
-function renderPullRequestDiffError(message) {
+function renderPullRequestDiffError({ message, requestId }) {
+  if (requestId !== diffRequestId) return;
   if (prDiffDialog && prDiffDialog.open) prDiffDialog.close();
   status.textContent = message || "Pull request diff could not be loaded.";
   status.dataset.error = "true";
@@ -294,6 +316,7 @@ if (prDiffApprove)
     vscode.postMessage({
       type: "github.pullRequests.review",
       id: prDiffContext.pr.id,
+      headSha: prDiffContext.pr.headSha,
       decision: "approve",
     });
   });
@@ -304,6 +327,7 @@ if (prDiffChanges)
     vscode.postMessage({
       type: "github.pullRequests.review",
       id: prDiffContext.pr.id,
+      headSha: prDiffContext.pr.headSha,
       decision: "request_changes",
     });
   });

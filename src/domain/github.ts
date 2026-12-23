@@ -21,6 +21,8 @@ export interface GitHubPullRequestCheck {
   readonly status: "passing" | "failing" | "pending" | "skipped";
 }
 export interface GitHubPullRequest {
+  readonly headSha: string;
+  readonly changedFiles: number;
   readonly id: string;
   readonly repository: string;
   readonly number: number;
@@ -41,6 +43,8 @@ export interface GitHubPullRequestDiffFile {
   readonly truncated: boolean;
 }
 export interface GitHubPullRequestsState {
+  readonly moreReviews?: boolean;
+  readonly moreAuthored?: boolean;
   readonly connected: boolean;
   readonly reviewRequested: readonly GitHubPullRequest[];
   readonly authored: readonly GitHubPullRequest[];

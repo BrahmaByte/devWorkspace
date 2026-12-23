@@ -4,7 +4,7 @@ import {
   calendarStyles,
   jsonCalendarScript,
 } from "./calendarScript";
-import { githubStyles, githubScript } from "./githubScript";
+import { githubStyles, githubScript, pullRequestStyles } from "./githubScript";
 import { randomBytes } from "node:crypto";
 import {
   jiraBoardScript,
@@ -32,6 +32,7 @@ export function createWebviewHtml(cspSource: string, logoUri = ""): string {
     walkthroughStyles,
     calendarStyles,
     githubStyles,
+    pullRequestStyles,
     knowledgeReaderLinkStyles,
     dashboardInteractionsStyles,
   });
