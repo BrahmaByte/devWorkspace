@@ -1,0 +1,6 @@
+Work Deck 0.1.42
+
+- Download Confluence pages directly as PDF or compressed HTML from Knowledge.
+- PDF exports preserve inline text and embed a font for Japanese and Latin text. Compressed HTML includes images, links, and local section navigation.
+- Knowledge keeps page actions visible and puts metadata in a dropdown.
+- Recent Jira tasks shows the sprint end date and local time.

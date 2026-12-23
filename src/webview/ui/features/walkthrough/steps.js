@@ -49,17 +49,12 @@ const tourSteps = [
 const updateSteps = [
   {
     page: "knowledge",
-    title: "Find a Confluence page by ID",
-    text: "Enter a numeric page ID in Knowledge search. Select the matching page, then use the toolbar for Focus Reader or Download.",
+    title: "Download a Confluence page",
+    text: "Select a page and choose Download in the toolbar to save a PDF or compressed HTML. Open the chevron to see page metadata.",
   },
   {
-    page: "notes",
-    title: "Open a saved Confluence page",
-    text: "Select a Confluence bookmark and use the external-link button to open it in your browser. Work Deck preserves your site's installation path.",
-  },
-  {
-    page: "settings",
-    title: "Reconnect Confluence",
-    text: "Use Connect Confluence in Settings to replace your token. Work Deck reloads open Confluence documents after the new connection succeeds.",
+    page: "home",
+    title: "Check when your sprint ends",
+    text: "Recent Jira tasks shows the sprint end date and time in your local time zone.",
   },
 ];
