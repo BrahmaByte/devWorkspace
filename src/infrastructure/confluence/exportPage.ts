@@ -125,10 +125,25 @@ export async function exportConfluencePage(
     pdf.on("end", () => resolve(Buffer.concat(chunks)));
     pdf.on("error", reject);
   });
-  pdf.font(join(__dirname, "../../../../assets/fonts/NotoSansJP.ttf"));
+  const fonts = {
+    default: join(__dirname, "../../../../assets/fonts/NotoSansJP.ttf"),
+    arabic: join(__dirname, "../../../../assets/fonts/NotoSansArabic.ttf"),
+    devanagari: join(
+      __dirname,
+      "../../../../assets/fonts/NotoSansDevanagari.ttf",
+    ),
+  };
+  const script = (text: string) =>
+    /\p{Script=Arabic}/u.test(text)
+      ? "arabic"
+      : /\p{Script=Devanagari}/u.test(text)
+        ? "devanagari"
+        : "default";
+  pdf.font(fonts.default);
   const line = (value: string, link?: string) => {
     if (value)
       pdf
+        .font(fonts[script(value)])
         .fontSize(10)
         .fillColor(link ? "#234cb0" : "#17213b")
         .text(value, { link: link ?? null, underline: !!link });
@@ -145,25 +160,36 @@ export async function exportConfluencePage(
     ["code", 16],
     ["pre", 16],
   ]);
-  const runs: { text: string; link?: string; style: number }[] = [];
+  const runs: {
+    text: string;
+    link?: string;
+    style: number;
+    font?: keyof typeof fonts;
+  }[] = [];
   function flush(size = 10): void {
-    runs.forEach(({ text, link, style }, index) => {
+    runs.forEach(({ text, link, style, font }, index) => {
+      const internal = link?.startsWith("#") ? link.slice(1) : undefined;
+      const complexScript = font === "devanagari";
+      if (complexScript) pdf.markContent("Span", { actual: text });
       const bold = Boolean(style & 1);
       const color = link ? "#234cb0" : style & 16 ? "#39566e" : "#17213b";
       pdf
+        .font(fonts[font ?? "default"])
         .fontSize(size)
         .fillColor(color)
         .strokeColor(color)
         .lineWidth(0.3)
         .text(text, {
           continued: index < runs.length - 1,
-          link: link ?? null,
+          link: internal ? null : (link ?? null),
+          goTo: internal ?? "",
           underline: !!link || Boolean(style & 4),
           strike: Boolean(style & 8),
           oblique: Boolean(style & 2),
           stroke: bold,
           fill: true,
         });
+      if (complexScript) pdf.endMarkedContent();
     });
     runs.length = 0;
   }
@@ -175,7 +201,7 @@ export async function exportConfluencePage(
       )
       .map((heading) => [heading.id, heading]),
   );
-  pdf.fontSize(23).text(page.page.title);
+  pdf.font(fonts[script(page.page.title)]).fontSize(23).text(page.page.title);
   const metadata = [
     page.page.spaceName || "Confluence",
     page.metadata?.spaceKey,
@@ -194,6 +220,7 @@ export async function exportConfluencePage(
       pdf
         .fontSize(10)
         .fillColor("#234cb0")
+        .font(fonts[script(heading.text)])
         .text(heading.text, {
           indent: (heading.level - 1) * 12,
           goTo: heading.id,
@@ -206,22 +233,114 @@ export async function exportConfluencePage(
     level: number;
     item: ReturnType<typeof pdf.outline.addItem>;
   }[] = [];
+  const pdfAnchors = new Map<string, string>();
+  function indexAnchors(node: AnyNode): void {
+    if (!isTag(node) || !tags.has(node.tagName)) return;
+    const anchor = attr(node, "data-reader-anchor");
+    if (anchor && !pdfAnchors.has(anchor))
+      pdfAnchors.set(anchor, "anchor-" + (pdfAnchors.size + 1));
+    if (node.tagName !== "table") node.childNodes.forEach(indexAnchors);
+  }
+  nodes.forEach(indexAnchors);
+  const placedAnchors = new Set<string>();
+  function textContent(node: AnyNode): string {
+    if (isText(node)) return node.value;
+    if (!isTag(node) || !tags.has(node.tagName)) return "";
+    if (node.tagName === "br") return "\n";
+    if (node.tagName === "img")
+      return images.get(attr(node, "data-reader-media") ?? "")?.alt || "Image";
+    const text = node.childNodes.map(textContent).join("");
+    return ["p", "div", "li"].includes(node.tagName) ? text + "\n" : text;
+  }
+  function renderTable(node: Tree.Element): void {
+    const rows = node.childNodes.flatMap((child) => {
+      if (!isTag(child)) return [];
+      return child.tagName === "tr"
+        ? [child]
+        : ["thead", "tbody", "tfoot"].includes(child.tagName)
+          ? child.childNodes.filter(
+              (row): row is Tree.Element => isTag(row) && row.tagName === "tr",
+            )
+          : [];
+    });
+    if (!rows.length) return;
+    flush();
+    pdf.font(fonts.default).fontSize(10).fillColor("#17213b");
+    const table = pdf.table({
+      defaultStyle: { padding: 5, borderColor: "#d7dfed" },
+    });
+    for (const row of rows) {
+      table.row(
+        row.childNodes.flatMap((cell) => {
+          if (!isTag(cell) || !["th", "td"].includes(cell.tagName)) return [];
+          const text = textContent(cell).trim();
+          const span = (name: string) =>
+            Math.min(12, Number(attr(cell, name)) || 1);
+          const header = cell.tagName === "th";
+          return [
+            {
+              text,
+              rowSpan: span("rowspan"),
+              colSpan: span("colspan"),
+              font: { src: fonts[script(text)] },
+              ...(header
+                ? { type: "TH" as const, backgroundColor: "#eef3fa" }
+                : {}),
+            },
+          ];
+        }),
+      );
+    }
+    table.end();
+    pdf.moveDown(0.5);
+  }
   const listNumbers = new WeakMap<Tree.Element, number>();
   function render(node: AnyNode, link?: string, pre = false, style = 0): void {
     if (isText(node)) {
       const text = pre ? node.value : node.value.replace(/[\t\n\r ]+/gu, " ");
       if ((pre && text) || text.trim() || (runs.length && text)) {
-        const last = runs.at(-1);
-        if (last && last.link === link && last.style === style)
-          last.text += text;
-        else runs.push({ text, link, style });
+        const pieces =
+          text.match(
+            /[\p{Script=Arabic}\p{M}]+|[\p{Script=Devanagari}\p{M}]+|[^\p{Script=Arabic}\p{Script=Devanagari}]+/gu,
+          ) ?? [];
+        for (const piece of pieces) {
+          const font = script(piece);
+          const last = runs.at(-1);
+          if (
+            last &&
+            last.link === link &&
+            last.style === style &&
+            last.font === font
+          )
+            last.text += piece;
+          else runs.push({ text: piece, link, style, font });
+        }
       }
       return;
     }
     if (!isTag(node) || !tags.has(node.tagName)) return;
+    const anchor = pdfAnchors.get(attr(node, "data-reader-anchor") ?? "");
+    if (anchor && !placedAnchors.has(anchor)) {
+      if (pdf.y + 44 > pdf.page.height - pdf.page.margins.bottom) pdf.addPage();
+      pdf.addNamedDestination(anchor, "XYZ", pdf.x, pdf.y, null);
+      placedAnchors.add(anchor);
+    }
+    if (node.tagName === "table") {
+      renderTable(node);
+      return;
+    }
     if (node.tagName === "img") {
       flush();
       const media = mediaFor(attr(node, "data-reader-media"));
+      if (
+        media?.mime === "png" &&
+        (media.bytes.length < 24 ||
+          media.bytes.readUInt32BE(16) * media.bytes.readUInt32BE(20) >
+            12_000_000)
+      ) {
+        line("Image exceeds the PDF pixel limit: " + media.image.alt);
+        return;
+      }
       if (media && ["png", "jpeg", "svg+xml"].includes(media.mime ?? "")) {
         if (pdf.y + 238 > pdf.page.height - pdf.page.margins.bottom)
           pdf.addPage();
@@ -247,9 +366,12 @@ export async function exportConfluencePage(
         );
       return;
     }
+    const fragment = pdfAnchors.get(attr(node, "data-reader-fragment") ?? "");
     const destination =
       node.tagName === "a"
-        ? safeLink(page.links?.[attr(node, "data-reader-link") ?? ""])
+        ? fragment
+          ? "#" + fragment
+          : safeLink(page.links?.[attr(node, "data-reader-link") ?? ""])
         : link;
     const heading = /^h[1-6]$/u.test(node.tagName);
     const block =
