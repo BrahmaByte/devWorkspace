@@ -732,7 +732,7 @@ nav{grid-template-columns:repeat(5,1fr)}
 }
 @media (max-width: 900px) {
   [data-view="home"] .dashboard-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   [data-view="home"] .dashboard-grid > .dashboard-card {
     grid-column-end: auto !important;
