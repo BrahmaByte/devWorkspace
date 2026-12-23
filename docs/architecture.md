@@ -207,3 +207,7 @@ Use stable layout group and card keys in the view markup. An existing article
 ID can serve as its card key. Keep legacy aliases when changing a persisted key.
 The card layout controller adds shared header alignment and grips, restores sizes
 and order, and saves only manual changes.
+
+Confluence PDF export embeds the bundled Noto Sans JP font under the SIL Open
+Font License. Install Poppler locally to run the PDF text extraction assertions.
+Linux CI installs Poppler before validation.

@@ -3,6 +3,7 @@ import PDFDocument from "pdfkit";
 import type { DefaultTreeAdapterTypes as Tree } from "parse5" with {
   "resolution-mode": "import",
 };
+import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { ConfluenceReaderDocument } from "../../domain/confluence/models";
 import { escapeHtml } from "../http/richText";
@@ -71,6 +72,16 @@ export async function exportConfluencePage(
   };
 
   if (format === "context") {
+    const anchors = new Map<string, string>();
+    function collectAnchors(node: AnyNode): void {
+      if (!isTag(node) || !tags.has(node.tagName)) return;
+      const anchor = attr(node, "data-reader-anchor");
+      if (anchor && !anchors.has(anchor))
+        anchors.set(anchor, "section-" + (anchors.size + 1));
+      node.childNodes.forEach(collectAnchors);
+    }
+    nodes.forEach(collectAnchors);
+    const emitted = new Set<string>();
     function html(node: AnyNode): string {
       if (isText(node)) return escapeHtml(node.value);
       if (!isTag(node) || !tags.has(node.tagName)) return "";
@@ -88,12 +99,18 @@ export async function exportConfluencePage(
       }
       if (node.tagName === "br" || node.tagName === "hr")
         return `<${node.tagName}>`;
-      const link = safeLink(page.links?.[attr(node, "data-reader-link") ?? ""]);
+      const fragment = anchors.get(attr(node, "data-reader-fragment") ?? "");
+      const link = fragment
+        ? "#" + fragment
+        : safeLink(page.links?.[attr(node, "data-reader-link") ?? ""]);
+      const anchor = anchors.get(attr(node, "data-reader-anchor") ?? "");
+      const id = anchor && !emitted.has(anchor) ? ` id="${anchor}"` : "";
+      if (anchor) emitted.add(anchor);
       const attributes = ["colspan", "rowspan"]
         .filter((name) => /^[1-9]\d?$/u.test(attr(node, name) ?? ""))
         .map((name) => ` ${name}="${attr(node, name)}"`)
         .join("");
-      return `<${node.tagName}${link && node.tagName === "a" ? ` href="${escapeHtml(link)}"` : ""}${attributes}>${node.childNodes.map(html).join("")}</${node.tagName}>`;
+      return `<${node.tagName}${id}${link && node.tagName === "a" ? ` href="${escapeHtml(link)}"` : ""}${attributes}>${node.childNodes.map(html).join("")}</${node.tagName}>`;
     }
     return gzipSync(
       `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:"><title>${escapeHtml(page.page.title)}</title><h1>${escapeHtml(page.page.title)}</h1>${source ? `<p><a href="${escapeHtml(source)}">Original page</a></p>` : ""}${nodes.map(html).join("")}${(page.mediaWarnings ?? []).map((warning) => `<p>${escapeHtml(warning)}</p>`).join("")}`,
@@ -108,24 +125,44 @@ export async function exportConfluencePage(
     pdf.on("end", () => resolve(Buffer.concat(chunks)));
     pdf.on("error", reject);
   });
+  pdf.font(join(__dirname, "../../../../assets/fonts/NotoSansJP.ttf"));
   const line = (value: string, link?: string) => {
     if (value)
       pdf
-        .font("Helvetica")
         .fontSize(10)
         .fillColor(link ? "#234cb0" : "#17213b")
-        .text(value, { link, underline: !!link });
+        .text(value, { link: link ?? null, underline: !!link });
   };
-  pdf.font("Helvetica-Bold").fontSize(23).text(page.page.title);
+  const runs: { text: string; link?: string }[] = [];
+  function flush(size = 10): void {
+    runs.forEach(({ text, link }, index) => {
+      pdf
+        .fontSize(size)
+        .fillColor(link ? "#234cb0" : "#17213b")
+        .text(text, {
+          continued: index < runs.length - 1,
+          link: link ?? null,
+          underline: !!link,
+        });
+    });
+    runs.length = 0;
+  }
+  pdf.fontSize(23).text(page.page.title);
   if (source) line("Original Confluence page", source);
   pdf.moveDown();
-  function render(node: AnyNode, link?: string): void {
+  function render(node: AnyNode, link?: string, pre = false): void {
     if (isText(node)) {
-      line(node.value.trim(), link);
+      const text = pre ? node.value : node.value.replace(/[\t\n\r ]+/gu, " ");
+      if ((pre && text) || text.trim() || (runs.length && text)) {
+        const last = runs.at(-1);
+        if (last && last.link === link) last.text += text;
+        else runs.push({ text, link });
+      }
       return;
     }
     if (!isTag(node) || !tags.has(node.tagName)) return;
     if (node.tagName === "img") {
+      flush();
       const media = mediaFor(attr(node, "data-reader-media"));
       if (media && ["png", "jpeg", "svg+xml"].includes(media.mime ?? "")) {
         if (pdf.y + 238 > pdf.page.height - pdf.page.margins.bottom)
@@ -156,20 +193,18 @@ export async function exportConfluencePage(
       node.tagName === "a"
         ? safeLink(page.links?.[attr(node, "data-reader-link") ?? ""])
         : link;
-    if (/^h[1-6]$/u.test(node.tagName) && node.childNodes.every(isText)) {
-      pdf
-        .moveDown(0.5)
-        .font("Helvetica-Bold")
-        .fontSize(14)
-        .fillColor("#17213b")
-        .text(node.childNodes.map((child) => child.value).join(""));
-      return;
-    }
-    if (node.tagName === "br" || node.tagName === "hr") pdf.moveDown(0.4);
-    for (const child of node.childNodes) render(child, destination);
-    if (["p", "li", "pre", "tr"].includes(node.tagName)) pdf.moveDown(0.4);
+    const heading = /^h[1-6]$/u.test(node.tagName);
+    const block =
+      heading ||
+      ["p", "li", "pre", "tr", "div", "blockquote"].includes(node.tagName);
+    const breakLine = node.tagName === "br" || node.tagName === "hr";
+    if (block || breakLine) flush();
+    for (const child of node.childNodes)
+      render(child, destination, pre || node.tagName === "pre");
+    if (block) flush(heading ? 14 : 10);
   }
   for (const node of nodes) render(node);
+  flush();
   for (const warning of page.mediaWarnings ?? []) line(warning);
   pdf.end();
   return output;

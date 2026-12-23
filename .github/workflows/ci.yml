@@ -56,6 +56,10 @@ jobs:
       - name: Verify runner target
         run: node scripts/verify-release-target.mjs ${{ matrix.platform }} ${{ matrix.arch }}
 
+      - name: Install PDF text verifier
+        if: matrix.platform == 'linux'
+        run: sudo apt-get install -y poppler-utils
+
       - name: Validate and package extension
         run: npm run validate
 

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { it } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { exportConfluencePage } from "../../src/infrastructure/confluence/exportPage";
@@ -13,8 +14,9 @@ void it("exports a local PDF and a self-contained compressed Confluence document
       webUrl: "https://wiki.example.test/pages/42",
     },
     headings: [],
-    html: '<h2>Setup</h2><p><a data-reader-link="safe">Guide</a> <a data-reader-link="unsafe">Other</a></p><img data-reader-media="diagram"><script>alert(1)</script>',
+    html: '<h2 data-reader-anchor="setup">Setup</h2><p>Deploy <strong>only</strong> <a data-reader-link="safe">after</a> approval.</p><p>手順の確認</p><pre>  indented\n  next</pre><a data-reader-fragment="setup" data-reader-link="original">Jump</a><p><a data-reader-link="safe">Guide</a> <a data-reader-link="unsafe">Other</a></p><img data-reader-media="diagram"><script>alert(1)</script>',
     links: {
+      original: "https://wiki.example.test/pages/42#setup",
       safe: "https://example.test/guide",
       unsafe: "javascript:alert(1)",
     },
@@ -33,11 +35,30 @@ void it("exports a local PDF and a self-contained compressed Confluence document
   const context = gunzipSync(
     await exportConfluencePage(page, "context"),
   ).toString();
-  assert.match(context, /<h2>Setup<\/h2>/u);
+  assert.match(context, /<h2 id="section-1">Setup<\/h2>/u);
   assert.match(context, /href="https:\/\/example.test\/guide"/u);
   assert.match(context, /data:image\/svg\+xml;base64,/u);
   assert.doesNotMatch(context, /javascript:|<script/u);
-  const pdf = (await exportConfluencePage(page, "pdf")).toString("latin1");
+  assert.match(context, /href="#section-1">Jump/u);
+  const bytes = await exportConfluencePage(page, "pdf");
+  const pdf = bytes.toString("latin1");
+  assert.match(pdf, /\/FontFile2/u);
+  assert.match(pdf, /\/ToUnicode/u);
+  const extracted = spawnSync("pdftotext", ["-layout", "-", "-"], {
+    input: bytes,
+    encoding: "utf8",
+  });
+  if (
+    extracted.error &&
+    (extracted.error as NodeJS.ErrnoException).code !== "ENOENT"
+  )
+    throw extracted.error;
+  if (!extracted.error) {
+    assert.equal(extracted.status, 0, extracted.stderr);
+    assert.match(extracted.stdout, /Deploy only after approval\./u);
+    assert.match(extracted.stdout, /手順の確認/u);
+    assert.match(extracted.stdout, / +indented\n +next/u);
+  }
   assert.match(pdf, /^%PDF-/u);
   assert.match(pdf, /\/URI \(https:\/\/example.test\/guide\)/u);
   assert.equal(

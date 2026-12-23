@@ -662,3 +662,74 @@ void it("keeps a delayed Confluence connection refresh from replacing search res
     { type: "confluence.state", state: { pages: [{ id: "42" }] } },
   ]);
 });
+
+void it("saves only the chosen Confluence export to the native destination", async () => {
+  const saved: { path: string; bytes: Uint8Array }[] = [];
+  let choice: string | undefined;
+  let destination: string | undefined;
+  let savePrompts = 0;
+  let reads = 0;
+  const { createConfluenceRequestHandler: create } = loadHandler(
+    "confluence",
+    {
+      showQuickPick: () => Promise.resolve(choice),
+      showSaveDialog: () => {
+        savePrompts++;
+        return Promise.resolve(destination);
+      },
+      showInformationMessage: () => Promise.resolve(),
+    },
+    {
+      Uri: { file: (path: string) => path },
+      workspace: {
+        fs: {
+          writeFile: (path: string, bytes: Uint8Array) => {
+            saved.push({ path, bytes });
+            return Promise.resolve();
+          },
+        },
+      },
+    },
+  ) as {
+    createConfluenceRequestHandler: typeof createConfluenceRequestHandler;
+  };
+  const page = {
+    id: "42",
+    title: "Guide",
+    updatedAt: "",
+    webUrl: "https://wiki.example.test/42",
+  };
+  const handler = create({
+    confluenceService: {
+      getPage: () => page,
+      readPage: () => {
+        reads++;
+        return Promise.resolve({ page, html: "<p>Example</p>", headings: [] });
+      },
+    } as unknown as Parameters<typeof create>[0]["confluenceService"],
+    noteService: {} as Parameters<typeof create>[0]["noteService"],
+    getNote: () => {
+      throw Error("Unexpected note lookup");
+    },
+    showNotes: () => Promise.resolve(),
+    post: () => Promise.resolve(true),
+  });
+  const request = { type: "confluence.export", id: "42" } as const;
+  await handler.handle(request);
+  assert.equal(savePrompts, 0);
+  choice = "PDF";
+  await handler.handle(request);
+  assert.equal(reads, 0);
+  destination = "/chosen/guide.pdf";
+  await handler.handle(request);
+  choice = "Compressed context (.html.gz)";
+  destination = "/chosen/guide.html.gz";
+  await handler.handle(request);
+  assert.equal(reads, 2);
+  assert.deepEqual(
+    saved.map(({ path }) => path),
+    ["/chosen/guide.pdf", "/chosen/guide.html.gz"],
+  );
+  assert.equal(Buffer.from(saved[0]!.bytes).subarray(0, 5).toString(), "%PDF-");
+  assert.deepEqual([...saved[1]!.bytes.subarray(0, 2)], [0x1f, 0x8b]);
+});

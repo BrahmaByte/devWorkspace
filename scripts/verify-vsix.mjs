@@ -104,6 +104,8 @@ const required = [
   "extension/LICENSE.txt",
   "extension/assets/devdashboardv1-icon.png",
   "extension/assets/dashboard-view.svg",
+  "extension/assets/fonts/NotoSansJP.ttf",
+  "extension/assets/fonts/OFL.txt",
   "extension/assets/screenshots/carousel.gif",
   ...[
     "home-light",
