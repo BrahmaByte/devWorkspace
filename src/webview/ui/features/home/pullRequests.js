@@ -21,6 +21,7 @@ let prState = {
 };
 let prActiveTab = "review";
 let prDiffContext = null;
+let pendingDiffPrId = "";
 
 function formatCheckLabel(status) {
   if (status === "passing") return "Passing";
@@ -152,9 +153,10 @@ function renderPullRequests(state) {
       () =>
         vscode.postMessage({ type: "github.pullRequests.open", id: pr.id }),
     );
-    const diffBtn = iconButton("diff", "View changed files and diff", () =>
-      vscode.postMessage({ type: "github.pullRequests.diff", id: pr.id }),
-    );
+    const diffBtn = iconButton("diff", "View changed files and diff", () => {
+      pendingDiffPrId = pr.id;
+      vscode.postMessage({ type: "github.pullRequests.diff", id: pr.id });
+    });
     actions.append(openExternalBtn, diffBtn);
 
     if (prActiveTab === "review") {
@@ -227,6 +229,7 @@ function renderDiffFile(index) {
 
 function renderPullRequestDiff(message) {
   if (!prDiffDialog || !message?.pr) return;
+  if (pendingDiffPrId && message.pr.id !== pendingDiffPrId) return;
   prDiffContext = { pr: message.pr, files: message.files || [] };
   if (prDiffTitle)
     prDiffTitle.textContent = `${message.pr.repository} #${message.pr.number} · ${message.pr.title}`;

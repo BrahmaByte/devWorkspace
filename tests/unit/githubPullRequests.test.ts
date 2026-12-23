@@ -190,3 +190,35 @@ void it("loads PRs with team reviews and CI checks via GraphQL, fetches diffs, a
   await service.reviewPullRequest(pr.id, "approve", "LGTM");
   assert.equal(calls.length, 3);
 });
+
+void it("reports a safe error when GitHub GraphQL returns HTTP 200 with errors and no data", async () => {
+  const store = new Map<string, string>([[githubSecretKey, "ghp_fake_token"]]);
+  const service = new GitHubService(
+    {
+      get: (key) => Promise.resolve(store.get(key)),
+      store: (key, val) => {
+        store.set(key, val);
+        return Promise.resolve();
+      },
+      delete: (key) => {
+        store.delete(key);
+        return Promise.resolve();
+      },
+    },
+    {
+      fetch: () =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              errors: [{ message: "Resource protected by organization SAML" }],
+            }),
+            { status: 200, headers: { "x-github-request-id": "req-err" } },
+          ),
+        ),
+    },
+  );
+  await assert.rejects(
+    () => service.pullRequestsState(),
+    /Check PAT permissions and organization SSO/iu,
+  );
+});

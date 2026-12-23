@@ -105,6 +105,7 @@ export class GitHubService {
     }
   >();
   private prLoadedAt = 0;
+  private prGeneration = 0;
   private nextDiscoveryPage = 0;
   private notice = "";
   private loadedAt = 0;
@@ -121,6 +122,7 @@ export class GitHubService {
     this.nextPage = this.nextDiscoveryPage = this.loadedAt = 0;
     this.pullRequests.clear();
     this.prLoadedAt = 0;
+    this.prGeneration++;
     this.credentialHash = "";
   }
   public async state(message = this.notice): Promise<GitHubState> {
@@ -436,7 +438,7 @@ export class GitHubService {
         message: "Connect GitHub in Settings to view pull requests.",
       };
     }
-    const generation = ++this.generation;
+    const prGeneration = ++this.prGeneration;
     const query = `query {
       review: search(query: "is:pr is:open review-requested:@me sort:updated-desc", type: ISSUE, first: 10) {
         nodes { ... on PullRequest { number title url isDraft updatedAt author { login } repository { nameWithOwner } reviewRequests(first: 5) { nodes { requestedReviewer { ... on Team { slug } } } } commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 20) { nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } } } }
@@ -452,7 +454,19 @@ export class GitHubService {
         body: JSON.stringify({ query }),
       }),
     );
-    await this.checkConnection(generation, token);
+    if (
+      prGeneration !== this.prGeneration ||
+      (await this.secrets.get(githubSecretKey)) !== token
+    )
+      throw new GitHubError("GitHub state changed while loading.");
+    if (
+      Array.isArray(payload.errors) &&
+      payload.errors.length > 0 &&
+      !payload.data
+    )
+      throw new GitHubError(
+        "GitHub could not load pull requests. Check PAT permissions and organization SSO authorization.",
+      );
     const data = record(payload.data);
     const nextMap = new Map<
       string,
@@ -481,12 +495,24 @@ export class GitHubService {
         const node = record(raw);
         const repoName = record(node.repository).nameWithOwner;
         const num = Number(node.number);
-        const url = typeof node.url === "string" ? node.url : "";
+        const rawUrl = typeof node.url === "string" ? node.url : "";
+        let safeUrl = "";
+        try {
+          const parsed = new URL(rawUrl);
+          if (
+            parsed.origin === "https://github.com" &&
+            !parsed.username &&
+            !parsed.password
+          )
+            safeUrl = parsed.href;
+        } catch {
+          safeUrl = "";
+        }
         if (
           typeof repoName !== "string" ||
           !Number.isSafeInteger(num) ||
           num <= 0 ||
-          !url.startsWith("https://github.com/")
+          !safeUrl
         )
           continue;
         const [owner, repo] = repoName.split("/");
@@ -559,7 +585,7 @@ export class GitHubService {
           checkStatus: mapCheckStatus(rollup.state),
           checks,
         };
-        nextMap.set(id, { pr, url, owner, repo, number: num });
+        nextMap.set(id, { pr, url: safeUrl, owner, repo, number: num });
         items.push(pr);
       }
       return items;
