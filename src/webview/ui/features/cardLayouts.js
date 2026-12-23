@@ -151,11 +151,16 @@ function initializeCardLayouts() {
     const order = orders?.[parent.dataset.layoutGroup] ?? orders?.[parent.dataset.legacyLayoutGroup];
     if (!Array.isArray(order)) continue;
     // Older versions wrote DOM-position keys. Resolve those aliases before restoring order.
+    const ordered = new Set();
     for (const key of order) {
       const card = cards.find((item) =>
         item.dataset.layoutId === key || item.dataset.legacyLayoutId === key,
       );
-      if (card) parent.append(card);
+      if (card) {
+        ordered.add(card);
+        parent.append(card);
+      }
     }
+    for (const card of cards) if (!ordered.has(card)) parent.append(card);
   }
 }

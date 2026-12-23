@@ -37,7 +37,7 @@ def check_saved_card_layouts(page, html):
     grip = sticky.locator(".layout-drag-handle")
     assert grip.get_attribute("title") == grip.get_attribute("aria-label")
     grip.press("ArrowUp")
-    assert page.evaluate("savedLayout.cardOrder.home.at(-2)") == "home-sticky-notes"
+    assert page.evaluate("savedLayout.cardOrder.home[3]") == "home-sticky-notes"
     page.set_content(html)
     assert cards.nth(3).get_attribute("data-layout-id") == "home-sticky-notes"
     assert sticky.evaluate("el => el.style.width") == "720px"
