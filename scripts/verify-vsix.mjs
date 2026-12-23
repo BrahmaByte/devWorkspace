@@ -116,6 +116,7 @@ const required = [
   "extension/package.json",
   "extension/readme.md",
   "extension/dist/src/extension/extension.js",
+  "extension/dist/src/webview/app/ui.json",
   "extension/node_modules/sql.js/dist/sql-wasm.js",
   "extension/node_modules/sql.js/dist/sql-wasm.wasm",
 ];
@@ -126,7 +127,8 @@ const forbidden = [...entries.keys()].filter(
   (name) =>
     /^extension\/(?:tests?|docs?|scripts?|src|graphify-out)\//u.test(name) ||
     name === "extension/.graphifyignore" ||
-    /\.(?:map|ts|sqlite|db|env)$/u.test(name) ||
+    /\.(?:map|ts|sqlite|db|env|vsix|pem|key|pfx|p12)$/iu.test(name) ||
+    /(?:^|\/)\.(?:env(?:\.[^/]+)?|npmrc)(?:$|\/)/iu.test(name) ||
     (/\.md$/iu.test(name) && name !== "extension/readme.md"),
 );
 if (forbidden.length)

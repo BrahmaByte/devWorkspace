@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { asset } from "../../src/webview/app/assets";
 import { createContext, runInContext } from "node:vm";
-import { dashboardInteractionsScript } from "../../src/webview/app/dashboardInteractionsScript";
-import { createWebviewHtml } from "../../src/webview/app/shell";
+import { jiraBoardScript } from "../../src/webview/app/dashboardInteractionsScript";
 
 class Element {
   public children: Element[] = [];
@@ -23,8 +23,8 @@ class Element {
   public append(...children: Element[]) {
     this.children.push(...children);
   }
-  public replaceChildren() {
-    this.children = [];
+  public replaceChildren(...children: Element[]) {
+    this.children = children;
   }
   public setAttribute(name: string, value: string) {
     this.attributes[name] = value;
@@ -52,7 +52,6 @@ void describe("dashboard interactions", () => {
     ];
     const messages: unknown[] = [];
     const opened: string[] = [];
-    const listeners: Array<(event: unknown) => void> = [];
     const context = createContext({
       document: {
         querySelector,
@@ -65,24 +64,15 @@ void describe("dashboard interactions", () => {
               ),
         createElement: () => new Element(),
       },
-      window: {
-        addEventListener: (_: string, handler: (event: unknown) => void) =>
-          listeners.push(handler),
-      },
       vscode: { postMessage: (message: unknown) => messages.push(message) },
       homeEmpty: (node: Element, text: string) => {
         const row = new Element();
         row.textContent = text;
         node.append(row);
       },
-      homeRow: (
-        _icon: string,
-        title: string,
-        _summary: string,
-        click: () => void,
-      ) => {
+      createIcon: () => new Element(),
+      button: (_title: string, click: () => void) => {
         const row = new Element();
-        row.textContent = title;
         row.addEventListener("click", click);
         return row;
       },
@@ -91,11 +81,20 @@ void describe("dashboard interactions", () => {
       },
       updateClock: () => {},
       openJiraIssue: (key: string) => opened.push(key),
-      jiraSyncPending: false,
       jiraDisplayName: "",
       iconButton: () => new Element(),
     });
-    runInContext(dashboardInteractionsScript, context);
+    runInContext(asset("features/home.js"), context);
+    const openRecentIssue = asset("main.js").match(
+      /function openRecentIssue\(issue\) \{[\s\S]*?\n\}/u,
+    )?.[0];
+    assert.ok(openRecentIssue);
+    runInContext(
+      jiraBoardScript +
+        "\nconst jiraBoardController = { highlight, receive };\n" +
+        openRecentIssue,
+      context,
+    );
     runInContext(
       `
       const issues=[
@@ -269,10 +268,6 @@ void describe("dashboard interactions", () => {
       "No sprint percentage legend",
     );
     runInContext("jiraBoardSelections={}", context);
-    const renderLine = createWebviewHtml("vscode-webview://test")
-      .split("\n")
-      .find((line) => line.startsWith("function renderJira("))!;
-    runInContext(renderLine, context);
     runInContext(
       `const state={connection:{displayName:"Jira",baseUrl:"https://jira.example.test"},issues:[],localCards:[],filter:"project = OTHER"};
       renderJira(state);
@@ -328,7 +323,10 @@ void describe("dashboard interactions", () => {
       ],
     );
     assert.deepEqual(
-      recentRows.map((row) => [row.textContent, row.dataset.status]),
+      recentRows.map((row) => [
+        row.children[1]!.children[0]!.textContent,
+        row.dataset.status,
+      ]),
       [
         ["Recent", "todo"],
         ["Reviewing", "in_progress"],
@@ -383,11 +381,8 @@ void describe("dashboard interactions", () => {
       querySelector("#url-group-urls").value,
       "https://one.test\nhttps://two.test",
     );
-    listeners.forEach((listener) =>
-      listener({ data: { type: "error", message: "Save failed" } }),
-    );
     assert.equal(querySelector("#url-group-form").hidden, false);
-    listeners.forEach((listener) => listener({ data: { type: "urls.saved" } }));
+    runInContext("finishUrlGroupEdit()", context);
     assert.equal(querySelector("#url-group-form").hidden, true);
     runInContext(
       "latestJiraState={...state,issues};renderJira(latestJiraState)",
@@ -416,8 +411,8 @@ void describe("dashboard interactions", () => {
       runInContext("latestJiraState.filter", context),
       "project = OTHER",
     );
-    runInContext("jiraSyncPending=true;refreshJiraBoardFilters()", context);
-    assert.equal(runInContext("jiraSyncPending", context), true);
+    runInContext("pendingSyncId='active';refreshJiraBoardFilters()", context);
+    assert.equal(runInContext("pendingSyncId", context), "active");
     querySelector("#jira-filter-clear").listeners.click!();
     assert.equal(queryInput.value, "project = OTHER");
     assert.equal(runInContext("jiraFilteredIssues(issues).length", context), 2);

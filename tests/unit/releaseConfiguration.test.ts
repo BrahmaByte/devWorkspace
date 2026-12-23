@@ -92,6 +92,11 @@ void describe("Release validation configuration", () => {
     assert.match(releaseWorkflow, /environment: marketplace/u);
     assert.match(releaseWorkflow, /vsce publish --oidc --packagePath/u);
     assert.doesNotMatch(releaseWorkflow, /pull_request_target/u);
+    assert.match(
+      releaseWorkflow,
+      /git merge-base --is-ancestor HEAD refs\/remotes\/origin\/main/u,
+    );
+    assert.doesNotMatch(releaseWorkflow, /--clobber/u);
   });
   void it("uses environment-protected OIDC without publishing secrets or CI identity access", () => {
     const [nonPublishingJobs, marketplaceJob] =
@@ -110,11 +115,11 @@ void describe("Release validation configuration", () => {
     );
     assert.match(
       marketplaceJob ?? "",
-      /github\.event_name == 'push' \|\| inputs\.publish_marketplace/u,
+      /github\.event_name == 'workflow_dispatch' && inputs\.publish_marketplace/u,
     );
     assert.match(
       marketplaceJob ?? "",
-      /needs\.github-release\.result == 'success'/u,
+      /needs\.github-release\.result == 'skipped'/u,
     );
     assert.match(
       lockfile.packages["node_modules/@vscode/vsce"]?.version ?? "",

@@ -39,8 +39,8 @@ void describe("Dashboard walkthrough", () => {
     assert.match(html, /\.walkthrough\[hidden\]\{display:none\}/u);
     assert.doesNotMatch(walkthroughScript, /innerHTML|fetch\(|eval\(/u);
     assert.doesNotMatch(walkthroughScript, /Set a reminder/u);
-    assert.match(walkthroughScript, /Find a Confluence page by ID/u);
-    assert.match(walkthroughScript, /Open a saved Confluence page/u);
+    assert.match(walkthroughScript, /Download a Confluence page/u);
+    assert.match(walkthroughScript, /Check when your sprint ends/u);
     assert.doesNotMatch(walkthroughScript, /Find settings by category/u);
     const script = /<script nonce="[^"]+">([\s\S]*?)<\/script>/u.exec(
       html,
@@ -88,70 +88,69 @@ void describe("Dashboard walkthrough", () => {
       header = new Element(),
       visible = new Element();
     const targets = new Map<string, Element>();
-    const windowListeners = new Map<
-      string,
-      (event: { data: unknown }) => void
-    >();
     const documentListeners = new Map<
       string,
       (event: { key: string; preventDefault: () => void }) => void
     >();
     const requests: { type: string; page?: string }[] = [];
-    runInNewContext(walkthroughScript, {
-      document: {
-        body,
-        createElement: () => new Element(),
-        querySelector: (selector: string) => {
-          if (selector === ".header-tools") return header;
-          if (selector === "[data-view]:not([hidden])") {
-            visible.dataset.view = page;
-            return visible;
-          }
-          if (selector === "dialog[open]") return null;
-          if (!targets.has(selector)) targets.set(selector, new Element());
-          return targets.get(selector);
+    const receive = runInNewContext(
+      walkthroughScript + "\nwalkthroughController.receive;",
+      {
+        document: {
+          body,
+          createElement: () => new Element(),
+          querySelector: (selector: string) => {
+            if (selector === ".header-tools") return header;
+            if (selector === "[data-view]:not([hidden])") {
+              visible.dataset.view = page;
+              return visible;
+            }
+            if (selector === "dialog[open]") return null;
+            if (!targets.has(selector)) targets.set(selector, new Element());
+            return targets.get(selector);
+          },
+          querySelectorAll: () =>
+            [...targets.values()].filter((element) =>
+              element.classes.has("walkthrough-target"),
+            ),
+          addEventListener: (
+            type: string,
+            listener: (event: {
+              key: string;
+              preventDefault: () => void;
+            }) => void,
+          ) => documentListeners.set(type, listener),
         },
-        querySelectorAll: () =>
-          [...targets.values()].filter((element) =>
-            element.classes.has("walkthrough-target"),
-          ),
-        addEventListener: (
-          type: string,
-          listener: (event: {
-            key: string;
-            preventDefault: () => void;
-          }) => void,
-        ) => documentListeners.set(type, listener),
+        vscode: {
+          postMessage: (message: { type: string; page?: string }) =>
+            requests.push(message),
+        },
+        button: (label: string, action: () => void) => {
+          const element = new Element();
+          element.title = element.textContent = label;
+          element.addEventListener("click", action);
+          return element;
+        },
+        iconButton: (_icon: string, label: string, action: () => void) => {
+          const element = new Element();
+          element.setAttribute("data-icon", _icon);
+          element.title = label;
+          element.setAttribute("aria-label", label);
+          element.addEventListener("click", action);
+          return element;
+        },
+        notesController: {
+          flushAutosave: () => {
+            flushes++;
+          },
+        },
+        selectPage: (selected: string) => {
+          page = selected;
+        },
       },
-      window: {
-        addEventListener: (
-          type: string,
-          listener: (event: { data: unknown }) => void,
-        ) => windowListeners.set(type, listener),
-      },
-      vscode: {
-        postMessage: (message: { type: string; page?: string }) =>
-          requests.push(message),
-      },
-      iconButton: (_icon: string, label: string, action: () => void) => {
-        const element = new Element();
-        element.setAttribute("data-icon", _icon);
-        element.title = label;
-        element.setAttribute("aria-label", label);
-        element.addEventListener("click", action);
-        return element;
-      },
-      flushAutosave: () => {
-        flushes++;
-      },
-      selectPage: (selected: string) => {
-        page = selected;
-      },
-    });
+    ) as (message: unknown) => void;
     const send = (mode: string) =>
-      windowListeners.get("message")!({
-        data: { type: "walkthrough.state", mode, version: "0.1.10" },
-      });
+      receive({ type: "walkthrough.state", mode, version: "0.1.10" });
     const panel = body.children[0]!;
     assert.equal(header.children[0]?.attributes.get("data-icon"), "help");
     assert.equal(
@@ -191,15 +190,12 @@ void describe("Dashboard walkthrough", () => {
     assert.equal(panel.hidden, true);
     assert.equal(page, "notes");
     send("update");
-    assert.match(panel.children[0]!.textContent, /What's new.*1 of 3/u);
+    assert.match(panel.children[0]!.textContent, /What's new.*1 of 2/u);
     assert.equal(page, "knowledge");
-    assert.match(panel.children[2]!.textContent, /numeric page ID/u);
+    assert.match(panel.children[2]!.textContent, /Download in the toolbar/u);
     next!.click();
-    assert.equal(page, "notes");
-    assert.match(panel.children[2]!.textContent, /external-link button/u);
-    next!.click();
-    assert.equal(page, "settings");
-    assert.match(panel.children[2]!.textContent, /Network proxy/u);
+    assert.equal(page, "home");
+    assert.match(panel.children[2]!.textContent, /local time zone/u);
     assert.equal(next!.textContent, "Finish");
     next!.click();
     assert.equal(page, "notes");

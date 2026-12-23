@@ -256,9 +256,12 @@ export class JsonCalendarService {
   private loadingSaved: Promise<void> | undefined;
   private operations: Promise<void> = Promise.resolve();
 
-  private enqueue(operation: () => Promise<void>): Promise<void> {
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
     const result = this.operations.then(operation);
-    this.operations = result.catch(() => undefined);
+    this.operations = result.then(
+      () => undefined,
+      () => undefined,
+    );
     return result;
   }
   public constructor(
@@ -390,18 +393,20 @@ export class JsonCalendarService {
     ]);
     this.errors.delete(source.id);
   }
-  public syncExclusions(): Promise<void> {
+  public syncExclusions(): Promise<boolean> {
     return this.enqueue(async () => {
       if (!this.exclusions || !this.saved().some((source) => source.holidays))
-        return;
+        return false;
       const removed = await this.exclusions.list();
+      let changed = false;
       for (const [sourceId, entries] of this.cache) {
-        if (entries[0]?.kind === "holiday")
-          this.cache.set(
-            sourceId,
-            entries.filter((entry) => !removed.has(entry.id)),
-          );
+        if (entries[0]?.kind !== "holiday") continue;
+        const visible = entries.filter((entry) => !removed.has(entry.id));
+        if (visible.length === entries.length) continue;
+        this.cache.set(sourceId, visible);
+        changed = true;
       }
+      return changed;
     });
   }
   private async loadAllSaved(): Promise<void> {

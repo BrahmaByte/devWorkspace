@@ -135,7 +135,7 @@ export function createExtensionProxyFetch(
             chunks.push(chunk);
           }
         const headers = new Headers();
-        response.headers.forEach((value, key) => headers.set(key, value));
+        response.headers.forEach((value, key) => headers.append(key, value));
         return new Response(
           [204, 205, 304].includes(response.status)
             ? null

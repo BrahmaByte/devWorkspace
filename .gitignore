@@ -15,3 +15,5 @@ artifacts/
 .vscode-test/
 *.md
 !README.md
+
+!docs/architecture.md

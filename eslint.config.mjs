@@ -1,3 +1,4 @@
+import { readFeature } from "./scripts/webview-source.mjs";
 import eslint from "@eslint/js";
 import tseslint from "typescript-eslint";
 
@@ -5,6 +6,9 @@ export default tseslint.config(
   {
     ignores: [
       "artifacts/**",
+      // Lint feature scripts in the closure that supplies their shared bindings.
+      "src/webview/ui/features/**/*.js",
+      "src/webview/ui/components/*.js",
       "dist/**",
       "eslint.config.mjs",
       "node_modules/**",
@@ -14,7 +18,47 @@ export default tseslint.config(
   ...tseslint.configs.recommendedTypeChecked,
   {
     ...tseslint.configs.disableTypeChecked,
-    files: ["**/*.mjs"],
+    files: ["**/*.mjs", "src/webview/ui/**/*.js"],
+  },
+  {
+    files: ["src/webview/ui/main.js"],
+    processor: {
+      preprocess(source) {
+        return [
+          source.replace(/\/\* @slot (\w+)Script \*\//gu, (_, feature) =>
+            readFeature(
+              (feature === "buttons" ? "components/" : "features/") +
+                feature +
+                ".js",
+            ),
+          ),
+        ];
+      },
+      postprocess: ([messages]) => messages,
+    },
+    languageOptions: {
+      globals: Object.fromEntries(
+        [
+          "DEFAULT_JIRA_BOARD_JQL",
+          "acquireVsCodeApi",
+          "window",
+          "document",
+          "DOMParser",
+          "Node",
+          "Element",
+          "MutationObserver",
+          "URL",
+          "clearTimeout",
+          "setTimeout",
+        ].map((name) => [name, "readonly"]),
+      ),
+    },
+    rules: {
+      "@typescript-eslint/no-unused-expressions": [
+        "error",
+        { allowTernary: true },
+      ],
+    },
   },
   {
     files: ["**/*.ts"],

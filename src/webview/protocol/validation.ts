@@ -1,4 +1,10 @@
-import { shellPages, type ShellPage, type WebviewRequest } from "./messages";
+import {
+  trackedActions,
+  type RequestCorrelation,
+  shellPages,
+  type ShellPage,
+  type WebviewRequest,
+} from "./messages";
 import { githubOwner, githubRepositoryId } from "../../domain/github";
 import {
   calendarYear,
@@ -25,9 +31,10 @@ import {
   type SearchResultType,
 } from "../../domain/search/models";
 
-export type ParseResult =
+export type ParseResult = { readonly correlation?: RequestCorrelation } & (
   | { readonly ok: true; readonly value: WebviewRequest }
-  | { readonly ok: false; readonly error: string };
+  | { readonly ok: false; readonly error: string }
+);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value))
@@ -83,7 +90,28 @@ function isSearchResultType(value: unknown): value is SearchResultType {
     (searchResultTypes as readonly string[]).includes(value)
   );
 }
+function isRequestId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{32}$/u.test(value);
+}
+
 export function parseWebviewRequest(value: unknown): ParseResult {
+  if (isRecord(value) && "requestId" in value) {
+    const requestType = trackedActions.find((type) => type === value.type);
+    if (requestType) {
+      const { requestId, ...payload } = value;
+      if (!isRequestId(requestId))
+        return { ok: false, error: "Invalid request ID." };
+      // Retain only validated metadata so rejected payloads can unlock their own control.
+      return {
+        ...parsePayload(payload),
+        correlation: { requestType, requestId },
+      };
+    }
+  }
+  return parsePayload(value);
+}
+
+function parsePayload(value: unknown): ParseResult {
   if (!isRecord(value) || typeof value.type !== "string") {
     return { ok: false, error: "Message must be an object with a type." };
   }
@@ -363,6 +391,13 @@ export function parseWebviewRequest(value: unknown): ParseResult {
       ? { ok: true, value: { type: value.type, linkId: value.linkId } }
       : { ok: false, error: "confluence.link.open is invalid." };
   }
+  if (value.type === "confluence.export") {
+    return hasOnlyKeys(value, ["type", "id"]) &&
+      typeof value.id === "string" &&
+      /^[0-9A-Za-z_-]{1,100}$/u.test(value.id)
+      ? { ok: true, value: { type: value.type, id: value.id } }
+      : { ok: false, error: "confluence.export is invalid." };
+  }
   if (
     value.type === "confluence.open" ||
     value.type === "confluence.reader" ||
@@ -570,9 +605,10 @@ export function parseWebviewRequest(value: unknown): ParseResult {
     const isUpdate = value.type === "notes.update";
     const keys = isUpdate
       ? ["type", "id", "expected", "title", "content"]
-      : ["type", "title", "content"];
+      : ["type", "requestId", "title", "content"];
     if (
       !hasOnlyKeys(value, keys) ||
+      (!isUpdate && !isRequestId(value.requestId)) ||
       (isUpdate &&
         (!isId(value.id) ||
           !isString(value.expected, 64) ||
@@ -596,6 +632,7 @@ export function parseWebviewRequest(value: unknown): ParseResult {
           ok: true,
           value: {
             type: "notes.create",
+            requestId: value.requestId as string,
             title: value.title,
             content: value.content,
           },

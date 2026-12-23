@@ -1,0 +1,3 @@
+#jira-more,#jira-page-status{margin:0 1rem .75rem}
+#jira-more{padding:.45rem .75rem;border:1px solid var(--border);border-radius:var(--radius-control);background:var(--surface);color:inherit;font:inherit;cursor:pointer}
+#jira-more:disabled{opacity:.65;cursor:wait}

@@ -127,6 +127,7 @@ export class JiraService {
   private recentIssues: readonly JiraIssue[] = [];
   private recentSprints: readonly JiraSprintProgress[] = [];
   private recentGeneration = 0;
+  private recentRefresh = 0;
   private recentMessage: string | undefined;
 
   public async getRecentIssues(refresh = true): Promise<{
@@ -135,6 +136,12 @@ export class JiraService {
     message?: string;
   }> {
     const generation = this.recentGeneration;
+    const request = refresh ? ++this.recentRefresh : this.recentRefresh;
+    const cached = () => ({
+      issues: this.recentIssues,
+      sprints: this.recentSprints,
+      message: this.recentMessage,
+    });
     const connection = this.repository.getConnection();
     if (connection?.id !== this.recentConnectionId) {
       this.recentConnectionId = connection?.id;
@@ -146,12 +153,7 @@ export class JiraService {
     const stored = await this.secrets.get(secretKey(connection.id));
     if (!stored)
       return { issues: [], message: "Reconnect Jira to load recent work." };
-    if (!refresh)
-      return {
-        issues: this.recentIssues,
-        sprints: this.recentSprints,
-        message: this.recentMessage,
-      };
+    if (!refresh) return cached();
     try {
       const client = this.clients.create(
         connection.baseUrl,
@@ -169,6 +171,7 @@ export class JiraService {
         (await this.secrets.get(secretKey(connection.id))) !== stored
       )
         return { issues: [] };
+      if (request !== this.recentRefresh) return cached();
       this.recentIssues = [...issues]
         .sort(
           (a, b) =>
@@ -202,6 +205,7 @@ export class JiraService {
       return { issues: this.recentIssues, sprints: this.recentSprints };
     } catch {
       if (generation !== this.recentGeneration) return { issues: [] };
+      if (request !== this.recentRefresh) return cached();
       this.recentMessage =
         "Recent Jira work could not refresh. Showing last loaded issues.";
       return {

@@ -1,0 +1,20 @@
+const jiraDialog = document.querySelector("#jira-reader"),
+  commentList = document.querySelector("#jira-comments"),
+  commentMessage = document.querySelector("#jira-comment-message"),
+  commentBody = document.querySelector("#jira-comment-body"),
+  commentSubmit = document.querySelector("#jira-comment-submit"),
+  commentMore = document.querySelector("#jira-comment-more"),
+  jiraWorkflow = document.createElement("section"),
+  jiraAssignee = document.createElement("select"),
+  jiraTransition = document.createElement("select"),
+  jiraAssign = document.createElement("button"),
+  jiraTransitionApply = document.createElement("button"),
+  jiraActionMessage = document.createElement("p");
+let jiraReaderKey,
+  jiraReaderAssigneeId = "",
+  jiraReaderAssigneeName = "",
+  commentNext,
+  commentPosting = false,
+  commentLoading = false,
+  jiraActionPending = false;
+const commentDrafts = new Map();

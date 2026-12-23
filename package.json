@@ -3,7 +3,7 @@
   "displayName": "Work Deck — Jira, Confluence & Dev Planner",
   "description": "Plan your day in VS Code with Jira boards, Confluence search, GitHub repositories, a calendar, notes, and project shortcuts.",
   "icon": "assets/devdashboardv1-icon.png",
-  "version": "0.1.40",
+  "version": "0.1.42",
   "publisher": "BrahmaByte",
   "private": true,
   "license": "Apache-2.0",
@@ -117,7 +117,7 @@
     ]
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node scripts/build-webview.mjs && tsc -p tsconfig.json",
     "dev:host": "npm run build && node scripts/run-extension-host.mjs",
     "format": "prettier --write \".github/**/*.{yml,yaml}\" \".vscode/**/*.json\" \"scripts/**/*.mjs\" \"src/**/*.ts\" \"tests/**/*.ts\" \"*.{json,mjs}\"",
     "format:check": "prettier --check \".github/**/*.{yml,yaml}\" \".vscode/**/*.json\" \"scripts/**/*.mjs\" \"src/**/*.ts\" \"tests/**/*.ts\" \"*.{json,mjs}\"",
@@ -131,7 +131,9 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.18.6",
+    "@types/pdfkit": "^0.17.7",
     "@types/sql.js": "^1.4.11",
+    "@types/svg-to-pdfkit": "^0.1.5",
     "@types/vscode": "^1.95.0",
     "@vscode/vsce": "4.1.1",
     "eslint": "^10.11.0",
@@ -140,7 +142,10 @@
     "typescript-eslint": "^8.71.0"
   },
   "dependencies": {
+    "parse5": "^8.1.1",
+    "pdfkit": "^0.21.0",
     "sql.js": "^1.14.2",
+    "svg-to-pdfkit": "^0.1.8",
     "undici": "^7.30.5"
   }
 }

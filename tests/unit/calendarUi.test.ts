@@ -108,26 +108,44 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
     querySelectorAll: (selector: string) =>
       selector === "[data-calendar-view]" ? views : [],
   };
-  const requests: { type: string; year: number; entry?: unknown }[] = [];
-  let onMessage: (event: { data: unknown }) => void = () => {};
-  runInNewContext(calendarScript, {
-    document: { querySelector: () => root, createElement: () => new Element() },
-    savedState: {},
-    vscode: {
-      setState() {},
-      postMessage: (request: { type: string; year: number; entry?: unknown }) =>
-        requests.push(request),
+  let nextId = 0;
+  const requests: {
+    type: string;
+    requestId?: string;
+    year: number;
+    entry?: unknown;
+  }[] = [];
+  const receive = runInNewContext(
+    calendarScript + "\ncalendarController.receive;",
+    {
+      document: {
+        querySelector: () => root,
+        createElement: () => new Element(),
+      },
+      createRequestId: () => String(++nextId).padStart(32, "0"),
+      savedState: {},
+      vscode: {
+        setState() {},
+        postMessage: (request: {
+          type: string;
+          year: number;
+          entry?: unknown;
+        }) => requests.push(request),
+      },
+      iconButton: (_icon: string, _title: string, action: () => void) => {
+        const button = new Element();
+        button.addEventListener("click", action);
+        return button;
+      },
+      window: { addEventListener: () => {} },
     },
-    iconButton: (_icon: string, _title: string, action: () => void) => {
-      const button = new Element();
-      button.addEventListener("click", action);
-      return button;
-    },
-    window: {
-      addEventListener: (_name: string, handler: typeof onMessage) =>
-        (onMessage = handler),
-    },
-  });
+  ) as (message: unknown) => void;
+  const correlation = () => {
+    const last = requests.at(-1)!;
+    assert.ok(last.requestId);
+    return { requestType: last.type, requestId: last.requestId };
+  };
+  const onMessage = ({ data }: { data: unknown }) => receive(data);
   assert.equal(get("#calendar-filter-panel").children[0]?.children.length, 4);
   onMessage({ data: { type: "shell.state", page: "calendar" } });
   const year = requests.find(
@@ -285,7 +303,13 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
       (requests.at(-1)?.entry as { quantity: number }).quantity,
       expected,
     );
-    onMessage({ data: { type: "calendar.error", message: "Retain draft" } });
+    onMessage({
+      data: {
+        type: "calendar.error",
+        correlation: correlation(),
+        message: "Retain draft",
+      },
+    });
     assert.equal(get("#calendar-entry-dialog").open, true);
     assert.equal(field("quantity").disabled, true);
   }
@@ -301,7 +325,13 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
     (requests.at(-1)?.entry as { includeWeekends: boolean }).includeWeekends,
     false,
   );
-  onMessage({ data: { type: "calendar.error", message: "Retain draft" } });
+  onMessage({
+    data: {
+      type: "calendar.error",
+      correlation: correlation(),
+      message: "Retain draft",
+    },
+  });
   field("startDate").value = "2026-10-10";
   field("endDate").value = "2026-10-11";
   const beforeWeekend = requests.length;
@@ -343,7 +373,13 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
   field("quantity").value = "2.25";
   form.fire("submit");
   assert.equal((requests.at(-1)?.entry as { quantity: number }).quantity, 2.25);
-  onMessage({ data: { type: "calendar.error", message: "Retain draft" } });
+  onMessage({
+    data: {
+      type: "calendar.error",
+      correlation: correlation(),
+      message: "Retain draft",
+    },
+  });
   assert.equal(field("quantity").disabled, false);
   field("kind").value = "plan";
   field("kind").fire("change");
@@ -359,7 +395,13 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
   form.fire("submit");
   assert.equal(requests.at(-1)?.type, "calendar.save");
   assert.equal((requests.at(-1)?.entry as { quantity: number }).quantity, 0.5);
-  onMessage({ data: { type: "calendar.error", message: "Save failed" } });
+  onMessage({
+    data: {
+      type: "calendar.error",
+      correlation: correlation(),
+      message: "Save failed",
+    },
+  });
   assert.equal(field("title").value, "Keep this draft");
   assert.equal(get("#calendar-status").textContent, "Save failed");
   field("endDate").value = "2026-12-31";
@@ -647,8 +689,36 @@ void it("navigates calendar views, retains failed drafts and keeps leave units s
   assert.equal(get("#calendar-entry-dialog").open, true);
   field("title").value = "Plan";
   form.fire("submit");
+  const current = correlation();
+  const saved = { type: "calendar.saved", state: { ...state, entries: [] } };
+  for (const data of [
+    {
+      type: "protocol.error",
+      correlation: { ...current, requestType: "jira.more" },
+    },
+    { type: "calendar.error", correlation: { ...current, requestId: "stale" } },
+    { type: "calendar.error", message: "Background refresh failed" },
+    saved,
+    { ...saved, correlation: { ...current, requestId: "stale" } },
+  ]) {
+    onMessage({ data });
+    get("#calendar-cancel").fire("click");
+    assert.equal(get("#calendar-entry-dialog").open, true);
+    assert.equal(field("title").value, "Plan");
+  }
   onMessage({
-    data: { type: "calendar.saved", state: { ...state, entries: [] } },
+    data: {
+      type: "protocol.error",
+      correlation: current,
+      message: "Try again",
+    },
   });
+  assert.equal(get("#calendar-status").textContent, "Try again");
+  form.fire("submit");
+  const retry = correlation();
+  assert.notEqual(retry.requestId, current.requestId);
+  onMessage({ data: { ...saved, correlation: current } });
+  assert.equal(get("#calendar-entry-dialog").open, true);
+  onMessage({ data: { ...saved, correlation: retry } });
   assert.equal(get("#calendar-entry-dialog").open, false);
 });
