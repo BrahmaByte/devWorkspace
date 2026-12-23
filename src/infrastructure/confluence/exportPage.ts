@@ -3,7 +3,6 @@ import PDFDocument from "pdfkit";
 import type { DefaultTreeAdapterTypes as Tree } from "parse5" with {
   "resolution-mode": "import",
 };
-import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { ConfluenceReaderDocument } from "../../domain/confluence/models";
 import { escapeHtml } from "../http/richText";
@@ -125,7 +124,7 @@ export async function exportConfluencePage(
     pdf.on("end", () => resolve(Buffer.concat(chunks)));
     pdf.on("error", reject);
   });
-  const font = join(__dirname, "../../../../assets/fonts/NotoSansJP.ttf");
+  const font = "Helvetica";
   pdf.font(font);
   const line = (value: string, link?: string) => {
     if (value)

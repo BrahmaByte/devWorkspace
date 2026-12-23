@@ -42,10 +42,7 @@ import { WorkspaceService } from "../application/services/workspaceService";
 import { UrlGroupService } from "../application/services/urlGroupService";
 import { DeveloperApplicationService } from "../application/services/developerApplicationService";
 import { prepareDatabasePath } from "../infrastructure/database/location";
-import {
-  DatabaseWriteConflict,
-  LocalDatabase,
-} from "../infrastructure/database/localDatabase";
+import { DatabaseWriteConflict } from "../infrastructure/database/localDatabase";
 import {
   UserEnvironment,
   UserEnvironmentError,
@@ -92,6 +89,10 @@ import { handleNotesRequest } from "./requests/notes";
 import { createConfluenceRequestHandler } from "./requests/confluence";
 
 import { createJiraRequestHandler } from "./requests/jira";
+import {
+  openOrRecoverDatabase,
+  selectDatabaseRestoreSnapshot,
+} from "./databaseRecovery";
 
 const OPEN_COMMAND = "devdashboardv1.open";
 const SEARCH_COMMAND = "devdashboardv1.search";
@@ -111,55 +112,9 @@ export async function activate(
   const databasePath = await prepareDatabasePath(
     context.globalStorageUri.fsPath,
   );
-  const selectRestore = async (): Promise<string | undefined> => {
-    const snapshots = await LocalDatabase.listSnapshots(databasePath);
-    if (!snapshots.length) {
-      await vscode.window.showWarningMessage(
-        "No local database snapshots are available.",
-      );
-      return undefined;
-    }
-    const selected = await vscode.window.showQuickPick(
-      snapshots.map((snapshot) => ({
-        label: new Date(snapshot.createdAt).toLocaleString(),
-        description: snapshot.kind,
-        name: snapshot.name,
-      })),
-      {
-        title: "Restore a local database snapshot",
-        placeHolder: "Most recent snapshots first",
-      },
-    );
-    if (!selected) return undefined;
-    const confirmed = await vscode.window.showWarningMessage(
-      "Restore this snapshot and reload VS Code? Close other VS Code windows using Work Deck first. Current local data will be replaced after validation; a pre-restore copy will be saved. Credentials and VS Code settings are not restored.",
-      { modal: true },
-      "Restore and reload",
-    );
-    return confirmed === "Restore and reload" ? selected.name : undefined;
-  };
-  let database: LocalDatabase;
-  try {
-    database = await LocalDatabase.open(databasePath);
-  } catch (error) {
-    const action = await vscode.window.showErrorMessage(
-      "Work Deck could not open its database. The existing file has not been replaced. You can select a validated local snapshot to recover your data.",
-      "Restore snapshot",
-    );
-    if (!action) throw error;
-    const selected = await selectRestore();
-    if (!selected) throw error;
-    try {
-      await LocalDatabase.restoreFile(databasePath, selected);
-      await vscode.commands.executeCommand("workbench.action.reloadWindow");
-      return;
-    } catch {
-      await vscode.window.showErrorMessage(
-        "Snapshot recovery failed. The current database is retained if validation failed. Check file permissions, available disk space and snapshot compatibility.",
-      );
-      throw error;
-    }
-  }
+  const selectRestore = () => selectDatabaseRestoreSnapshot(databasePath);
+  const database = await openOrRecoverDatabase(databasePath);
+  if (!database) return;
   const noteRepository = new NoteRepository(database);
   const noteService = new NoteService(noteRepository);
   const calendarRepository = new CalendarRepository(database);

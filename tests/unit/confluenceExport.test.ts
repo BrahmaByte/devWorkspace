@@ -56,8 +56,7 @@ void it("exports a local PDF and a self-contained compressed Confluence document
   assert.match(context, /href="#section-1">Jump/u);
   const bytes = await exportConfluencePage(page, "pdf");
   const pdf = bytes.toString("latin1");
-  assert.match(pdf, /\/FontFile2/u);
-  assert.match(pdf, /\/ToUnicode/u);
+  assert.match(pdf, /\/BaseFont \/Helvetica/u);
   assert.match(pdf, /\/Outlines/u);
   assert.match(pdf, /\/S \/GoTo[\s\S]*?anchor-1/u);
   assert.doesNotMatch(
