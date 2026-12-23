@@ -106,10 +106,6 @@ const required = [
   "extension/assets/dashboard-view.svg",
   "extension/assets/fonts/NotoSansJP.ttf",
   "extension/assets/fonts/OFL.txt",
-  "extension/assets/fonts/NotoSansArabic.ttf",
-  "extension/assets/fonts/NotoSansDevanagari.ttf",
-  "extension/assets/fonts/OFL-Arabic.txt",
-  "extension/assets/fonts/OFL-Devanagari.txt",
   "extension/assets/screenshots/carousel.gif",
   ...[
     "home-light",

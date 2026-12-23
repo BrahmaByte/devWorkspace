@@ -125,25 +125,12 @@ export async function exportConfluencePage(
     pdf.on("end", () => resolve(Buffer.concat(chunks)));
     pdf.on("error", reject);
   });
-  const fonts = {
-    default: join(__dirname, "../../../../assets/fonts/NotoSansJP.ttf"),
-    arabic: join(__dirname, "../../../../assets/fonts/NotoSansArabic.ttf"),
-    devanagari: join(
-      __dirname,
-      "../../../../assets/fonts/NotoSansDevanagari.ttf",
-    ),
-  };
-  const script = (text: string) =>
-    /\p{Script=Arabic}/u.test(text)
-      ? "arabic"
-      : /\p{Script=Devanagari}/u.test(text)
-        ? "devanagari"
-        : "default";
-  pdf.font(fonts.default);
+  const font = join(__dirname, "../../../../assets/fonts/NotoSansJP.ttf");
+  pdf.font(font);
   const line = (value: string, link?: string) => {
     if (value)
       pdf
-        .font(fonts[script(value)])
+        .font(font)
         .fontSize(10)
         .fillColor(link ? "#234cb0" : "#17213b")
         .text(value, { link: link ?? null, underline: !!link });
@@ -164,17 +151,14 @@ export async function exportConfluencePage(
     text: string;
     link?: string;
     style: number;
-    font?: keyof typeof fonts;
   }[] = [];
   function flush(size = 10): void {
-    runs.forEach(({ text, link, style, font }, index) => {
+    runs.forEach(({ text, link, style }, index) => {
       const internal = link?.startsWith("#") ? link.slice(1) : undefined;
-      const complexScript = font === "devanagari";
-      if (complexScript) pdf.markContent("Span", { actual: text });
       const bold = Boolean(style & 1);
       const color = link ? "#234cb0" : style & 16 ? "#39566e" : "#17213b";
       pdf
-        .font(fonts[font ?? "default"])
+        .font(font)
         .fontSize(size)
         .fillColor(color)
         .strokeColor(color)
@@ -189,7 +173,6 @@ export async function exportConfluencePage(
           stroke: bold,
           fill: true,
         });
-      if (complexScript) pdf.endMarkedContent();
     });
     runs.length = 0;
   }
@@ -201,7 +184,7 @@ export async function exportConfluencePage(
       )
       .map((heading) => [heading.id, heading]),
   );
-  pdf.font(fonts[script(page.page.title)]).fontSize(23).text(page.page.title);
+  pdf.font(font).fontSize(23).text(page.page.title);
   const metadata = [
     page.page.spaceName || "Confluence",
     page.metadata?.spaceKey,
@@ -220,7 +203,7 @@ export async function exportConfluencePage(
       pdf
         .fontSize(10)
         .fillColor("#234cb0")
-        .font(fonts[script(heading.text)])
+        .font(font)
         .text(heading.text, {
           indent: (heading.level - 1) * 12,
           goTo: heading.id,
@@ -265,7 +248,7 @@ export async function exportConfluencePage(
     });
     if (!rows.length) return;
     flush();
-    pdf.font(fonts.default).fontSize(10).fillColor("#17213b");
+    pdf.font(font).fontSize(10).fillColor("#17213b");
     const table = pdf.table({
       defaultStyle: { padding: 5, borderColor: "#d7dfed" },
     });
@@ -282,7 +265,7 @@ export async function exportConfluencePage(
               text,
               rowSpan: span("rowspan"),
               colSpan: span("colspan"),
-              font: { src: fonts[script(text)] },
+              font: { src: font },
               ...(header
                 ? { type: "TH" as const, backgroundColor: "#eef3fa" }
                 : {}),
@@ -299,22 +282,10 @@ export async function exportConfluencePage(
     if (isText(node)) {
       const text = pre ? node.value : node.value.replace(/[\t\n\r ]+/gu, " ");
       if ((pre && text) || text.trim() || (runs.length && text)) {
-        const pieces =
-          text.match(
-            /[\p{Script=Arabic}\p{M}]+|[\p{Script=Devanagari}\p{M}]+|[^\p{Script=Arabic}\p{Script=Devanagari}]+/gu,
-          ) ?? [];
-        for (const piece of pieces) {
-          const font = script(piece);
-          const last = runs.at(-1);
-          if (
-            last &&
-            last.link === link &&
-            last.style === style &&
-            last.font === font
-          )
-            last.text += piece;
-          else runs.push({ text: piece, link, style, font });
-        }
+        const last = runs.at(-1);
+        if (last && last.link === link && last.style === style)
+          last.text += text;
+        else runs.push({ text, link, style });
       }
       return;
     }
