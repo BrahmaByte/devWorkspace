@@ -127,6 +127,7 @@ export type WebviewRequest =
   | { readonly type: "confluence.refresh" | "confluence.disconnect" }
   | { readonly type: "confluence.search"; readonly query: string }
   | { readonly type: "github.tokenHelp" }
+  | { readonly type: "confluence.export"; readonly id: string }
   | { readonly type: "confluence.link.open"; readonly linkId: string }
   | {
       readonly type:

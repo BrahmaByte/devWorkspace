@@ -542,6 +542,8 @@ def capture(page, output, reference):
     toggle.press("Escape")
     assert not header.is_visible()
     toggle.press("Enter")
+    page.get_by_role("button", name="Download Handbook").click()
+    assert page.evaluate("requests.at(-1)") == {"type": "confluence.export", "id": "42"}
     page.get_by_role("button",name="Open Handbook in Focus Reader").click()
     assert page.locator("#reader-article").inner_text().strip() == "Current handbook"
     page.locator("#reader-browser").click()

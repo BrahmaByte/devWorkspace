@@ -926,6 +926,7 @@ export async function activate(
             case "confluence.reader":
             case "confluence.preview":
             case "confluence.bookmark":
+            case "confluence.export":
               await confluenceRequests.handle(request);
               return;
             case "jira.connect":

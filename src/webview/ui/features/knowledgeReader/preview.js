@@ -75,7 +75,11 @@ function renderConfluenceDetail(page) {
     " · Updated " +
     new Date(page.updatedAt).toLocaleString();
   copy.append(heading, meta);
-  actions.append(reader, bookmark, open);
+  actions.append(reader, bookmark, open, iconButton(
+    "download",
+    "Download " + page.title,
+    () => vscode.postMessage({ type: "confluence.export", id: page.id }),
+  ));
   header.append(copy, actions);
   panel.append(header);
   dropdown.append(toggle, panel);

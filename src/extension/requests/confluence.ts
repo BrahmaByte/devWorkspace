@@ -194,6 +194,41 @@ export function createConfluenceRequestHandler({
         }
         return;
       }
+      case "confluence.export": {
+        confluenceService.getPage(request.id);
+        const pdf = "PDF";
+        const context = "Compressed context (.html.gz)";
+        const selected = await vscode.window.showQuickPick([pdf, context], {
+          title: "Download Confluence page",
+        });
+        if (!selected) return;
+        const extension = selected === pdf ? "pdf" : "html.gz";
+        const destination = await vscode.window.showSaveDialog({
+          title: "Save Confluence page",
+          defaultUri: vscode.Uri.file(
+            "confluence-" + request.id + "." + extension,
+          ),
+          filters:
+            selected === pdf ? { PDF: ["pdf"] } : { "Compressed HTML": ["gz"] },
+        });
+        if (!destination) return;
+        try {
+          const page = await confluenceService.readPage(request.id);
+          const { exportConfluencePage } =
+            await import("../../infrastructure/confluence/exportPage.js");
+          const bytes = await exportConfluencePage(
+            page,
+            selected === pdf ? "pdf" : "context",
+          );
+          await vscode.workspace.fs.writeFile(destination, bytes);
+          void vscode.window.showInformationMessage("Confluence page saved.");
+        } catch {
+          void vscode.window.showErrorMessage(
+            "Work Deck could not export the Confluence page. Check that the page is available and the destination is writable.",
+          );
+        }
+        return;
+      }
       case "confluence.bookmark": {
         const page = confluenceService.getPage(request.id);
         const content = [
