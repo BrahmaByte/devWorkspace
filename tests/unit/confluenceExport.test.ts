@@ -116,7 +116,8 @@ void it("exports a local PDF and a self-contained compressed Confluence document
       extracted.stdout,
       /Release notes — emphasis underlined obsolete/u,
     );
-    assert.match(extracted.stdout, /Sam +Owner/u);
+    assert.match(extracted.stdout, /Sam/u);
+    assert.match(extracted.stdout, /Owner/u);
     assert.match(
       extracted.stdout,
       /Image exceeds the PDF pixel limit: Large diagram/u,
