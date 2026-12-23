@@ -1,0 +1,5 @@
+Work Deck 0.1.43
+
+- Reduced extension package size by using PDFKit's built-in Helvetica font for English Confluence PDF exports.
+- Preserved repeated HTTP response headers when routing through the extension-only proxy.
+- Updated documentation for English-only Confluence PDF export.
