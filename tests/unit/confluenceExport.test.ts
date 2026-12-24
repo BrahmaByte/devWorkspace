@@ -134,6 +134,22 @@ void it("exports a local PDF and a self-contained compressed Confluence document
     parseWebviewRequest({
       type: "confluence.export",
       id: "42",
+      noteId: "00000000-0000-4000-8000-000000000042",
+    }).ok,
+    true,
+  );
+  assert.equal(
+    parseWebviewRequest({
+      type: "confluence.export",
+      id: "42",
+      noteId: "not-a-uuid",
+    }).ok,
+    false,
+  );
+  assert.equal(
+    parseWebviewRequest({
+      type: "confluence.export",
+      id: "42",
       path: "/tmp/export",
     }).ok,
     false,

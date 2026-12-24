@@ -49,12 +49,12 @@ const tourSteps = [
 const updateSteps = [
   {
     page: "home",
-    title: "Review GitHub pull requests",
-    text: "Use Pull requests on Home to view review-requested (including team) and authored PRs, hover check badges for CI details, inspect diffs, or approve and request changes.",
+    title: "Inspect PR checks inline",
+    text: "Hover or focus any row in Pull requests on Home to view individual CI/CD check statuses directly below that row.",
   },
   {
-    page: "home",
-    title: "Dense wide-screen Home layout",
-    text: "Home cards now pack horizontally on wide screens and automatically reflow into available space when resized or viewed on smaller screens.",
+    page: "notes",
+    title: "Download bookmarked Confluence pages",
+    text: "Download a saved Confluence page directly from its Notes bookmark card or from the Focus Reader toolbar.",
   },
 ];

@@ -740,6 +740,80 @@ void it("saves only the chosen Confluence export to the native destination", asy
   assert.deepEqual([...saved[1]!.bytes.subarray(0, 2)], [0x1f, 0x8b]);
 });
 
+void it("validates and exports a bookmarked Confluence page using its persisted note", async () => {
+  const saved: string[] = [];
+  const { createConfluenceRequestHandler: create } = loadHandler(
+    "confluence",
+    {
+      showQuickPick: () => Promise.resolve("PDF"),
+      showSaveDialog: () => Promise.resolve("/chosen/bookmark.pdf"),
+      showInformationMessage: () => Promise.resolve(undefined),
+    },
+    {
+      Uri: { file: (path: string) => path },
+      workspace: {
+        fs: {
+          writeFile: (path: string) => {
+            saved.push(path);
+            return Promise.resolve();
+          },
+        },
+      },
+    },
+  ) as {
+    createConfluenceRequestHandler: typeof createConfluenceRequestHandler;
+  };
+  const bookmarkNote = {
+    id: "00000000-0000-4000-8000-000000000042",
+    title: "Saved guide",
+    content:
+      "CONFLUENCE REFERENCE BOOKMARK\n\nDocument ID: 42\nURL: https://example.test/wiki/42",
+  };
+  let validatedNoteId = "";
+  let readNoteId = "";
+  const handler = create({
+    confluenceService: {
+      getPage: () =>
+        assert.fail("Bookmark export must not rely on search cache"),
+      getPageUrl: (_id: string, note?: { id: string }) => {
+        validatedNoteId = note?.id ?? "";
+        return "https://example.test/wiki/42";
+      },
+      readPage: (_id: string, _onMedia?: unknown, note?: { id: string }) => {
+        readNoteId = note?.id ?? "";
+        return Promise.resolve({
+          page: {
+            id: "42",
+            title: "Saved guide",
+            webUrl: "https://example.test/wiki/42",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+          },
+          html: "<p>Saved</p>",
+          headings: [],
+        });
+      },
+      clearReaderCache: () => {},
+    } as unknown as Parameters<typeof create>[0]["confluenceService"],
+    noteService: {} as Parameters<typeof create>[0]["noteService"],
+    getNote: (id: string) =>
+      id === bookmarkNote.id
+        ? (bookmarkNote as unknown as ReturnType<
+            Parameters<typeof create>[0]["getNote"]
+          >)
+        : assert.fail("Unexpected note ID"),
+    showNotes: () => Promise.resolve(),
+    post: () => Promise.resolve(true),
+  });
+  await handler.handle({
+    type: "confluence.export",
+    id: "42",
+    noteId: bookmarkNote.id,
+  });
+  assert.equal(validatedNoteId, bookmarkNote.id);
+  assert.equal(readNoteId, bookmarkNote.id);
+  assert.deepEqual(saved, ["/chosen/bookmark.pdf"]);
+});
+
 void it("routes every PR inbox action to the GitHub handler", () => {
   const source = readFileSync("src/extension/extension.ts", "utf8");
   const cases = source.slice(

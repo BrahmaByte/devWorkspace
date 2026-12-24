@@ -32,6 +32,16 @@ const renderNoteBookmark = (note) => {
           id: details.id,
           noteId: note.id,
         }),
+    ),
+    download = iconButton(
+      "download",
+      "Download Confluence page",
+      () =>
+        vscode.postMessage({
+          type: "confluence.export",
+          id: details.id,
+          noteId: note.id,
+        }),
     );
   title.className = "note-bookmark-title";
   label.textContent = "Confluence reference bookmark";
@@ -45,6 +55,6 @@ const renderNoteBookmark = (note) => {
     "URL: " + details.url,
   ].join(String.fromCharCode(10));
   actions.className = "note-bookmark-actions";
-  actions.append(reader, browser);
+  actions.append(reader, browser, download);
   container.append(title, description, meta, actions);
 };
