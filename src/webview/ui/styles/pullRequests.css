@@ -97,7 +97,7 @@
   border-color: #d97706;
 }
 .pr-checks-panel {
-  margin-top: 0.5rem;
+  margin: 0.25rem 0 0.5rem;
   padding: 0.55rem 0.65rem;
   border: 1px solid var(--border);
   border-radius: 0.5rem;

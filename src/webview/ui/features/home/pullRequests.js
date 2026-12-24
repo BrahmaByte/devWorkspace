@@ -35,7 +35,7 @@ function formatCheckLabel(status) {
   return "";
 }
 
-function renderChecksPanel(pr) {
+function renderChecksPanel(pr, row) {
   if (!prChecksEl) return;
   if (!pr || !Array.isArray(pr.checks) || !pr.checks.length) {
     prChecksEl.hidden = true;
@@ -67,6 +67,9 @@ function renderChecksPanel(pr) {
     list.append(item);
   }
   prChecksEl.replaceChildren(header, list);
+  if (row && prListEl && row.parentNode === prListEl) {
+    prListEl.insertBefore(prChecksEl, row.nextSibling);
+  }
   prChecksEl.hidden = false;
 }
 
@@ -122,8 +125,8 @@ function renderPullRequests(state) {
     const row = document.createElement("div");
     row.className = "pr-row";
     row.tabIndex = 0;
-    row.addEventListener("mouseenter", () => renderChecksPanel(pr));
-    row.addEventListener("focusin", () => renderChecksPanel(pr));
+    row.addEventListener("mouseenter", () => renderChecksPanel(pr, row));
+    row.addEventListener("focusin", () => renderChecksPanel(pr, row));
 
     const main = document.createElement("div");
     main.className = "pr-row-main";
