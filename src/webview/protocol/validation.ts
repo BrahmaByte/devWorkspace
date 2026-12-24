@@ -441,16 +441,10 @@ function parsePayload(value: unknown): ParseResult {
       ? { ok: true, value: { type: value.type, linkId: value.linkId } }
       : { ok: false, error: "confluence.link.open is invalid." };
   }
-  if (value.type === "confluence.export") {
-    return hasOnlyKeys(value, ["type", "id"]) &&
-      typeof value.id === "string" &&
-      /^[0-9A-Za-z_-]{1,100}$/u.test(value.id)
-      ? { ok: true, value: { type: value.type, id: value.id } }
-      : { ok: false, error: "confluence.export is invalid." };
-  }
   if (
     value.type === "confluence.open" ||
     value.type === "confluence.reader" ||
+    value.type === "confluence.export" ||
     value.type === "confluence.preview" ||
     value.type === "confluence.bookmark"
   ) {
@@ -459,7 +453,8 @@ function parsePayload(value: unknown): ParseResult {
       /^[0-9A-Za-z_-]{1,100}$/u.test(value.id) &&
       (value.noteId === undefined ||
         ((value.type === "confluence.open" ||
-          value.type === "confluence.reader") &&
+          value.type === "confluence.reader" ||
+          value.type === "confluence.export") &&
           typeof value.noteId === "string" &&
           /^[0-9a-f-]{36}$/iu.test(value.noteId)))
       ? {

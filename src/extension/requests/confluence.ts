@@ -196,7 +196,12 @@ export function createConfluenceRequestHandler({
         return;
       }
       case "confluence.export": {
-        confluenceService.getPage(request.id);
+        const bookmarkNote = request.noteId
+          ? getNote(request.noteId)
+          : undefined;
+        if (bookmarkNote)
+          confluenceService.getPageUrl(request.id, bookmarkNote);
+        else confluenceService.getPage(request.id);
         const pdf = "PDF";
         const context = "Compressed context (.html.gz)";
         const selected = await vscode.window.showQuickPick([pdf, context], {
@@ -214,7 +219,11 @@ export function createConfluenceRequestHandler({
         });
         if (!destination) return;
         try {
-          const page = await confluenceService.readPage(request.id);
+          const page = await confluenceService.readPage(
+            request.id,
+            undefined,
+            bookmarkNote,
+          );
           const bytes = await exportConfluencePage(
             page,
             selected === pdf ? "pdf" : "context",

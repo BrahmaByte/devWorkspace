@@ -5,6 +5,14 @@ document.querySelector("#reader-close").addEventListener("click", () => {
 readerDialog.addEventListener("cancel", () => {
   readerPageId = undefined;
 });
+document.querySelector("#reader-download")?.addEventListener("click", () => {
+  if (readerPageId)
+    vscode.postMessage({
+      type: "confluence.export",
+      id: readerPageId,
+      ...(readerNoteId ? { noteId: readerNoteId } : {}),
+    });
+});
 document.querySelector("#reader-browser").addEventListener("click", () => {
   if (readerPageId)
     vscode.postMessage({
