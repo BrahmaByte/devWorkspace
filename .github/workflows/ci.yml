@@ -14,29 +14,8 @@ permissions:
 
 jobs:
   validate:
-    name: Validate (${{ matrix.name }})
-    if: matrix.platform == 'linux' || github.event_name == 'workflow_call'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Windows x64
-            os: windows-2025
-            platform: win32
-            arch: x64
-          - name: macOS Intel
-            os: macos-15-intel
-            platform: darwin
-            arch: x64
-          - name: macOS Apple Silicon
-            os: macos-15
-            platform: darwin
-            arch: arm64
-          - name: Linux x64
-            os: ubuntu-24.04
-            platform: linux
-            arch: x64
-    runs-on: ${{ matrix.os }}
+    name: Validate (Linux x64)
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Check out repository
@@ -54,21 +33,18 @@ jobs:
         run: npm ci
 
       - name: Audit production dependencies
-        if: matrix.platform == 'linux'
         run: npm audit --omit=dev --audit-level=high
 
       - name: Verify runner target
-        run: node scripts/verify-release-target.mjs ${{ matrix.platform }} ${{ matrix.arch }}
+        run: node scripts/verify-release-target.mjs linux x64
 
       - name: Install PDF text verifier
-        if: matrix.platform == 'linux'
         run: sudo apt-get install -y poppler-utils
 
       - name: Validate and package extension
         run: npm run validate
 
       - name: Run Chromium interactions
-        if: matrix.platform == 'linux'
         run: |
           python3 -m venv "$RUNNER_TEMP/workdeck-visual"
           PYTHON="$RUNNER_TEMP/workdeck-visual/bin/python"
@@ -77,12 +53,61 @@ jobs:
           "$PYTHON" tests/visual/check.py ci
 
       - name: Upload Chromium captures
-        if: always() && matrix.platform == 'linux'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: workdeck-chromium-captures
           path: artifacts/visual/ci/
           if-no-files-found: ignore
+
+      - name: Upload platform-validated VSIX
+        uses: actions/upload-artifact@v4
+        with:
+          name: devdashboardv1-linux-x64
+          path: devdashboardv1.vsix
+          if-no-files-found: error
+
+  validate-platforms:
+    name: Validate (${{ matrix.name }})
+    if: github.event_name == 'workflow_call'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-2025
+            platform: win32
+            arch: x64
+          - name: macOS Intel
+            os: macos-15-intel
+            platform: darwin
+            arch: x64
+          - name: macOS Apple Silicon
+            os: macos-15
+            platform: darwin
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify runner target
+        run: node scripts/verify-release-target.mjs ${{ matrix.platform }} ${{ matrix.arch }}
+
+      - name: Validate and package extension
+        run: npm run validate
 
       - name: Upload platform-validated VSIX
         uses: actions/upload-artifact@v4
