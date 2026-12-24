@@ -169,6 +169,12 @@ void it("keeps a pending GitHub operation serialized across a startup status rep
       discoverMore: () => Promise.reject(Error("Unexpected discovery")),
       browse: () => Promise.reject(Error("Unexpected browse")),
       repository: () => Promise.reject(Error("Unexpected repository lookup")),
+      pullRequestsState: () =>
+        Promise.reject(Error("Unexpected pull requests lookup")),
+      pullRequestUrl: () => Promise.reject(Error("Unexpected PR URL lookup")),
+      pullRequestFiles: () =>
+        Promise.reject(Error("Unexpected PR files lookup")),
+      reviewPullRequest: () => Promise.reject(Error("Unexpected PR review")),
     },
     githubClone: { clone: () => Promise.reject(Error("Unexpected clone")) },
     hasProject: () => false,
@@ -732,4 +738,62 @@ void it("saves only the chosen Confluence export to the native destination", asy
   );
   assert.equal(Buffer.from(saved[0]!.bytes).subarray(0, 5).toString(), "%PDF-");
   assert.deepEqual([...saved[1]!.bytes.subarray(0, 2)], [0x1f, 0x8b]);
+});
+
+void it("routes every PR inbox action to the GitHub handler", () => {
+  const source = readFileSync("src/extension/extension.ts", "utf8");
+  const cases = source.slice(
+    source.indexOf('case "github.'),
+    source.indexOf("await handleGitHubRequest("),
+  );
+  for (const action of ["refresh", "more", "open", "diff", "review"])
+    assert.ok(cases.includes(`case "github.pullRequests.${action}":`), action);
+});
+
+void it("distinguishes a submitted review from a failed inbox refresh", async () => {
+  const notices: string[] = [];
+  const { createGitHubRequestHandler: create } = loadHandler("github", {
+    showInputBox: () => Promise.resolve("OK"),
+    showWarningMessage: (message: string) => {
+      notices.push(message);
+      return Promise.resolve("Approve");
+    },
+    showInformationMessage: (message: string) => notices.push(message),
+    showErrorMessage: () => assert.fail("Review succeeded"),
+  }) as { createGitHubRequestHandler: typeof createGitHubRequestHandler };
+  let submissions = 0;
+  const unexpected = (): never => assert.fail("Unexpected operation");
+  const handler = create({
+    githubClone: { clone: unexpected },
+    hasProject: unexpected,
+    createProject: unexpected,
+    githubService: {
+      state: unexpected,
+      connect: unexpected,
+      disconnect: unexpected,
+      refresh: unexpected,
+      discoverMore: unexpected,
+      browse: unexpected,
+      repository: unexpected,
+      pullRequestFiles: unexpected,
+      pullRequestUrl: unexpected,
+      reviewPullRequest: () => {
+        submissions++;
+        return Promise.resolve();
+      },
+      pullRequestsState: () => Promise.reject(Error("Offline")),
+    },
+  });
+  await handler(
+    {
+      type: "github.pullRequests.review",
+      id: "demo/app#42",
+      headSha: "a".repeat(40),
+      decision: "approve",
+    },
+    () => Promise.resolve(true),
+    () => Promise.resolve(true),
+  );
+  assert.equal(submissions, 1);
+  assert.match(notices.at(-1)!, /Review submitted/);
 });

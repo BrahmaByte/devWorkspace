@@ -1,0 +1,231 @@
+.pr-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.pr-tabs {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 0.45rem;
+  padding: 2px;
+  gap: 2px;
+}
+.pr-tabs button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.75rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 0.35rem;
+  cursor: pointer;
+}
+.pr-tabs button[aria-selected="true"] {
+  background: var(--primary-gradient);
+  color: #fff;
+}
+.pr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.35rem;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0.4rem;
+}
+.pr-row:last-child {
+  border-bottom: 0;
+}
+.pr-row:hover,
+.pr-row:focus-within {
+  background: var(--panel2);
+}
+.pr-row-main {
+  min-width: 0;
+  flex: 1;
+}
+.pr-row-top {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.pr-title-btn {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-title-btn:hover {
+  text-decoration: underline;
+}
+.pr-row-meta {
+  font-size: 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+.pr-badge {
+  font-size: 0.7rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.35rem;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.pr-status-passing {
+  color: #16a34a;
+  border-color: #16a34a;
+}
+.pr-status-failing {
+  color: #dc2626;
+  border-color: #dc2626;
+}
+.pr-status-pending {
+  color: #d97706;
+  border-color: #d97706;
+}
+.pr-checks-panel {
+  margin-top: 0.5rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font-size: 0.78rem;
+}
+.pr-checks-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.35rem;
+  margin-bottom: 0.35rem;
+  border-bottom: 1px solid var(--border);
+}
+.pr-checks-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.pr-check-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.pr-diff-dialog {
+  width: min(92vw, 1080px);
+  max-height: 86vh;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.85rem;
+  background: var(--panel);
+  color: inherit;
+}
+.pr-diff-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+.pr-diff-heading h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.pr-diff-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.pr-diff-body {
+  display: grid;
+  grid-template-columns: minmax(180px, 260px) minmax(0, 1fr);
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  max-height: 68vh;
+  grid-template-rows: minmax(0, 1fr);
+}
+.pr-diff-files {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  padding-right: 0.5rem;
+}
+.pr-diff-file {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4rem;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0.35rem 0.45rem;
+  border-radius: 0.35rem;
+  cursor: pointer;
+  font-size: 0.78rem;
+}
+.pr-diff-file.active {
+  background: var(--panel2);
+  font-weight: 600;
+}
+.pr-diff-patch {
+  margin: 0;
+  padding: 0.6rem;
+  overflow: auto;
+  font-family: var(--font-code);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  border: 1px solid var(--border);
+  border-radius: 0.45rem;
+  white-space: pre;
+}
+.pr-diff-add {
+  color: #16a34a;
+}
+.pr-diff-del {
+  color: #dc2626;
+}
+.pr-diff-hunk {
+  color: var(--muted);
+}
+
+.pr-diff-header, .pr-diff-controls, .home-pr-card .dashboard-card-header {
+  flex-wrap: wrap;
+}
+.pr-diff-heading, .pr-diff-file span:first-child {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.pr-diff-controls button, #home-pr-list > button {
+  background: var(--panel2);
+  color: var(--text);
+  padding: .4rem .6rem;
+  border: 1px solid var(--border);
+  border-radius: .45rem;
+}
+#home-pr-diff-approve {
+  background: var(--primary-gradient);
+  color: var(--accentText);
+}
+@media (max-width: 640px) {
+  .pr-diff-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    max-height: 52vh;
+  }
+  .pr-diff-files { max-height: 16vh; }
+}

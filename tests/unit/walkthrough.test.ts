@@ -39,8 +39,8 @@ void describe("Dashboard walkthrough", () => {
     assert.match(html, /\.walkthrough\[hidden\]\{display:none\}/u);
     assert.doesNotMatch(walkthroughScript, /innerHTML|fetch\(|eval\(/u);
     assert.doesNotMatch(walkthroughScript, /Set a reminder/u);
-    assert.match(walkthroughScript, /Download a Confluence page/u);
-    assert.match(walkthroughScript, /Check when your sprint ends/u);
+    assert.match(walkthroughScript, /Review GitHub pull requests/u);
+    assert.match(walkthroughScript, /Dense wide-screen Home layout/u);
     assert.doesNotMatch(walkthroughScript, /Find settings by category/u);
     const script = /<script nonce="[^"]+">([\s\S]*?)<\/script>/u.exec(
       html,
@@ -191,11 +191,11 @@ void describe("Dashboard walkthrough", () => {
     assert.equal(page, "notes");
     send("update");
     assert.match(panel.children[0]!.textContent, /What's new.*1 of 2/u);
-    assert.equal(page, "knowledge");
-    assert.match(panel.children[2]!.textContent, /Download in the toolbar/u);
+    assert.equal(page, "home");
+    assert.match(panel.children[2]!.textContent, /Pull requests on Home/u);
     next!.click();
     assert.equal(page, "home");
-    assert.match(panel.children[2]!.textContent, /local time zone/u);
+    assert.match(panel.children[2]!.textContent, /pack horizontally/u);
     assert.equal(next!.textContent, "Finish");
     next!.click();
     assert.equal(page, "notes");

@@ -1,0 +1,262 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import {
+  GitHubService,
+  githubSecretKey,
+} from "../../src/application/services/githubService";
+import { parseWebviewRequest } from "../../src/webview/protocol/validation";
+
+void it("validates GitHub pull request protocol actions and rejects unsafe fields", () => {
+  assert.equal(
+    parseWebviewRequest({ type: "github.pullRequests.refresh" }).ok,
+    true,
+  );
+  assert.equal(
+    parseWebviewRequest({
+      type: "github.pullRequests.open",
+      id: "BrahmaByte/devWorkspace#42",
+    }).ok,
+    true,
+  );
+  assert.equal(
+    parseWebviewRequest({
+      type: "github.pullRequests.diff",
+      requestId: 1,
+      id: "BrahmaByte/devWorkspace#42",
+    }).ok,
+    true,
+  );
+  assert.equal(
+    parseWebviewRequest({
+      type: "github.pullRequests.review",
+      id: "BrahmaByte/devWorkspace#42",
+      decision: "approve",
+      headSha: "a".repeat(40),
+    }).ok,
+    true,
+  );
+  assert.equal(
+    parseWebviewRequest({
+      type: "github.pullRequests.open",
+      id: "https://evil.example/pr/1",
+    }).ok,
+    false,
+  );
+  assert.equal(
+    parseWebviewRequest({
+      type: "github.pullRequests.review",
+      id: "BrahmaByte/devWorkspace#42",
+      decision: "merge",
+    }).ok,
+    false,
+  );
+  assert.equal(
+    parseWebviewRequest({
+      type: "github.pullRequests.open",
+      id: "BrahmaByte/devWorkspace#42",
+      url: "https://github.com/a/b/pull/1",
+    }).ok,
+    false,
+  );
+});
+
+void it("loads PRs with team reviews and CI checks via GraphQL, fetches diffs, and submits reviews", async () => {
+  const store = new Map<string, string>([[githubSecretKey, "ghp_fake_token"]]);
+  const headSha = "a".repeat(40);
+  let currentHead = headSha;
+  let partial = false;
+  const calls: string[] = [];
+  const service = new GitHubService(
+    {
+      get: (key) => Promise.resolve(store.get(key)),
+      store: (key, val) => {
+        store.set(key, val);
+        return Promise.resolve();
+      },
+      delete: (key) => {
+        store.delete(key);
+        return Promise.resolve();
+      },
+    },
+    {
+      fetch: (url, init) => {
+        calls.push(`${init?.method ?? "GET"} ${url}`);
+        if (url === "https://api.github.com/graphql") {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                errors: partial ? [{ message: "partial failure" }] : [],
+                data: {
+                  review: {
+                    pageInfo: { hasNextPage: true },
+                    nodes: [
+                      {
+                        number: 42,
+                        headRefOid: headSha,
+                        changedFiles: 51,
+                        title: "Use Helvetica",
+                        url: "https://github.com/BrahmaByte/devWorkspace/pull/42",
+                        isDraft: false,
+                        updatedAt: "2026-12-23T10:00:00Z",
+                        author: { login: "alex" },
+                        repository: {
+                          nameWithOwner: "BrahmaByte/devWorkspace",
+                        },
+                        reviewRequests: {
+                          nodes: [{ requestedReviewer: { slug: "platform" } }],
+                        },
+                        commits: {
+                          nodes: [
+                            {
+                              commit: {
+                                statusCheckRollup: {
+                                  state: "FAILURE",
+                                  contexts: {
+                                    nodes: [
+                                      {
+                                        __typename: "CheckRun",
+                                        name: "Validate (Linux)",
+                                        status: "COMPLETED",
+                                        conclusion: "SUCCESS",
+                                      },
+                                      {
+                                        __typename: "CheckRun",
+                                        name: "Validate (Windows)",
+                                        status: "COMPLETED",
+                                        conclusion: "FAILURE",
+                                      },
+                                    ],
+                                  },
+                                },
+                              },
+                            },
+                          ],
+                        },
+                      },
+                    ],
+                  },
+                  authored: { nodes: [] },
+                },
+              }),
+              { status: 200, headers: { "x-github-request-id": "req-1" } },
+            ),
+          );
+        }
+        if (url.endsWith("/pulls/42"))
+          return Promise.resolve(
+            Response.json({ head: { sha: currentHead }, state: "open" }),
+          );
+        if (url.endsWith("/pulls/42/files?per_page=50&page=1"))
+          return Promise.resolve(
+            Response.json(
+              Array.from({ length: 50 }, (_, i) => ({
+                filename: "file" + i,
+                patch: "+",
+              })),
+            ),
+          );
+        if (url.endsWith("/pulls/42/files?per_page=50&page=2")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify([
+                {
+                  filename: "src/app.ts",
+                  status: "modified",
+                  additions: 2,
+                  deletions: 1,
+                  patch: "@@ -1 +1,2 @@\n-old\n+new\n+line",
+                },
+              ]),
+              { status: 200, headers: { "x-github-request-id": "req-2" } },
+            ),
+          );
+        }
+        if (url.endsWith("/pulls/42/reviews")) {
+          assert.equal(typeof init?.body, "string");
+          assert.deepEqual(JSON.parse(init!.body as string), {
+            commit_id: headSha,
+            event: "APPROVE",
+            body: "LGTM",
+          });
+          return Promise.resolve(
+            new Response(JSON.stringify({ id: 99 }), {
+              status: 200,
+              headers: { "x-github-request-id": "req-3" },
+            }),
+          );
+        }
+        return Promise.resolve(new Response("not found", { status: 404 }));
+      },
+    },
+  );
+
+  const state = await service.pullRequestsState();
+  assert.equal(state.connected, true);
+  assert.equal(state.reviewRequested.length, 1);
+  const pr = state.reviewRequested[0]!;
+  assert.equal(pr.id, "BrahmaByte/devWorkspace#42");
+  assert.equal(pr.team, "platform");
+  assert.equal(pr.checkStatus, "failing");
+  assert.equal(pr.checks.length, 2);
+  assert.equal(pr.checks[0]?.status, "passing");
+  assert.equal(pr.checks[1]?.status, "failing");
+  assert.equal("url" in pr, false);
+
+  assert.equal(
+    await service.pullRequestUrl(pr.id),
+    "https://github.com/BrahmaByte/devWorkspace/pull/42",
+  );
+
+  const diff = await service.pullRequestFiles(pr.id);
+  assert.equal(diff.files.length, 51);
+  assert.equal(diff.files[50]?.filename, "src/app.ts");
+
+  await assert.rejects(
+    () => service.reviewPullRequest(pr.id, "request_changes", "   ", headSha),
+    /comment is required/iu,
+  );
+  await service.reviewPullRequest(pr.id, "approve", "LGTM", headSha);
+  assert.equal(state.moreReviews, true);
+  partial = true;
+  await assert.rejects(service.pullRequestsState(), /could not load/iu);
+  assert.match(await service.pullRequestUrl(pr.id), /pull\/42/u);
+  currentHead = "b".repeat(40);
+  await assert.rejects(
+    service.reviewPullRequest(pr.id, "approve", "", headSha),
+    /changed/iu,
+  );
+  await assert.rejects(service.pullRequestFiles(pr.id), /changed/iu);
+  assert.equal(calls.filter((c) => c.endsWith("/reviews")).length, 1);
+});
+
+void it("reports a safe error when GitHub GraphQL returns HTTP 200 with errors and no data", async () => {
+  const store = new Map<string, string>([[githubSecretKey, "ghp_fake_token"]]);
+  const service = new GitHubService(
+    {
+      get: (key) => Promise.resolve(store.get(key)),
+      store: (key, val) => {
+        store.set(key, val);
+        return Promise.resolve();
+      },
+      delete: (key) => {
+        store.delete(key);
+        return Promise.resolve();
+      },
+    },
+    {
+      fetch: () =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              errors: [{ message: "Resource protected by organization SAML" }],
+            }),
+            { status: 200, headers: { "x-github-request-id": "req-err" } },
+          ),
+        ),
+    },
+  );
+  await assert.rejects(
+    () => service.pullRequestsState(),
+    /Check PAT permissions and organization SSO/iu,
+  );
+});

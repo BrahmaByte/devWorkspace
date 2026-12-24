@@ -23,7 +23,13 @@ import type {
   JiraQuickFilter,
 } from "../../domain/jira/models";
 import type { WorkspaceState } from "../../domain/workspace/models";
-import type { GitHubState } from "../../domain/github";
+import type {
+  GitHubPullRequest,
+  GitHubPullRequestDiffFile,
+  GitHubPullRequestReviewDecision,
+  GitHubPullRequestsState,
+  GitHubState,
+} from "../../domain/github";
 
 export const shellPages = [
   "home",
@@ -53,6 +59,26 @@ export type WebviewRequest =
       readonly more: boolean;
     }
   | { readonly type: "github.clone"; readonly id: string }
+  | { readonly type: "github.pullRequests.refresh" }
+  | {
+      readonly type: "github.pullRequests.open";
+      readonly id: string;
+    }
+  | {
+      readonly type: "github.pullRequests.more";
+      readonly tab: "review" | "authored";
+    }
+  | {
+      readonly type: "github.pullRequests.diff";
+      readonly requestId: number;
+      readonly id: string;
+    }
+  | {
+      readonly type: "github.pullRequests.review";
+      readonly id: string;
+      readonly headSha: string;
+      readonly decision: GitHubPullRequestReviewDecision;
+    }
   | { readonly type: "calendar.refresh"; readonly year: number }
   | {
       readonly type: "calendar.json.add";
@@ -276,6 +302,21 @@ export type ExtensionResponse =
       readonly type: "github.state";
       readonly state: GitHubState;
       readonly statusOnly?: true;
+    }
+  | {
+      readonly type: "github.pullRequests.state";
+      readonly state: GitHubPullRequestsState;
+    }
+  | {
+      readonly type: "github.pullRequests.diff";
+      readonly requestId: number;
+      readonly pr: GitHubPullRequest;
+      readonly files: readonly GitHubPullRequestDiffFile[];
+    }
+  | {
+      readonly type: "github.pullRequests.diffError";
+      readonly requestId: number;
+      readonly message: string;
     }
   | {
       readonly type: "calendar.state" | "calendar.saved";

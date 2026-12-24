@@ -1,7 +1,15 @@
+import { record, GitHubError } from "./githubCommon";
+export { GitHubError } from "./githubCommon";
+import { parseInbox, inboxQuery } from "./githubPullRequests";
 import { createHash } from "node:crypto";
 import {
   githubOwner,
+  githubPullRequestId,
   githubRepositoryId,
+  type GitHubPullRequest,
+  type GitHubPullRequestDiffFile,
+  type GitHubPullRequestReviewDecision,
+  type GitHubPullRequestsState,
   type GitHubRepository,
   type GitHubState,
 } from "../../domain/github";
@@ -10,22 +18,10 @@ import { networkDiagnosticHint } from "../../infrastructure/http/networkDiagnost
 import { proxyTunnelErrorMessage } from "./integrationError";
 
 export const githubSecretKey = "integrations.github.pat";
-const record = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
 interface Secrets {
   get(key: string): PromiseLike<string | undefined>;
   store(key: string, value: string): PromiseLike<void>;
   delete(key: string): PromiseLike<void>;
-}
-export class GitHubError extends Error {
-  public constructor(
-    message: string,
-    public readonly status = 0,
-  ) {
-    super(message);
-  }
 }
 function githubResponseError(response: Response): GitHubError {
   const status = response.status;
@@ -88,6 +84,18 @@ export class GitHubService {
   private owner = "";
   private repositories: GitHubRepository[] = [];
   private nextPage = 0;
+  private pullRequests = new Map<
+    string,
+    {
+      pr: GitHubPullRequest;
+      url: string;
+      owner: string;
+      repo: string;
+      number: number;
+    }
+  >();
+  private prLoadedAt = 0;
+  private prGeneration = 0;
   private nextDiscoveryPage = 0;
   private notice = "";
   private loadedAt = 0;
@@ -102,6 +110,9 @@ export class GitHubService {
     this.organizations = [];
     this.repositories = [];
     this.nextPage = this.nextDiscoveryPage = this.loadedAt = 0;
+    this.pullRequests.clear();
+    this.prLoadedAt = 0;
+    this.prGeneration++;
     this.credentialHash = "";
   }
   public async state(message = this.notice): Promise<GitHubState> {
@@ -377,5 +388,169 @@ export class GitHubService {
         "Repository selection expired. Refresh the list before cloning.",
       );
     return repo;
+  }
+  private async requestJson(
+    url: string,
+    token: string,
+    init?: RequestInit,
+  ): Promise<unknown> {
+    let response: Response;
+    try {
+      response = await this.http.fetch(url, {
+        ...init,
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: "Bearer " + token,
+          "User-Agent": "WorkDeck",
+          "X-GitHub-Api-Version": "2022-11-28",
+          ...(init?.headers ?? {}),
+        },
+      });
+    } catch (error) {
+      const tunnel = proxyTunnelErrorMessage(error);
+      if (tunnel) throw new GitHubError(tunnel);
+      throw new GitHubError(
+        `Unable to reach GitHub. ${networkDiagnosticHint(error)}`,
+      );
+    }
+    if (!response.ok) throw githubResponseError(response);
+    return response.json();
+  }
+  public async pullRequestsState(): Promise<GitHubPullRequestsState> {
+    const token = await this.secrets.get(githubSecretKey);
+    if (!token) {
+      this.pullRequests.clear();
+      this.prLoadedAt = 0;
+      return {
+        connected: false,
+        reviewRequested: [],
+        authored: [],
+        message: "Connect GitHub in Settings to view pull requests.",
+      };
+    }
+    const prGeneration = ++this.prGeneration;
+    const payload = record(
+      await this.requestJson("https://api.github.com/graphql", token, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: inboxQuery }),
+      }),
+    );
+    if (
+      prGeneration !== this.prGeneration ||
+      (await this.secrets.get(githubSecretKey)) !== token
+    )
+      throw new GitHubError("GitHub state changed while loading.");
+    if (Array.isArray(payload.errors) && payload.errors.length > 0)
+      throw new GitHubError(
+        "GitHub could not load pull requests. Check PAT permissions and organization SSO authorization.",
+      );
+    const { nextMap, ...inbox } = parseInbox(record(payload.data));
+    this.pullRequests = nextMap;
+    this.prLoadedAt = Date.now();
+    return { connected: true, ...inbox, message: "" };
+  }
+  private async resolvePullRequest(id: string) {
+    if (!githubPullRequestId(id))
+      throw new GitHubError("Invalid pull request selection.");
+    const token = await this.token();
+    const entry = this.pullRequests.get(id);
+    if (!entry || Date.now() - this.prLoadedAt > 20 * 60_000)
+      throw new GitHubError(
+        "Pull request selection expired. Refresh the list and retry.",
+      );
+    return { token, entry };
+  }
+  public async pullRequestUrl(id: string): Promise<string> {
+    const { entry } = await this.resolvePullRequest(id);
+    return entry.url;
+  }
+  private pullUrl(entry: { owner: string; repo: string; number: number }) {
+    return `https://api.github.com/repos/${encodeURIComponent(entry.owner)}/${encodeURIComponent(entry.repo)}/pulls/${entry.number}`;
+  }
+  private async checkHead(
+    entry: {
+      owner: string;
+      repo: string;
+      number: number;
+      pr: GitHubPullRequest;
+    },
+    token: string,
+    sha: string,
+  ) {
+    const current = record(await this.requestJson(this.pullUrl(entry), token));
+    if (
+      entry.pr.headSha !== sha ||
+      record(current.head).sha !== sha ||
+      current.state !== "open" ||
+      (await this.secrets.get(githubSecretKey)) !== token ||
+      this.pullRequests.get(entry.pr.id)?.pr.headSha !== sha
+    )
+      throw new GitHubError(
+        "Pull request changed. Refresh and review the latest diff before continuing.",
+      );
+  }
+  public async pullRequestFiles(id: string): Promise<{
+    pr: GitHubPullRequest;
+    files: readonly GitHubPullRequestDiffFile[];
+  }> {
+    const { token, entry } = await this.resolvePullRequest(id);
+    const files: GitHubPullRequestDiffFile[] = [];
+    // Bound the webview payload to 300 patches. The dialog reports the full count.
+    for (
+      let page = 1;
+      page <= 6 && files.length < entry.pr.changedFiles;
+      page++
+    ) {
+      const list = await this.requestJson(
+        this.pullUrl(entry) + "/files?per_page=50&page=" + page,
+        token,
+      );
+      if (!Array.isArray(list))
+        throw new GitHubError("GitHub returned invalid pull request files.");
+      for (const raw of list.slice(0, 50)) {
+        const item = record(raw);
+        const rawPatch = typeof item.patch === "string" ? item.patch : "";
+        const truncated = rawPatch.length > 12_000;
+        files.push({
+          filename:
+            typeof item.filename === "string"
+              ? item.filename.slice(0, 300)
+              : "unknown",
+          status:
+            typeof item.status === "string"
+              ? item.status.slice(0, 20)
+              : "modified",
+          additions: Number(item.additions) || 0,
+          deletions: Number(item.deletions) || 0,
+          patch: truncated ? rawPatch.slice(0, 12_000) : rawPatch,
+          truncated: truncated || !rawPatch,
+        });
+      }
+      if (list.length < 50) break;
+    }
+    await this.checkHead(entry, token, entry.pr.headSha);
+    return { pr: entry.pr, files };
+  }
+  public async reviewPullRequest(
+    id: string,
+    decision: GitHubPullRequestReviewDecision,
+    body: string,
+    headSha: string,
+  ): Promise<void> {
+    const { token, entry } = await this.resolvePullRequest(id);
+    const trimmed = body.trim().slice(0, 4000);
+    if (decision === "request_changes" && !trimmed)
+      throw new GitHubError("A comment is required when requesting changes.");
+    await this.checkHead(entry, token, headSha);
+    await this.requestJson(this.pullUrl(entry) + "/reviews", token, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        commit_id: headSha,
+        event: decision === "approve" ? "APPROVE" : "REQUEST_CHANGES",
+        body: trimmed,
+      }),
+    });
   }
 }

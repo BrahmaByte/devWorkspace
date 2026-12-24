@@ -1,0 +1,5 @@
+Work Deck 0.1.44
+
+- Added a Pull requests inbox card on Home showing review-requested (including team reviews) and authored GitHub PRs with author names, CI/CD check rollups, hover check details, changed-files diff viewer, Open in browser, and native Approve / Request changes actions pinned to the reviewed commit SHA.
+- Added automatic 15-minute background refresh for the Pull requests card while Home is visible.
+- Improved Home card layout on wide screens with dense horizontal packing that automatically reflows on narrower viewports.

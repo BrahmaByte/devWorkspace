@@ -8,6 +8,7 @@ artifacts/**
 enterprise-refactor-progress.md
 graphify-out/**
 .graphifyignore
+.test-data/**
 docs/**
 scripts/**
 releases/**

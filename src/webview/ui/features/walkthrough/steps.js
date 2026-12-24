@@ -2,7 +2,7 @@ const tourSteps = [
   {
     page: "home",
     title: "Review today's work",
-    text: "Work Deck opens when your VS Code window starts. Check the sprint deadline in Recent Jira tasks and look for overlaps in Today's schedule.",
+    text: "Work Deck opens when your VS Code window starts. Check the sprint deadline in Recent Jira tasks, inspect open GitHub Pull requests and CI checks, and look for overlaps in Today's schedule.",
   },
   {
     page: "settings",
@@ -48,13 +48,13 @@ const tourSteps = [
 // Keep these highlights aligned with the published version's release notes.
 const updateSteps = [
   {
-    page: "knowledge",
-    title: "Download a Confluence page",
-    text: "Select a page and choose Download in the toolbar to save an English PDF or compressed HTML.",
+    page: "home",
+    title: "Review GitHub pull requests",
+    text: "Use Pull requests on Home to view review-requested (including team) and authored PRs, hover check badges for CI details, inspect diffs, or approve and request changes.",
   },
   {
     page: "home",
-    title: "Check when your sprint ends",
-    text: "Recent Jira tasks shows the sprint end date and time in your local time zone.",
+    title: "Dense wide-screen Home layout",
+    text: "Home cards now pack horizontally on wide screens and automatically reflow into available space when resized or viewed on smaller screens.",
   },
 ];

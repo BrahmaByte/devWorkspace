@@ -2,6 +2,7 @@
 /* @part applications */
 /* @part jira */
 /* @part schedule */
+/* @part pullRequests */
 
 const renderHome = (state) => {
   renderUrlGroups(state.urlGroups || []);

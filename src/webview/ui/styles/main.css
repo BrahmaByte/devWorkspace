@@ -513,3 +513,27 @@ nav{grid-template-columns:repeat(5,1fr)}
 .user-environment details{margin:0 1.25rem 1rem;padding:.6rem 0;border-top:1px solid var(--border);font-size:var(--type-label)}
 .user-environment details .workspace-list{padding:1rem 0 0}
 /* @slot buttons */
+
+/* @slot pullRequestStyles */
+
+[data-view="home"] .dashboard-grid {
+  grid-auto-flow: dense;
+  grid-auto-rows: 16px;
+  row-gap: 0.5rem;
+  column-gap: 1.15rem;
+  align-items: start;
+}
+@media (min-width: 1360px) {
+  [data-view="home"] .dashboard-grid {
+    grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  [data-view="home"] .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-view="home"] .dashboard-grid > .dashboard-card {
+    grid-column-end: auto !important;
+    max-width: 100%;
+  }
+}

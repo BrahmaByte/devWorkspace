@@ -5,7 +5,11 @@ import {
   type ShellPage,
   type WebviewRequest,
 } from "./messages";
-import { githubOwner, githubRepositoryId } from "../../domain/github";
+import {
+  githubOwner,
+  githubPullRequestId,
+  githubRepositoryId,
+} from "../../domain/github";
 import {
   calendarYear,
   calendarId,
@@ -153,6 +157,52 @@ function parsePayload(value: unknown): ParseResult {
       githubRepositoryId(value.id)
     )
       return { ok: true, value: { type: value.type, id: value.id } };
+    if (
+      value.type === "github.pullRequests.refresh" &&
+      hasOnlyKeys(value, ["type"])
+    )
+      return { ok: true, value: { type: value.type } };
+    if (
+      value.type === "github.pullRequests.more" &&
+      hasOnlyKeys(value, ["type", "tab"]) &&
+      (value.tab === "review" || value.tab === "authored")
+    )
+      return { ok: true, value: { type: value.type, tab: value.tab } };
+    if (
+      value.type === "github.pullRequests.diff" &&
+      hasOnlyKeys(value, ["type", "id", "requestId"]) &&
+      githubPullRequestId(value.id) &&
+      typeof value.requestId === "number" &&
+      Number.isSafeInteger(value.requestId) &&
+      value.requestId > 0
+    )
+      return {
+        ok: true,
+        value: { type: value.type, id: value.id, requestId: value.requestId },
+      };
+    if (
+      value.type === "github.pullRequests.open" &&
+      hasOnlyKeys(value, ["type", "id"]) &&
+      githubPullRequestId(value.id)
+    )
+      return { ok: true, value: { type: value.type, id: value.id } };
+    if (
+      value.type === "github.pullRequests.review" &&
+      hasOnlyKeys(value, ["type", "id", "decision", "headSha"]) &&
+      githubPullRequestId(value.id) &&
+      typeof value.headSha === "string" &&
+      /^[a-f0-9]{40}$/u.test(value.headSha) &&
+      (value.decision === "approve" || value.decision === "request_changes")
+    )
+      return {
+        ok: true,
+        value: {
+          type: value.type,
+          id: value.id,
+          headSha: value.headSha,
+          decision: value.decision,
+        },
+      };
     return {
       ok: false,
       error:

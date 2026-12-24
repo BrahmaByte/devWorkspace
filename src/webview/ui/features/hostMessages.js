@@ -56,6 +56,24 @@ function receiveHostMessage(message) {
       break;
     case "github.state":
       githubController.receive(message);
+      if (message.state?.connected)
+        vscode?.postMessage?.({ type: "github.pullRequests.refresh" });
+      else
+        homeController.renderPullRequests?.({
+          connected: false,
+          reviewRequested: [],
+          authored: [],
+          message: "Connect GitHub in Settings to view pull requests.",
+        });
+      break;
+    case "github.pullRequests.state":
+      if (message.state) homeController.renderPullRequests?.(message.state);
+      break;
+    case "github.pullRequests.diff":
+      homeController.renderPullRequestDiff?.(message);
+      break;
+    case "github.pullRequests.diffError":
+      homeController.renderPullRequestDiffError?.(message);
       break;
     case "confluence.state":
     case "confluence.reloadDocuments":

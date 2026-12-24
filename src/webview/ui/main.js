@@ -18,7 +18,15 @@ function openConfluenceBookmark(id, title, noteId) {
 }
 const homeController = (() => {
   /* @slot homeScript */
-  return { render: renderHome, renderCalendarCards, finishUrlGroupEdit, clearRecentJira };
+  return {
+    render: renderHome,
+    renderCalendarCards,
+    finishUrlGroupEdit,
+    clearRecentJira,
+    renderPullRequests,
+    renderPullRequestDiff,
+    renderPullRequestDiffError,
+  };
 })();
 /* @slot cardLayoutsScript */
 initializeCardLayouts();

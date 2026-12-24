@@ -9,6 +9,43 @@ from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
 
 
+def check_inbox(page, html, output):
+    page.set_default_timeout(4000)
+    page.evaluate("""() => {
+      window.requests = [];
+      window.acquireVsCodeApi = () => ({
+        getState: () => ({}), setState: () => {},
+        postMessage: m => window.requests.push(m)
+      });
+    }""")
+    page.set_content(html)
+    def send(kind, **fields):
+        page.evaluate("data => window.dispatchEvent(new MessageEvent('message',{data}))", dict(type=kind, **fields))
+    send("shell.state", page="home", platform="Test")
+    pr = dict(id="demo/work#42", repository="demo/work", number=42, title="Improve sidebar navigation",
+              author="alex", checkStatus="passing", checks=[], headSha="a"*40, changedFiles=301)
+    send("github.pullRequests.state", state=dict(connected=True, reviewRequested=[pr], authored=[], moreReviews=True))
+    page.get_by_text("View all on GitHub").click()
+    assert page.evaluate("requests.at(-1).tab") == "review"
+    send("github.pullRequests.state", state=dict(connected=True, reviewRequested=[], authored=[], message="Refresh failed"))
+    assert page.locator(".pr-row").count() == 1
+    view = page.locator(".pr-row").get_by_title("View changed files and diff")
+    view.click()
+    old = page.evaluate("requests.at(-1).requestId")
+    view.click()
+    current = page.evaluate("requests.at(-1).requestId")
+    assert old != current
+    send("github.pullRequests.diff", requestId=current, pr=pr,
+         files=[dict(filename="sidebar.ts", additions=1, deletions=1, patch="-before\n+after")])
+    send("github.pullRequests.diffError", requestId=old, message="Stale error")
+    assert page.locator("#home-pr-diff-dialog").is_visible()
+    assert "1 of 301" in page.locator("#home-pr-diff-stats").inner_text()
+    page.locator("#home-pr-diff-dialog").screenshot(path=str(Path(output) / "inbox-diff.png"))
+    page.locator("#home-pr-diff-approve").click()
+    assert page.evaluate("requests.at(-1).headSha") == pr["headSha"]
+    page.close()
+
+
 def check_saved_card_layouts(page, html):
     page.evaluate("""() => {
       window.savedLayout = {
@@ -37,7 +74,7 @@ def check_saved_card_layouts(page, html):
     grip = sticky.locator(".layout-drag-handle")
     assert grip.get_attribute("title") == grip.get_attribute("aria-label")
     grip.press("ArrowUp")
-    assert page.evaluate("savedLayout.cardOrder.home.at(-2)") == "home-sticky-notes"
+    assert page.evaluate("savedLayout.cardOrder.home[3]") == "home-sticky-notes"
     page.set_content(html)
     assert cards.nth(3).get_attribute("data-layout-id") == "home-sticky-notes"
     assert sticky.evaluate("el => el.style.width") == "720px"
@@ -56,6 +93,7 @@ def capture(page, output, reference):
            .createWebviewHtml('vscode-webview://test', 'data:image/png;base64,' +
              require('node:fs').readFileSync('assets/devdashboardv1-icon.png','base64')))"""
     ]).decode()
+    check_inbox(page.context.browser.new_page(offline=True), html, path)
     check_saved_card_layouts(page.context.browser.new_page(offline=True), html)
     page.evaluate("""() => {
       window.requests = [];
