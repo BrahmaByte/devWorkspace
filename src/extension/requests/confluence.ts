@@ -218,12 +218,20 @@ export function createConfluenceRequestHandler({
             selected === pdf ? { PDF: ["pdf"] } : { "Compressed HTML": ["gz"] },
         });
         if (!destination) return;
+        let page: Awaited<ReturnType<ConfluenceService["readPage"]>>;
         try {
-          const page = await confluenceService.readPage(
+          page = await confluenceService.readPage(
             request.id,
             undefined,
             bookmarkNote,
           );
+        } catch (error) {
+          void vscode.window.showErrorMessage(
+            connectionErrorMessage("confluence", error),
+          );
+          return;
+        }
+        try {
           const bytes = await exportConfluencePage(
             page,
             selected === pdf ? "pdf" : "context",
@@ -232,7 +240,7 @@ export function createConfluenceRequestHandler({
           void vscode.window.showInformationMessage("Confluence page saved.");
         } catch {
           void vscode.window.showErrorMessage(
-            "Work Deck could not export the Confluence page. Check that the page is available and the destination is writable.",
+            "Work Deck could not export the Confluence page. Check that the destination is writable.",
           );
         }
         return;

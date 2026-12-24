@@ -1,0 +1,5 @@
+Work Deck 0.1.45
+
+- Restored the standard Home card grid arrangement for consistent alignment on wide screens.
+- Positioned PR CI/CD check details directly below the hovered or focused pull request row.
+- Added Download actions to the Confluence Focus Reader and Notes bookmark cards, validating bookmarked pages from persisted notes.
