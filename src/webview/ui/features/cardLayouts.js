@@ -1,27 +1,6 @@
 const savedCardPixels = (value) =>
   typeof value === "string" && /^\d+(?:\.\d+)?px$/.test(value);
 
-function syncHomeCardSpan(card, parent) {
-  if (parent.dataset.layoutGroup !== "home") return;
-  const height = card.getBoundingClientRect().height;
-  if (height > 0) {
-    // Matches 16px grid-auto-rows + 8px row-gap (24px per track) so shrunk cards free vertical space.
-    card.style.gridRowEnd = `span ${Math.max(1, Math.ceil((height + 8) / 24))}`;
-  }
-  const savedWidth = savedCardPixels(card.style.width)
-    ? parseFloat(card.style.width)
-    : 0;
-  const parentWidth = parent.getBoundingClientRect().width;
-  if (savedWidth > 0 && parentWidth > 0) {
-    const cols = Math.max(1, Math.floor(parentWidth / 360));
-    const colWidth = parentWidth / cols;
-    const span = Math.min(cols, Math.max(1, Math.round(savedWidth / colWidth)));
-    card.style.gridColumnEnd = span > 1 ? `span ${span}` : "";
-  } else {
-    card.style.gridColumnEnd = "";
-  }
-}
-
 function persistCardOrder(parent) {
   const order = [...parent.querySelectorAll(":scope > .layout-card")].map(
     (card) => card.dataset.layoutId,
@@ -107,7 +86,6 @@ function rememberCardSize(card, key, home) {
         card.style.setProperty("--saved-card-height", resizedHeight);
         card.style.removeProperty("height");
       }
-      if (home) syncHomeCardSpan(card, card.parentElement);
       savedState.cardLayouts = {
         ...savedState.cardLayouts,
         [key]: {
@@ -140,16 +118,6 @@ function initializeCardLayouts() {
       }
       addCardGrip(card, parent);
       rememberCardSize(card, key, home);
-      if (home) {
-        syncHomeCardSpan(card, parent);
-        if (typeof window.ResizeObserver === "function") {
-          const observer = new window.ResizeObserver(() =>
-            syncHomeCardSpan(card, parent),
-          );
-          observer.observe(card);
-          observer.observe(parent);
-        }
-      }
     }
     const orders = savedState.cardOrder;
     const order = orders?.[parent.dataset.layoutGroup] ?? orders?.[parent.dataset.legacyLayoutGroup];

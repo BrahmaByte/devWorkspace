@@ -515,25 +515,3 @@ nav{grid-template-columns:repeat(5,1fr)}
 /* @slot buttons */
 
 /* @slot pullRequestStyles */
-
-[data-view="home"] .dashboard-grid {
-  grid-auto-flow: dense;
-  grid-auto-rows: 16px;
-  row-gap: 0.5rem;
-  column-gap: 1.15rem;
-  align-items: start;
-}
-@media (min-width: 1360px) {
-  [data-view="home"] .dashboard-grid {
-    grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
-  }
-}
-@media (max-width: 900px) {
-  [data-view="home"] .dashboard-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  [data-view="home"] .dashboard-grid > .dashboard-card {
-    grid-column-end: auto !important;
-    max-width: 100%;
-  }
-}
