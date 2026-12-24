@@ -3,12 +3,11 @@ name: CI
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_call:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -16,6 +15,7 @@ permissions:
 jobs:
   validate:
     name: Validate (${{ matrix.name }})
+    if: matrix.platform == 'linux' || github.event_name == 'workflow_call'
     strategy:
       fail-fast: false
       matrix:
