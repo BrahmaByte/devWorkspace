@@ -49,12 +49,12 @@ const tourSteps = [
 const updateSteps = [
   {
     page: "home",
-    title: "Inspect PR checks inline",
-    text: "Hover or focus any row in Pull requests on Home to view individual CI/CD check statuses directly below that row.",
+    title: "Recent pull requests every 5 minutes",
+    text: "Pull requests on Home now refresh every 5 minutes, sort newest first, and hide pull requests older than 30 days.",
   },
   {
-    page: "notes",
-    title: "Download bookmarked Confluence pages",
-    text: "Download a saved Confluence page directly from its Notes bookmark card or from the Focus Reader toolbar.",
+    page: "home",
+    title: "Independent Home card resizing",
+    text: "Resizing a Home card smaller now lets the card below it slide up right away without leaving a gap.",
   },
 ];
