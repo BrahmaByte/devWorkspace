@@ -1,6 +1,15 @@
 const savedCardPixels = (value) =>
   typeof value === "string" && /^\d+(?:\.\d+)?px$/.test(value);
 
+function syncHomeCardRowSpan(card, parent) {
+  if (parent?.dataset.layoutGroup !== "home") return;
+  const height = card.getBoundingClientRect().height;
+  if (height > 0) {
+    // Matches 8px grid-auto-rows + 8px row-gap (16px per track) so cards slide up independently per column.
+    card.style.gridRowEnd = `span ${Math.max(1, Math.ceil((height + 8) / 16))}`;
+  }
+}
+
 function persistCardOrder(parent) {
   const order = [...parent.querySelectorAll(":scope > .layout-card")].map(
     (card) => card.dataset.layoutId,
@@ -86,6 +95,7 @@ function rememberCardSize(card, key, home) {
         card.style.setProperty("--saved-card-height", resizedHeight);
         card.style.removeProperty("height");
       }
+      if (home) syncHomeCardRowSpan(card, card.parentElement);
       savedState.cardLayouts = {
         ...savedState.cardLayouts,
         [key]: {
@@ -118,6 +128,14 @@ function initializeCardLayouts() {
       }
       addCardGrip(card, parent);
       rememberCardSize(card, key, home);
+      if (home) {
+        syncHomeCardRowSpan(card, parent);
+        if (typeof window.ResizeObserver === "function") {
+          new window.ResizeObserver(() =>
+            syncHomeCardRowSpan(card, parent),
+          ).observe(card);
+        }
+      }
     }
     const orders = savedState.cardOrder;
     const order = orders?.[parent.dataset.layoutGroup] ?? orders?.[parent.dataset.legacyLayoutGroup];
