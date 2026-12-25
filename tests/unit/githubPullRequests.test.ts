@@ -4,6 +4,7 @@ import {
   GitHubService,
   githubSecretKey,
 } from "../../src/application/services/githubService";
+import { parseInbox } from "../../src/application/services/githubPullRequests";
 import { parseWebviewRequest } from "../../src/webview/protocol/validation";
 
 void it("validates GitHub pull request protocol actions and rejects unsafe fields", () => {
@@ -97,7 +98,7 @@ void it("loads PRs with team reviews and CI checks via GraphQL, fetches diffs, a
                         title: "Use Helvetica",
                         url: "https://github.com/BrahmaByte/devWorkspace/pull/42",
                         isDraft: false,
-                        updatedAt: "2026-12-23T10:00:00Z",
+                        updatedAt: new Date().toISOString(),
                         author: { login: "alex" },
                         repository: {
                           nameWithOwner: "BrahmaByte/devWorkspace",
@@ -259,4 +260,42 @@ void it("reports a safe error when GitHub GraphQL returns HTTP 200 with errors a
     () => service.pullRequestsState(),
     /Check PAT permissions and organization SSO/iu,
   );
+});
+
+void it("sorts PRs from most recent to least recent and excludes PRs older than 30 days", () => {
+  const now = Date.parse("2026-12-25T12:00:00Z");
+  const makeNode = (number: number, updatedAt: string) => ({
+    number,
+    headRefOid: "a".repeat(40),
+    changedFiles: 1,
+    title: `PR #${number}`,
+    url: `https://github.com/BrahmaByte/devWorkspace/pull/${number}`,
+    isDraft: false,
+    updatedAt,
+    author: { login: "alex" },
+    repository: { nameWithOwner: "BrahmaByte/devWorkspace" },
+    reviewRequests: { nodes: [] },
+    commits: { nodes: [] },
+  });
+  const parsed = parseInbox(
+    {
+      review: {
+        pageInfo: { hasNextPage: true },
+        nodes: [
+          makeNode(1, "2026-12-10T00:00:00Z"),
+          makeNode(2, "2026-11-20T00:00:00Z"),
+          makeNode(3, "2026-12-25T10:00:00Z"),
+          makeNode(4, "2026-11-25T12:00:00Z"),
+        ],
+      },
+      authored: { nodes: [] },
+    },
+    now,
+  );
+  assert.deepEqual(
+    parsed.reviewRequested.map((pr) => pr.number),
+    [3, 1, 4],
+  );
+  assert.equal(parsed.nextMap.has("BrahmaByte/devWorkspace#2"), false);
+  assert.equal(parsed.moreReviews, false);
 });

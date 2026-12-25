@@ -42,7 +42,10 @@ export const inboxQuery = `
     }
   }
 `;
-export function parseInbox(data: Record<string, unknown>) {
+export const prMaxAgeMs = 30 * 24 * 60 * 60_000;
+
+export function parseInbox(data: Record<string, unknown>, now = Date.now()) {
+  const cutoffMs = now - prMaxAgeMs;
   const nextMap = new Map<
     string,
     {
@@ -62,11 +65,14 @@ export function parseInbox(data: Record<string, unknown>) {
     if (value === "PENDING" || value === "EXPECTED") return "pending";
     return "none";
   };
-  const parseNodes = (section: unknown): GitHubPullRequest[] => {
+  const parseNodes = (
+    section: unknown,
+  ): { items: GitHubPullRequest[]; trimmedByAge: boolean } => {
     const nodes = record(section).nodes;
     if (!Array.isArray(nodes))
       throw new GitHubError("GitHub returned incomplete inbox data.");
     const items: GitHubPullRequest[] = [];
+    let trimmedByAge = false;
     for (const raw of nodes.slice(0, 10)) {
       if (!raw || typeof raw !== "object") continue;
       const node = record(raw);
@@ -160,6 +166,14 @@ export function parseInbox(data: Record<string, unknown>) {
         typeof authorRecord.name === "string"
           ? authorRecord.name.trim().slice(0, 80)
           : "";
+      const updatedAt =
+        typeof node.updatedAt === "string" ? node.updatedAt.slice(0, 40) : "";
+      const updatedMs = Date.parse(updatedAt);
+      if (!Number.isFinite(updatedMs) || updatedMs < cutoffMs) {
+        if (Number.isFinite(updatedMs) && updatedMs < cutoffMs)
+          trimmedByAge = true;
+        continue;
+      }
       const pr: GitHubPullRequest = {
         id,
         repository: repoName,
@@ -172,26 +186,26 @@ export function parseInbox(data: Record<string, unknown>) {
         ...(authorName ? { authorName } : {}),
         team: team.slice(0, 60),
         draft: node.isDraft === true,
-        updatedAt:
-          typeof node.updatedAt === "string" ? node.updatedAt.slice(0, 40) : "",
+        updatedAt,
         checkStatus: mapCheckStatus(rollup.state),
         checks,
       };
       nextMap.set(id, { pr, url: safeUrl, owner, repo, number: num });
       items.push(pr);
     }
-    return items;
+    items.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    return { items, trimmedByAge };
   };
-  const reviewRequested = parseNodes(data.review);
+  const review = parseNodes(data.review);
   const authored = parseNodes(data.authored);
 
-  const more = (section: unknown) =>
-    record(record(section).pageInfo).hasNextPage === true;
+  const more = (section: unknown, trimmedByAge: boolean) =>
+    !trimmedByAge && record(record(section).pageInfo).hasNextPage === true;
   return {
     nextMap,
-    reviewRequested,
-    authored,
-    moreReviews: more(data.review),
-    moreAuthored: more(data.authored),
+    reviewRequested: review.items,
+    authored: authored.items,
+    moreReviews: more(data.review, review.trimmedByAge),
+    moreAuthored: more(data.authored, authored.trimmedByAge),
   };
 }
