@@ -1,6 +1,7 @@
 const environmentController = (() => {
   const environmentQuery = document.querySelector("#environment-query"),
     environmentResults = document.querySelector("#user-environment-results");
+  if (!environmentQuery || !environmentResults) return { receive() {} };
   let environmentSearchTimer;
   const searchUserEnvironment = () => {
     const query = environmentQuery.value.trim();

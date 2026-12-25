@@ -1,5 +1,6 @@
 const renderDeveloperApps = (applications) => {
   const list = document.querySelector("#developer-app-list");
+  if (!list) return;
   list.replaceChildren();
   if (!applications.length) {
     homeEmpty(list, "No developer applications added yet.");
@@ -71,4 +72,4 @@ const renderDeveloperApps = (applications) => {
 };
 document
   .querySelector("#developer-app-add")
-  .addEventListener("click", () => vscode.postMessage({ type: "apps.browse" }));
+  ?.addEventListener("click", () => vscode.postMessage({ type: "apps.browse" }));
