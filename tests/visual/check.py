@@ -74,9 +74,9 @@ def check_saved_card_layouts(page, html):
     grip = sticky.locator(".layout-drag-handle")
     assert grip.get_attribute("title") == grip.get_attribute("aria-label")
     grip.press("ArrowUp")
-    assert page.evaluate("savedLayout.cardOrder.home[3]") == "home-sticky-notes"
+    assert page.evaluate("savedLayout.cardOrder.home[2]") == "home-sticky-notes"
     page.set_content(html)
-    assert cards.nth(3).get_attribute("data-layout-id") == "home-sticky-notes"
+    assert cards.nth(2).get_attribute("data-layout-id") == "home-sticky-notes"
     assert sticky.evaluate("el => el.style.width") == "720px"
     page.close()
 
@@ -224,8 +224,7 @@ def capture(page, output, reference):
       data:{type:"urls.saved"}
     }))""")
     assert not group_name.is_visible()
-    page.get_by_role("button", name="Launch Editor", exact=True).click()
-    assert page.evaluate("requests.at(-1)") == {"type": "apps.launch", "id": "editor"}
+    assert page.locator("#developer-app-list").count() == 0
     # Changing the workspace invalidates results from a previous fetch.
     page.evaluate("""() => {
       const send = data => window.dispatchEvent(new MessageEvent("message", {data}));
@@ -261,20 +260,7 @@ def capture(page, output, reference):
     }
     page.locator("#project-fetch").click()
     assert page.evaluate("requests.at(-1).type") == "workspace.refresh"
-    environment = page.locator("#environment-query")
-    environment.fill("DEMO")
-    environment.press("Enter")
-    assert page.evaluate("requests.at(-1)") == {"type":"environment.search","query":"DEMO"}
-    page.evaluate("""() => {
-      const send = (query,names) => window.dispatchEvent(new MessageEvent("message", {
-        data:{type:"environment.results",query,names}
-      }));
-      send("DEMO",["DEMO_KEY","invalid name"]);
-      send("OLD",["OLD_KEY"]);
-    }""")
-    variables = page.locator("#user-environment-results")
-    assert variables.locator("strong").all_text_contents() == ["DEMO_KEY"]
-    assert "Value hidden" in variables.inner_text()
+    assert page.locator("#environment-search").count() == 0
     # No live access or clone is performed by the message collector.
     page.evaluate("""() => window.dispatchEvent(new MessageEvent("message", {
       data:{type:"github.state",state:{connected:true,login:"demo",owner:"demo",

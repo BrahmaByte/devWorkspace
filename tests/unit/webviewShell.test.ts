@@ -340,7 +340,7 @@ void describe("Webview shell", () => {
       /#home-jira \.home-row\{max-width:100%;min-width:0;overflow:hidden/u,
     );
     assert.match(html, /#home-jira \.home-row-copy\{flex:1;max-width:100%\}/u);
-    assert.match(homeMarkup, /Developer apps/);
+    assert.doesNotMatch(homeMarkup, /Developer apps/);
     assert.doesNotMatch(
       html,
       /Current project|Quick actions|Favourite projects|Recent resources/,
@@ -383,19 +383,10 @@ void describe("Webview shell", () => {
     }
   });
 
-  void it("provides secure developer application lifecycle controls", () => {
+  void it("omits developer applications from Home markup", () => {
     const html = createWebviewHtml("vscode-webview://test");
 
-    assert.match(html, /id="developer-app-add"/);
-    assert.match(html, /type:\s*"apps\.browse"/);
-    assert.match(
-      html,
-      /type:\s*running\s*\?\s*"apps\.close"\s*:\s*"apps\.launch"/,
-    );
-    assert.match(html, /type:\s*"apps\.delete"/);
-    assert.match(html, /application\.status\s*===\s*"running"/);
-    assert.match(html, /<symbol id="i-play"/);
-    assert.match(html, /<symbol id="i-stop"/);
+    assert.doesNotMatch(html, /id="developer-app-add"|id="developer-app-list"/);
     assert.doesNotMatch(html, /application\.executablePath|application\.pid/);
   });
 
@@ -475,7 +466,7 @@ void describe("Webview shell", () => {
   void it("provides icon-driven workspace management", () => {
     const html = createWebviewHtml("vscode-webview://test");
 
-    for (const id of ["project-form", "command-form", "environment-search"])
+    for (const id of ["project-form", "command-form"])
       assert.match(html, new RegExp(`id="${id}"`));
     assert.match(html, /type:\s*"commands\.execute"/);
     assert.match(html, /aria-label="Save command" title="Save command"/);
@@ -524,24 +515,12 @@ void describe("Webview shell", () => {
     assert.doesNotMatch(html, /heading\.append\(refresh\)/u);
   });
 
-  void it("keeps user environment search minimal and values confined to native prompts", () => {
+  void it("omits user environment card from Workspace markup", () => {
     const html = createWebviewHtml("vscode-webview://test");
-    const form = html.match(
-      /<form id="environment-search"[^>]*>(.*?)<\/form>/u,
-    )?.[1];
-    assert.ok(form);
-    assert.equal((form.match(/<input\b/gu) || []).length, 1);
-    assert.match(form, /id="environment-query"/u);
-    assert.match(form, /id="environment-add"/u);
     assert.doesNotMatch(
       html,
-      /Saved profile references|id="environment-list"/u,
+      /id="environment-search"|id="user-environment-results"/u,
     );
-    assert.doesNotMatch(
-      html,
-      /environment-project|environment-description|environment-name|environment-variables|environment-form|fillProjectSelect/u,
-    );
-    assert.match(html, /type:\s*"environment\.configure"/u);
   });
 
   void it("shows the theme action with the correct sun or moon icon", () => {
