@@ -50,7 +50,6 @@ const selectPage = createNavigation({
 /* @slot jsonCalendarScript */
 /* @slot githubScript */
 /* @slot walkthroughScript */
-/* @slot userEnvironmentScript */
 /* @slot dashboardZoomScript */
 setTheme(savedState.theme);updateClock();window.setInterval(updateClock,1000);document.querySelector("#theme-toggle").addEventListener("click",()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark"));window.addEventListener("error",showError);window.addEventListener("unhandledrejection",showError);
 /* @slot settingsScript */

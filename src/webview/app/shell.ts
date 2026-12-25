@@ -11,7 +11,6 @@ import {
   dashboardInteractionsScript,
   dashboardInteractionsStyles,
 } from "./dashboardInteractionsScript";
-import { userEnvironmentScript } from "./userEnvironmentScript";
 import { dashboardZoomScript } from "./dashboardZoomScript";
 import { jiraReaderScript } from "./jiraReaderScript";
 import {
@@ -56,7 +55,6 @@ export function createWebviewHtml(cspSource: string, logoUri = ""): string {
     jsonCalendarScript,
     githubScript,
     walkthroughScript,
-    userEnvironmentScript,
     dashboardZoomScript,
   });
   return template("index.html", {

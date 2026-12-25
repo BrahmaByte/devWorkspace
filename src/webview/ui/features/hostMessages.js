@@ -29,9 +29,6 @@ function receiveHostMessage(message) {
     case "search.note":
       searchController.receive(message);
       break;
-    case "environment.results":
-      environmentController.receive(message);
-      break;
     case "urls.saved":
       homeController.finishUrlGroupEdit();
       break;
