@@ -597,7 +597,7 @@ export async function activate(
         .finally(() => {
           prRefreshPending = false;
         });
-    }, 15 * 60_000);
+    }, 5 * 60_000);
     const appChangeSubscription = developerApplicationService.onDidChange(
       () => {
         if (webviewReady)

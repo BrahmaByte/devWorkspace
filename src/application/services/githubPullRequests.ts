@@ -42,7 +42,10 @@ export const inboxQuery = `
     }
   }
 `;
-export function parseInbox(data: Record<string, unknown>) {
+export const prMaxAgeMs = 30 * 24 * 60 * 60_000;
+
+export function parseInbox(data: Record<string, unknown>, now = Date.now()) {
+  const cutoffMs = now - prMaxAgeMs;
   const nextMap = new Map<
     string,
     {
@@ -160,6 +163,10 @@ export function parseInbox(data: Record<string, unknown>) {
         typeof authorRecord.name === "string"
           ? authorRecord.name.trim().slice(0, 80)
           : "";
+      const updatedAt =
+        typeof node.updatedAt === "string" ? node.updatedAt.slice(0, 40) : "";
+      const updatedMs = Date.parse(updatedAt);
+      if (!Number.isFinite(updatedMs) || updatedMs < cutoffMs) continue;
       const pr: GitHubPullRequest = {
         id,
         repository: repoName,
@@ -172,14 +179,14 @@ export function parseInbox(data: Record<string, unknown>) {
         ...(authorName ? { authorName } : {}),
         team: team.slice(0, 60),
         draft: node.isDraft === true,
-        updatedAt:
-          typeof node.updatedAt === "string" ? node.updatedAt.slice(0, 40) : "",
+        updatedAt,
         checkStatus: mapCheckStatus(rollup.state),
         checks,
       };
       nextMap.set(id, { pr, url: safeUrl, owner, repo, number: num });
       items.push(pr);
     }
+    items.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
     return items;
   };
   const reviewRequested = parseNodes(data.review);
