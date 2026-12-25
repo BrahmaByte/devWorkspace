@@ -213,7 +213,7 @@ void describe("Host message routing", () => {
       "github",
     ]);
   });
-  void it("keeps global search, environment lookup and onboarding separate", () => {
+  void it("keeps global search and onboarding separate while ignoring retired environment results", () => {
     const { send, calls } = setup();
     for (const type of [
       "search.state",
@@ -222,11 +222,6 @@ void describe("Host message routing", () => {
       "walkthrough.state",
     ])
       send({ type });
-    assert.deepEqual(calls, [
-      "search.state",
-      "environment",
-      "search.note",
-      "guide",
-    ]);
+    assert.deepEqual(calls, ["search.state", "search.note", "guide"]);
   });
 });
