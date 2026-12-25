@@ -3,9 +3,9 @@ const savedCardPixels = (value) =>
 
 function syncHomeCardRowSpan(card, parent) {
   if (parent?.dataset.layoutGroup !== "home") return;
-  const height = card.getBoundingClientRect().height;
+  const height = card.offsetHeight;
   if (height > 0) {
-    // Matches 8px grid-auto-rows + 8px row-gap (16px per track) so cards slide up independently per column.
+    // Matches 8px grid-auto-rows + 8px row-gap (16px per track) in unscaled CSS pixels.
     card.style.gridRowEnd = `span ${Math.max(1, Math.ceil((height + 8) / 16))}`;
   }
 }
