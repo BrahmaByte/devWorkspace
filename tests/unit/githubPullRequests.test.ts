@@ -280,6 +280,7 @@ void it("sorts PRs from most recent to least recent and excludes PRs older than 
   const parsed = parseInbox(
     {
       review: {
+        pageInfo: { hasNextPage: true },
         nodes: [
           makeNode(1, "2026-12-10T00:00:00Z"),
           makeNode(2, "2026-11-20T00:00:00Z"),
@@ -296,4 +297,5 @@ void it("sorts PRs from most recent to least recent and excludes PRs older than 
     [3, 1, 4],
   );
   assert.equal(parsed.nextMap.has("BrahmaByte/devWorkspace#2"), false);
+  assert.equal(parsed.moreReviews, false);
 });

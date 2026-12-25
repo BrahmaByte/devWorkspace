@@ -65,11 +65,14 @@ export function parseInbox(data: Record<string, unknown>, now = Date.now()) {
     if (value === "PENDING" || value === "EXPECTED") return "pending";
     return "none";
   };
-  const parseNodes = (section: unknown): GitHubPullRequest[] => {
+  const parseNodes = (
+    section: unknown,
+  ): { items: GitHubPullRequest[]; trimmedByAge: boolean } => {
     const nodes = record(section).nodes;
     if (!Array.isArray(nodes))
       throw new GitHubError("GitHub returned incomplete inbox data.");
     const items: GitHubPullRequest[] = [];
+    let trimmedByAge = false;
     for (const raw of nodes.slice(0, 10)) {
       if (!raw || typeof raw !== "object") continue;
       const node = record(raw);
@@ -166,7 +169,11 @@ export function parseInbox(data: Record<string, unknown>, now = Date.now()) {
       const updatedAt =
         typeof node.updatedAt === "string" ? node.updatedAt.slice(0, 40) : "";
       const updatedMs = Date.parse(updatedAt);
-      if (!Number.isFinite(updatedMs) || updatedMs < cutoffMs) continue;
+      if (!Number.isFinite(updatedMs) || updatedMs < cutoffMs) {
+        if (Number.isFinite(updatedMs) && updatedMs < cutoffMs)
+          trimmedByAge = true;
+        continue;
+      }
       const pr: GitHubPullRequest = {
         id,
         repository: repoName,
@@ -187,18 +194,18 @@ export function parseInbox(data: Record<string, unknown>, now = Date.now()) {
       items.push(pr);
     }
     items.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
-    return items;
+    return { items, trimmedByAge };
   };
-  const reviewRequested = parseNodes(data.review);
+  const review = parseNodes(data.review);
   const authored = parseNodes(data.authored);
 
-  const more = (section: unknown) =>
-    record(record(section).pageInfo).hasNextPage === true;
+  const more = (section: unknown, trimmedByAge: boolean) =>
+    !trimmedByAge && record(record(section).pageInfo).hasNextPage === true;
   return {
     nextMap,
-    reviewRequested,
-    authored,
-    moreReviews: more(data.review),
-    moreAuthored: more(data.authored),
+    reviewRequested: review.items,
+    authored: authored.items,
+    moreReviews: more(data.review, review.trimmedByAge),
+    moreAuthored: more(data.authored, authored.trimmedByAge),
   };
 }
