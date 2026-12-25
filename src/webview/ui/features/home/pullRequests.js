@@ -84,16 +84,20 @@ function renderPullRequests(state) {
       ? { ...prState, message: state.message } : state;
   }
   if (!prListEl) return;
+  const reviewList = Array.isArray(prState.reviewRequested)
+    ? prState.reviewRequested
+    : [];
+  const authoredList = Array.isArray(prState.authored) ? prState.authored : [];
   if (prTabReview) {
     prTabReview.setAttribute("aria-selected", String(prActiveTab === "review"));
-    prTabReview.textContent = `Review requested (${prState.reviewRequested.length}${prState.moreReviews ? "+" : ""})`;
+    prTabReview.textContent = `Review requested (${reviewList.length}${prState.moreReviews ? "+" : ""})`;
   }
   if (prTabAuthored) {
     prTabAuthored.setAttribute(
       "aria-selected",
       String(prActiveTab === "authored"),
     );
-    prTabAuthored.textContent = `Authored (${prState.authored.length}${prState.moreAuthored ? "+" : ""})`;
+    prTabAuthored.textContent = `Authored (${authoredList.length}${prState.moreAuthored ? "+" : ""})`;
   }
   if (prChecksEl) prChecksEl.hidden = true;
   prListEl.replaceChildren();
@@ -107,8 +111,7 @@ function renderPullRequests(state) {
     if (!prState.connected) return;
   }
 
-  const items =
-    prActiveTab === "review" ? prState.reviewRequested : prState.authored;
+  const items = prActiveTab === "review" ? reviewList : authoredList;
   if (!items.length) {
     if (prState.message) return;
     const empty = document.createElement("p");
@@ -315,6 +318,11 @@ if (prDiffOpen)
       type: "github.pullRequests.open",
       id: prDiffContext.pr.id,
     });
+  });
+if (prDiffDialog)
+  prDiffDialog.addEventListener("close", () => {
+    diffRequestId++;
+    prDiffContext = null;
   });
 if (prDiffClose)
   prDiffClose.addEventListener("click", () => prDiffDialog?.close());

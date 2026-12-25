@@ -590,8 +590,7 @@ export async function activate(
       void deliveryScope
         .run(webviewGeneration, async () => {
           const state = await githubService.pullRequestsState();
-          if (state.connected)
-            await post({ type: "github.pullRequests.state", state });
+          await post({ type: "github.pullRequests.state", state });
         })
         .catch(() => undefined)
         .finally(() => {
