@@ -515,3 +515,9 @@ nav{grid-template-columns:repeat(5,1fr)}
 /* @slot buttons */
 
 /* @slot pullRequestStyles */
+
+[data-view="home"] .dashboard-grid {
+  grid-auto-rows: 8px;
+  row-gap: 8px;
+  align-items: start;
+}
