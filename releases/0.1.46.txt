@@ -1,0 +1,5 @@
+Work Deck 0.1.46
+
+- Updated Home Pull requests to refresh every 5 minutes, sort newest-first, and hide PRs older than 30 days.
+- Improved Home card resizing so cards below a shrunk card slide up independently in their column without gaps, including when zoomed.
+- Simplified Home and Workspace by removing the Developer apps and User environment cards.
