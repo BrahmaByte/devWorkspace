@@ -33,6 +33,8 @@ export interface GitHubPullRequest {
   readonly draft: boolean;
   readonly updatedAt: string;
   readonly checkStatus: "passing" | "failing" | "pending" | "none";
+  readonly mergeReadiness?:
+    "ready" | "changes_requested" | "conflicts" | "none";
   readonly checks: readonly GitHubPullRequestCheck[];
 }
 export interface GitHubPullRequestDiffFile {

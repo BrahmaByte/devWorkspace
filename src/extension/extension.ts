@@ -109,6 +109,28 @@ export async function activate(
     context.extension.packageJSON as { readonly version: string }
   ).version;
   let walkthroughShown = false;
+  const statusBar = vscode.window.createStatusBarItem(
+    vscode.StatusBarAlignment.Right,
+    100,
+  );
+  statusBar.name = "Work Deck";
+  statusBar.command = OPEN_COMMAND;
+  let statusBarPrCount = 0;
+  let statusBarJiraCount = 0;
+  const updateStatusBar = () => {
+    const parts: string[] = [];
+    if (statusBarPrCount > 0)
+      parts.push(`$(git-pull-request) ${statusBarPrCount}`);
+    if (statusBarJiraCount > 0)
+      parts.push(`$(checklist) ${statusBarJiraCount}`);
+    if (!parts.length) {
+      statusBar.hide();
+      return;
+    }
+    statusBar.text = parts.join(" · ");
+    statusBar.tooltip = "Open Work Deck";
+    statusBar.show();
+  };
   const databasePath = await prepareDatabasePath(
     context.globalStorageUri.fsPath,
   );
@@ -279,10 +301,20 @@ export async function activate(
 
     const isCurrentDelivery = (): boolean =>
       !panelDisposed && deliveryScope.getStore() === webviewGeneration;
-    const post = (response: ExtensionResponse): Thenable<boolean> =>
-      isCurrentDelivery()
+    const post = (response: ExtensionResponse): Thenable<boolean> => {
+      if (response.type === "github.pullRequests.state") {
+        statusBarPrCount = response.state.connected
+          ? response.state.reviewRequested.length
+          : 0;
+        updateStatusBar();
+      } else if (response.type === "home.state") {
+        statusBarJiraCount = response.state.recentJiraIssues?.length ?? 0;
+        updateStatusBar();
+      }
+      return isCurrentDelivery()
         ? panel.webview.postMessage(response)
         : Promise.resolve(false);
+    };
 
     const restoreFocusPreferences = async (): Promise<void> => {
       if (!focusPreferences) return;
@@ -1332,6 +1364,7 @@ export async function activate(
   );
 
   context.subscriptions.push(
+    statusBar,
     openDevDashboardV1,
     dockedDashboard,
     dockVisibility,

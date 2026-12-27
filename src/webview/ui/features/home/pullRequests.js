@@ -158,6 +158,23 @@ function renderPullRequests(state) {
       badge.textContent = formatCheckLabel(pr.checkStatus);
       top.append(badge);
     }
+    if (pr.mergeReadiness && pr.mergeReadiness !== "none") {
+      const ready = document.createElement("span");
+      const tone =
+        pr.mergeReadiness === "ready"
+          ? "passing"
+          : pr.mergeReadiness === "conflicts"
+            ? "failing"
+            : "pending";
+      ready.className = `pr-badge pr-status-${tone}`;
+      ready.textContent =
+        pr.mergeReadiness === "ready"
+          ? "Ready"
+          : pr.mergeReadiness === "conflicts"
+            ? "Conflicts"
+            : "Changes requested";
+      top.append(ready);
+    }
 
     const meta = document.createElement("div");
     meta.className = "pr-row-meta muted";

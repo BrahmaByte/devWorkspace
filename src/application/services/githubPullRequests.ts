@@ -21,7 +21,7 @@ export const inboxQuery = `
     }
   }
   fragment InboxPullRequest on PullRequest {
-    headRefOid changedFiles number title url isDraft updatedAt
+    headRefOid changedFiles number title url isDraft updatedAt reviewDecision mergeable
     author { login ... on User { name } }
     repository { nameWithOwner }
     commits(last: 1) {
@@ -174,6 +174,23 @@ export function parseInbox(data: Record<string, unknown>, now = Date.now()) {
           trimmedByAge = true;
         continue;
       }
+      const checkStatus = mapCheckStatus(rollup.state);
+      const reviewDecision =
+        typeof node.reviewDecision === "string"
+          ? node.reviewDecision.toUpperCase()
+          : "";
+      const mergeable =
+        typeof node.mergeable === "string" ? node.mergeable.toUpperCase() : "";
+      const mergeReadiness: GitHubPullRequest["mergeReadiness"] =
+        mergeable === "CONFLICTING"
+          ? "conflicts"
+          : reviewDecision === "CHANGES_REQUESTED"
+            ? "changes_requested"
+            : node.isDraft !== true &&
+                reviewDecision === "APPROVED" &&
+                checkStatus === "passing"
+              ? "ready"
+              : "none";
       const pr: GitHubPullRequest = {
         id,
         repository: repoName,
@@ -187,7 +204,8 @@ export function parseInbox(data: Record<string, unknown>, now = Date.now()) {
         team: team.slice(0, 60),
         draft: node.isDraft === true,
         updatedAt,
-        checkStatus: mapCheckStatus(rollup.state),
+        checkStatus,
+        ...(mergeReadiness !== "none" ? { mergeReadiness } : {}),
         checks,
       };
       nextMap.set(id, { pr, url: safeUrl, owner, repo, number: num });
