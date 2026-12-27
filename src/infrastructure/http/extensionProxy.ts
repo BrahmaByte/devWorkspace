@@ -11,7 +11,10 @@ import { ProxyTunnelError } from "../../application/services/integrationError";
 
 let undiciModule: Promise<typeof Undici> | undefined;
 const loadUndici = (): Promise<typeof Undici> =>
-  (undiciModule ??= import("undici"));
+  (undiciModule ??= import("undici").catch((error: unknown) => {
+    undiciModule = undefined;
+    throw error;
+  }));
 
 export interface ExtensionProxyConfig {
   readonly url: string;

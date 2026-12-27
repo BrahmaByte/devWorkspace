@@ -1239,10 +1239,12 @@ export async function activate(
     });
     const viewStateSubscription = panel.onDidChangeViewState(() => {
       if (!panel.visible) {
-        webviewReady = false;
         webviewGeneration++;
         clearTimeout(nextMeetingTimer);
+        return;
       }
+      if (webviewReady)
+        void deliveryScope.run(webviewGeneration, refreshWindow);
     });
     panel.onDidDispose(() => {
       showExistingDashboard = undefined;
