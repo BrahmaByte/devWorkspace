@@ -73,7 +73,6 @@ import {
 import { VscodeProjectWorkspaceGateway } from "../infrastructure/vscode/vscodeProjectWorkspaceGateway";
 import { createPlatformService } from "../platform/platformService";
 import { NodeDeveloperApplicationProcessGateway } from "../platform/developerApplicationProcess";
-import { DeveloperApplicationIconProvider } from "../platform/developerApplicationIcon";
 import { createWebviewHtml } from "../webview/app/shell";
 import type {
   ExtensionResponse,
@@ -157,9 +156,6 @@ export async function activate(
   const developerApplicationService = new DeveloperApplicationService(
     new DeveloperApplicationRepository(database),
     new NodeDeveloperApplicationProcessGateway(platform.operatingSystem),
-  );
-  const developerApplicationIcons = new DeveloperApplicationIconProvider(
-    platform.operatingSystem,
   );
   const homeService = new HomeService(
     noteRepository,
@@ -303,10 +299,16 @@ export async function activate(
       !panelDisposed && deliveryScope.getStore() === webviewGeneration;
     const post = (response: ExtensionResponse): Thenable<boolean> => {
       if (response.type === "github.pullRequests.state") {
-        statusBarPrCount = response.state.connected
-          ? response.state.reviewRequested.length
-          : 0;
-        updateStatusBar();
+        if (!response.state.connected) {
+          statusBarPrCount = 0;
+          updateStatusBar();
+        } else if (
+          !response.state.message ||
+          response.state.reviewRequested.length > 0
+        ) {
+          statusBarPrCount = response.state.reviewRequested.length;
+          updateStatusBar();
+        }
       } else if (response.type === "home.state") {
         statusBarJiraCount = response.state.recentJiraIssues?.length ?? 0;
         updateStatusBar();
@@ -550,15 +552,6 @@ export async function activate(
       }
       if (!isCurrentDelivery() || request !== latestHomeRequest) return false;
       const state = homeService.getState();
-      const developerApplications = await Promise.all(
-        state.developerApplications.map(async (application) => ({
-          ...application,
-          iconDataUrl: await developerApplicationIcons.getIcon(
-            developerApplicationService.getIconSource(application.id),
-          ),
-        })),
-      );
-      if (!isCurrentDelivery() || request !== latestHomeRequest) return false;
       return post({
         type: "home.state",
         state: {
@@ -566,7 +559,7 @@ export async function activate(
           recentJiraIssues: recent.issues,
           recentJiraSprints: recent.sprints,
           recentJiraMessage: recent.message,
-          developerApplications,
+          developerApplications: [],
           ...calendarCards(),
         },
       } satisfies ExtensionResponse);
@@ -629,14 +622,6 @@ export async function activate(
           prRefreshPending = false;
         });
     }, 5 * 60_000);
-    const appChangeSubscription = developerApplicationService.onDidChange(
-      () => {
-        if (webviewReady)
-          void deliveryScope
-            .run(webviewGeneration, sendHome)
-            .catch(() => undefined);
-      },
-    );
     const sendJira = async (): Promise<boolean> =>
       post({
         type: "jira.state",
@@ -1286,7 +1271,6 @@ export async function activate(
       clearInterval(calendarRefreshTimer);
       clearInterval(pullRequestsRefreshTimer);
       messageSubscription.dispose();
-      appChangeSubscription.dispose();
       if (dashboardFocusMode) void toggleDashboardFocusMode();
       else void restoreFocusPreferences();
     });
