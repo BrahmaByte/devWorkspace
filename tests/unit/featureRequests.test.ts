@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { it } from "node:test";
-import { runInNewContext } from "node:vm";
+import { constants, runInNewContext } from "node:vm";
 
 import type { handleCalendarRequest } from "../../src/extension/requests/calendar";
 import type { createGitHubRequestHandler } from "../../src/extension/requests/github";
@@ -22,12 +22,19 @@ function loadHandler(
   const exports: Record<string, unknown> = {};
   const filename = resolve(`dist/src/extension/requests/${file}.js`);
   const load = createRequire(filename);
-  runInNewContext(readFileSync(filename, "utf8"), {
-    exports,
-    Error,
-    require: (name: string): unknown =>
-      name === "vscode" ? { window, ...api } : load(name),
-  });
+  runInNewContext(
+    readFileSync(filename, "utf8"),
+    {
+      exports,
+      Error,
+      require: (name: string): unknown =>
+        name === "vscode" ? { window, ...api } : load(name),
+    },
+    {
+      filename,
+      importModuleDynamically: constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
+    },
+  );
   return exports;
 }
 

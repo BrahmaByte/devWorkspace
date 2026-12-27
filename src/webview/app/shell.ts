@@ -23,9 +23,12 @@ import { asset, template } from "./assets";
 
 import { tokenHelp } from "../ui/components/tokenHelp";
 
+let cachedStyles: string | undefined;
+let cachedScript: string | undefined;
+
 export function createWebviewHtml(cspSource: string, logoUri = ""): string {
   const nonce = randomBytes(16).toString("base64");
-  const styles = template("styles/main.css", {
+  const styles = (cachedStyles ??= template("styles/main.css", {
     buttons: asset("components/buttons.css"),
     tokens: asset("styles/tokens.css"),
     walkthroughStyles,
@@ -34,8 +37,8 @@ export function createWebviewHtml(cspSource: string, logoUri = ""): string {
     pullRequestStyles,
     knowledgeReaderLinkStyles,
     dashboardInteractionsStyles,
-  });
-  const script = template("main.js", {
+  }));
+  const script = (cachedScript ??= template("main.js", {
     requestIdScript: asset("features/requestId.js"),
     hostMessagesScript: asset("features/hostMessages.js"),
     cardLayoutsScript: asset("features/cardLayouts.js"),
@@ -56,7 +59,7 @@ export function createWebviewHtml(cspSource: string, logoUri = ""): string {
     githubScript,
     walkthroughScript,
     dashboardZoomScript,
-  });
+  }));
   return template("index.html", {
     nonce,
     cspSource,

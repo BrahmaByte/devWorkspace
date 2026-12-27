@@ -4,10 +4,14 @@ import {
   getCACertificates,
 } from "node:tls";
 import { X509Certificate } from "node:crypto";
-import { ProxyAgent, fetch as proxyFetch } from "undici";
+import type * as Undici from "undici";
 import type { FetchImplementation } from "./vscodeHttpTransport";
 import { networkDiagnosticHint } from "./networkDiagnostics";
 import { ProxyTunnelError } from "../../application/services/integrationError";
+
+let undiciModule: Promise<typeof Undici> | undefined;
+const loadUndici = (): Promise<typeof Undici> =>
+  (undiciModule ??= import("undici"));
 
 export interface ExtensionProxyConfig {
   readonly url: string;
@@ -96,6 +100,7 @@ export function createExtensionProxyFetch(
             }
           : {}),
       };
+      const { ProxyAgent, fetch: proxyFetch } = await loadUndici();
       const agent = new ProxyAgent({
         uri,
         requestTls: tls,
