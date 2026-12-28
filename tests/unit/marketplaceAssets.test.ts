@@ -14,7 +14,7 @@ void describe("Marketplace documentation assets", () => {
     const screenshots = [
       ...readme.matchAll(/\]\((assets\/screenshots\/[^)]+\.png)\)/gu),
     ];
-    assert.equal(screenshots.length, 6);
+    assert.equal(screenshots.length, 8);
     for (const match of screenshots) {
       const bytes = readFileSync(resolve(root, match[1]!));
       assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
@@ -50,6 +50,6 @@ void describe("Marketplace documentation assets", () => {
         skipBlocks();
       } else assert.fail("Invalid GIF frame marker");
     }
-    assert.equal(frames, 6);
+    assert.equal(frames, 8);
   });
 });

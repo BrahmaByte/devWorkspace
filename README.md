@@ -15,19 +15,23 @@ A local-first dashboard for Jira, Confluence, and daily planning in VS Code on W
 ![Work Deck screenshot carousel](assets/screenshots/carousel.gif)
 
 [Home light](assets/screenshots/home-light.png) ·
-[Home dark](assets/screenshots/home-dark.png) · [Notes](assets/screenshots/notes.png) ·
-[Jira](assets/screenshots/jira-reader.png) · [Confluence](assets/screenshots/knowledge.png) ·
+[Home dark](assets/screenshots/home-dark.png) ·
+[Jira](assets/screenshots/jira-reader.png) ·
+[Calendar](assets/screenshots/calendar.png) ·
+[Workspace](assets/screenshots/workspace.png) ·
+[Notes](assets/screenshots/notes.png) ·
+[Confluence](assets/screenshots/knowledge.png) ·
 [Settings](assets/screenshots/settings.png)
 
 ## Use the dashboard
 
 | Page | What you can do |
 | --- | --- |
-| **Home** | Pin sticky notes, launch apps, open saved URL groups, and see your next meeting and today's schedule. Overlapping meetings are marked in the schedule. Copies of the same calendar occurrence only show a conflict when another meeting overlaps. **Recent Jira tasks** shows your five most recently updated assigned issues and sprint progress. Time left counts full 24-hour days. Select an issue to highlight it on the board. **Pull requests** shows open GitHub PRs awaiting your (or your team's) review and PRs you authored (with author name, hover CI/CD check statuses, a changed-files diff viewer, browser links, 15-minute auto-refresh while Home is visible, and native-confirmed Approve / Request changes actions). |
+| **Home** | Pin sticky notes, open saved URL groups, and see your next meeting and today's schedule. Overlapping meetings are marked in the schedule. Copies of the same calendar occurrence only show a conflict when another meeting overlaps. **Recent Jira tasks** shows your five most recently updated assigned issues and sprint progress. Time left counts full 24-hour days. Select an issue to highlight it on the board. **Pull requests** shows open GitHub PRs from the last 30 days awaiting your (or your team's) review and PRs you authored, sorted newest first, with author names, inline hover CI/CD check statuses, a changed-files diff viewer, browser links, 5-minute auto-refresh while Home is visible, and native-confirmed Approve / Request changes actions. |
 | **Jira** | View To Do, In Progress, and Done. Open an issue to read details, comment, assign it, or change its status. Add local-only cards at the bottom of the board. |
 | **Calendar** | Switch between Day, Week, Month, and Year. Click a date or time slot to add a plan, holiday, or leave. Use **Filters** to choose a source or entry type. |
-| **Workspace** | Open saved projects in VS Code or an IDE configured in **Settings → Development**. Save command shortcuts with an optional terminal folder, browse GitHub repositories, or search user environment variable names. |
-| **Notes** | Create, search, and edit local notes. Edits save as you type. |
+| **Workspace** | Open saved projects in VS Code or an IDE configured in **Settings → Development**. Save command shortcuts with an optional terminal folder and browse or clone GitHub repositories. |
+| **Notes** | Create, search, and edit local notes. Edits save as you type. Open or download bookmarked Confluence pages directly from the bookmark card or Focus Reader. |
 | **Knowledge** | Search Confluence pages by text or exact numeric ID. Select a result to read it. Use the toolbar to open **Focus Reader**, bookmark the page in Notes, or open it in your browser. Use **Download** for a local English PDF with a clickable table of contents or compressed HTML with embedded images and links. Unzip the HTML before attaching it to a chat that accepts HTML files. Open interactive macros in the browser. |
 
 Open global search from the header or press **Ctrl+Alt+K** (**Cmd+Alt+K** on macOS). Use the back arrow or **Esc** to return. Hover over buttons for hints. Use the header theme and full-screen buttons, the bottom-right zoom controls, and card grips to arrange your dashboard and move Settings categories.
@@ -47,8 +51,6 @@ In Settings, expand **How to get a token** for Jira Data Center, Confluence Data
 **Project launcher.** Opening Workspace checks saved projects that are open as trusted VS Code workspace folders for incoming commits using local Git credentials. The launcher fetches the tracked branch without pulling or changing your files. Checks are reused for one minute. Select the refresh icon to check again, or open a project to recheck its branch. “No upstream” means the branch has no tracking branch. For “Fetch failed”, check your network and Git authentication in a terminal.
 
 **GitHub repositories.** In **Workspace**, refresh the repository card and choose your account or an organization. Select **Clone**, pick a local folder, and confirm. Successful clones appear in **Project launcher**. Cloning requires Git and a trusted workspace.
-
-**User environment.** Search by name and use add or edit to overwrite or append a value. Changes require a trusted workspace and persist for your OS user. Windows uses the user registry. macOS and Linux use supported shell startup files, which apply to future shell sessions. Restart affected processes to pick up changes. Use this for non-secret values. To undo a change, remove the Windows user entry or the marked shell-file block.
 
 ## Plan time and leave
 
