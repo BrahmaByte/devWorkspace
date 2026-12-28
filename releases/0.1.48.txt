@@ -1,0 +1,6 @@
+Work Deck 0.1.48
+
+- Added a fixed bottom status bar inside Work Deck showing open GitHub PRs, open Jira tasks, upcoming leaves, meeting status, and Jira, Confluence, and GitHub connectivity with distinct icons (replacing the VS Code status bar item).
+- Redesigned Home Pull requests rows with elevated cards, status-colored left accents, tinted status badges, metadata chips, and semantic review action buttons.
+- Renamed the Knowledge navigation tab to Confluence and made sparse or empty Home cards shrink automatically so more cards fit in view without scrolling.
+- Updated documentation and regenerated all 8 page screenshots and the README carousel.

@@ -49,12 +49,12 @@ const tourSteps = [
 const updateSteps = [
   {
     page: "home",
-    title: "PR merge readiness and wrapped rows",
-    text: "Pull requests on Home now show Ready, Changes requested, or Conflicts badges and wrap long titles so review actions stay visible without scrolling sideways.",
+    title: "Fixed status bar and Confluence tab",
+    text: "Track open PRs, open Jira tasks, upcoming leaves, meetings, and Jira, Confluence, and GitHub connectivity in the fixed bottom status bar. Knowledge is now labeled Confluence in the navigation rail.",
   },
   {
     page: "home",
-    title: "Status bar counts and faster tab switches",
-    text: "Check pending review PRs and recent Jira tasks right from the VS Code status bar, and switch back to Work Deck tabs without reloading the view.",
+    title: "Compact Home cards and redesigned PR rows",
+    text: "Sparse Home cards now shrink automatically so more of your workspace fits in view, and Pull requests rows feature status accents, badges, and metadata chips.",
   },
 ];

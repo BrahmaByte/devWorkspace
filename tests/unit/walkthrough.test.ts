@@ -39,10 +39,10 @@ void describe("Dashboard walkthrough", () => {
     assert.match(html, /\.walkthrough\[hidden\]\{display:none\}/u);
     assert.doesNotMatch(walkthroughScript, /innerHTML|fetch\(|eval\(/u);
     assert.doesNotMatch(walkthroughScript, /Set a reminder/u);
-    assert.match(walkthroughScript, /PR merge readiness and wrapped rows/u);
+    assert.match(walkthroughScript, /Fixed status bar and Confluence tab/u);
     assert.match(
       walkthroughScript,
-      /Status bar counts and faster tab switches/u,
+      /Compact Home cards and redesigned PR rows/u,
     );
     assert.doesNotMatch(walkthroughScript, /Find settings by category/u);
     const script = /<script nonce="[^"]+">([\s\S]*?)<\/script>/u.exec(
@@ -195,13 +195,10 @@ void describe("Dashboard walkthrough", () => {
     send("update");
     assert.match(panel.children[0]!.textContent, /What's new.*1 of 2/u);
     assert.equal(page, "home");
-    assert.match(
-      panel.children[2]!.textContent,
-      /Changes requested, or Conflicts/u,
-    );
+    assert.match(panel.children[2]!.textContent, /fixed bottom status bar/u);
     next!.click();
     assert.equal(page, "home");
-    assert.match(panel.children[2]!.textContent, /VS Code status bar/u);
+    assert.match(panel.children[2]!.textContent, /shrink automatically/u);
     assert.equal(next!.textContent, "Finish");
     next!.click();
     assert.equal(page, "notes");
