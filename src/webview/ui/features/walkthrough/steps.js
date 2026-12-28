@@ -49,12 +49,12 @@ const tourSteps = [
 const updateSteps = [
   {
     page: "home",
-    title: "Recent pull requests every 5 minutes",
-    text: "Pull requests on Home now refresh every 5 minutes, sort newest first, and hide pull requests older than 30 days.",
+    title: "PR merge readiness and wrapped rows",
+    text: "Pull requests on Home now show Ready, Changes requested, or Conflicts badges and wrap long titles so review actions stay visible without scrolling sideways.",
   },
   {
     page: "home",
-    title: "Independent Home card resizing",
-    text: "Resizing a Home card smaller now lets the card below it slide up right away without leaving a gap.",
+    title: "Status bar counts and faster tab switches",
+    text: "Check pending review PRs and recent Jira tasks right from the VS Code status bar, and switch back to Work Deck tabs without reloading the view.",
   },
 ];

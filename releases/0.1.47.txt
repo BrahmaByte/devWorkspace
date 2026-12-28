@@ -1,0 +1,6 @@
+Work Deck 0.1.47
+
+- Added merge readiness badges (Ready, Changes requested, Conflicts) to Home Pull requests and wrapped long titles and author details so action buttons stay visible without horizontal scrolling.
+- Added a VS Code status-bar badge showing pending GitHub review pull requests and recent Jira tasks that opens Work Deck on click.
+- Made extension startup and tab switching faster by lazy-loading PDF export and HTTP proxy dependencies, caching Webview templates, retaining hidden Webview state, and cutting the packaged VSIX size in half.
+- Fixed edge cases in PR diff cancellation, background polling disconnect handling, and updated the README with screenshots of all 8 pages.
