@@ -1,5 +1,6 @@
 // Route incoming host events here. Feature controllers own their UI state.
 let jiraDisconnected = false;
+let jiraConnected = false;
 const statusBarUI = (() => {
   const byId = (id) =>
     typeof document === "undefined" ? null : document.querySelector("#" + id);
@@ -46,6 +47,22 @@ const statusBarUI = (() => {
     btn.dataset.state = rev > 0 ? "attention" : "connected";
     label.textContent = total === 1 ? "1 open PR" : `${total} open PRs`;
     btn.title = `Open pull requests: ${rev} review requested, ${auth} authored`;
+  };
+  const setJiraTasks = (issues, connected) => {
+    const btn = byId("sb-jira-tasks"),
+      label = byId("sb-jira-tasks-label");
+    if (!btn || !label) return;
+    if (!connected) {
+      btn.dataset.state = "disconnected";
+      label.textContent = "Tasks —";
+      btn.title = "Connect Jira in Settings to view open Jira tasks";
+      return;
+    }
+    const list = Array.isArray(issues) ? issues : [];
+    const open = list.filter((i) => i?.statusCategory !== "done").length;
+    btn.dataset.state = open > 0 ? "attention" : "connected";
+    label.textContent = open === 1 ? "1 Jira task" : `${open} Jira tasks`;
+    btn.title = `Open Jira tasks: ${open} open (${list.length} recent)`;
   };
   const setMeeting = (meetings) => {
     const btn = byId("sb-meeting"),
@@ -113,7 +130,14 @@ const statusBarUI = (() => {
       vscode?.postMessage?.({ type: "navigation.select", page });
     }
   });
-  return { setConn, setPrs, setMeeting, setLeaves, setLeavesFromEntries };
+  return {
+    setConn,
+    setPrs,
+    setJiraTasks,
+    setMeeting,
+    setLeaves,
+    setLeavesFromEntries,
+  };
 })();
 function receiveHostMessage(message) {
   switch (message?.type) {
@@ -165,6 +189,13 @@ function receiveHostMessage(message) {
       ) {
         notesController.renderStickies(message.state.stickyNotes);
         homeController.render(message.state);
+        statusBarUI.setJiraTasks(
+          message.state.recentJiraIssues,
+          !jiraDisconnected &&
+            (jiraConnected ||
+              (Array.isArray(message.state.recentJiraIssues) &&
+                message.state.recentJiraIssues.length > 0)),
+        );
         statusBarUI.setMeeting(message.state.meetings);
         if (Array.isArray(message.state.upcomingLeaves))
           statusBarUI.setLeaves(message.state.upcomingLeaves);
@@ -234,12 +265,14 @@ function receiveHostMessage(message) {
       if (message.type === "jira.state") {
         settingsController.receive(message);
         if (message.state && "connection" in message.state) {
-          statusBarUI.setConn(
-            "sb-jira",
-            "Jira",
-            Boolean(message.state.connection),
-            "jira",
-          );
+          jiraConnected = Boolean(message.state.connection);
+          statusBarUI.setConn("sb-jira", "Jira", jiraConnected, "jira");
+          if (!jiraConnected) statusBarUI.setJiraTasks([], false);
+          else if (
+            Array.isArray(message.state.issues) &&
+            message.state.issues.length > 0
+          )
+            statusBarUI.setJiraTasks(message.state.issues, true);
         }
         if (Array.isArray(message.state?.issues)) {
           jiraDisconnected = !message.state.connection;

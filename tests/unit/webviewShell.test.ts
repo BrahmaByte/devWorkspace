@@ -187,6 +187,7 @@ void describe("Webview shell", () => {
     assert.match(html, /id="app-status-bar"/u);
     for (const symbol of [
       "i-pr",
+      "i-checklist",
       "i-leave",
       "i-video",
       "i-task",
@@ -320,7 +321,7 @@ void describe("Webview shell", () => {
     assert.match(html, /--saved-card-height/u);
     assert.match(
       html,
-      /height:auto;min-height:var\(--saved-card-height,20rem\)/u,
+      /height:auto;min-height:var\(--saved-card-height,auto\)/u,
     );
     assert.match(html, /vscode\.getState\(\)/);
     assert.match(html, /vscode\.setState/);
