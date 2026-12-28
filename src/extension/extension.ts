@@ -73,7 +73,6 @@ import {
 import { VscodeProjectWorkspaceGateway } from "../infrastructure/vscode/vscodeProjectWorkspaceGateway";
 import { createPlatformService } from "../platform/platformService";
 import { NodeDeveloperApplicationProcessGateway } from "../platform/developerApplicationProcess";
-import { DeveloperApplicationIconProvider } from "../platform/developerApplicationIcon";
 import { createWebviewHtml } from "../webview/app/shell";
 import type {
   ExtensionResponse,
@@ -109,6 +108,28 @@ export async function activate(
     context.extension.packageJSON as { readonly version: string }
   ).version;
   let walkthroughShown = false;
+  const statusBar = vscode.window.createStatusBarItem(
+    vscode.StatusBarAlignment.Right,
+    100,
+  );
+  statusBar.name = "Work Deck";
+  statusBar.command = OPEN_COMMAND;
+  let statusBarPrCount = 0;
+  let statusBarJiraCount = 0;
+  const updateStatusBar = () => {
+    const parts: string[] = [];
+    if (statusBarPrCount > 0)
+      parts.push(`$(git-pull-request) ${statusBarPrCount}`);
+    if (statusBarJiraCount > 0)
+      parts.push(`$(checklist) ${statusBarJiraCount}`);
+    if (!parts.length) {
+      statusBar.hide();
+      return;
+    }
+    statusBar.text = parts.join(" · ");
+    statusBar.tooltip = "Open Work Deck";
+    statusBar.show();
+  };
   const databasePath = await prepareDatabasePath(
     context.globalStorageUri.fsPath,
   );
@@ -135,9 +156,6 @@ export async function activate(
   const developerApplicationService = new DeveloperApplicationService(
     new DeveloperApplicationRepository(database),
     new NodeDeveloperApplicationProcessGateway(platform.operatingSystem),
-  );
-  const developerApplicationIcons = new DeveloperApplicationIconProvider(
-    platform.operatingSystem,
   );
   const homeService = new HomeService(
     noteRepository,
@@ -279,10 +297,26 @@ export async function activate(
 
     const isCurrentDelivery = (): boolean =>
       !panelDisposed && deliveryScope.getStore() === webviewGeneration;
-    const post = (response: ExtensionResponse): Thenable<boolean> =>
-      isCurrentDelivery()
+    const post = (response: ExtensionResponse): Thenable<boolean> => {
+      if (response.type === "github.pullRequests.state") {
+        if (!response.state.connected) {
+          statusBarPrCount = 0;
+          updateStatusBar();
+        } else if (
+          !response.state.message ||
+          response.state.reviewRequested.length > 0
+        ) {
+          statusBarPrCount = response.state.reviewRequested.length;
+          updateStatusBar();
+        }
+      } else if (response.type === "home.state") {
+        statusBarJiraCount = response.state.recentJiraIssues?.length ?? 0;
+        updateStatusBar();
+      }
+      return isCurrentDelivery()
         ? panel.webview.postMessage(response)
         : Promise.resolve(false);
+    };
 
     const restoreFocusPreferences = async (): Promise<void> => {
       if (!focusPreferences) return;
@@ -518,15 +552,6 @@ export async function activate(
       }
       if (!isCurrentDelivery() || request !== latestHomeRequest) return false;
       const state = homeService.getState();
-      const developerApplications = await Promise.all(
-        state.developerApplications.map(async (application) => ({
-          ...application,
-          iconDataUrl: await developerApplicationIcons.getIcon(
-            developerApplicationService.getIconSource(application.id),
-          ),
-        })),
-      );
-      if (!isCurrentDelivery() || request !== latestHomeRequest) return false;
       return post({
         type: "home.state",
         state: {
@@ -534,7 +559,7 @@ export async function activate(
           recentJiraIssues: recent.issues,
           recentJiraSprints: recent.sprints,
           recentJiraMessage: recent.message,
-          developerApplications,
+          developerApplications: [],
           ...calendarCards(),
         },
       } satisfies ExtensionResponse);
@@ -597,14 +622,6 @@ export async function activate(
           prRefreshPending = false;
         });
     }, 5 * 60_000);
-    const appChangeSubscription = developerApplicationService.onDidChange(
-      () => {
-        if (webviewReady)
-          void deliveryScope
-            .run(webviewGeneration, sendHome)
-            .catch(() => undefined);
-      },
-    );
     const sendJira = async (): Promise<boolean> =>
       post({
         type: "jira.state",
@@ -1254,7 +1271,6 @@ export async function activate(
       clearInterval(calendarRefreshTimer);
       clearInterval(pullRequestsRefreshTimer);
       messageSubscription.dispose();
-      appChangeSubscription.dispose();
       if (dashboardFocusMode) void toggleDashboardFocusMode();
       else void restoreFocusPreferences();
     });
@@ -1332,6 +1348,7 @@ export async function activate(
   );
 
   context.subscriptions.push(
+    statusBar,
     openDevDashboardV1,
     dockedDashboard,
     dockVisibility,

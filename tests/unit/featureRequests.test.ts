@@ -370,14 +370,14 @@ void it("skips hidden calendar polls and discards results after disposal", async
   assert.equal(context.calendarRefreshPending, false);
 });
 
-void it("publishes only the newest Home snapshot when icon reads finish out of order", async () => {
+void it("publishes only the newest Home snapshot when Jira reads finish out of order", async () => {
   const source = readFileSync("src/extension/extension.ts", "utf8");
   const home = source.match(
     /const sendHome = ([\s\S]*?);\n {4}let calendarRefreshPending/u,
   )?.[1];
   assert.ok(home);
-  let finish!: (icon: string) => void;
-  let applications = [{ id: "app" }];
+  let finish!: (value: { issues: unknown[] }) => void;
+  let first = true;
   const posts: unknown[] = [];
   const send = runInNewContext(
     home
@@ -391,16 +391,17 @@ void it("publishes only the newest Home snapshot when icon reads finish out of o
         posts.push(message);
         return true;
       },
-      jiraService: { getRecentIssues: () => ({ issues: [] }) },
-      homeService: {
-        getState: () => ({ developerApplications: applications }),
-      },
-      developerApplicationService: { getIconSource: () => "app" },
-      developerApplicationIcons: {
-        getIcon: () =>
-          new Promise<string>((resolve) => {
+      jiraService: {
+        getRecentIssues: () => {
+          if (!first) return Promise.resolve({ issues: [{ key: "NEW-1" }] });
+          first = false;
+          return new Promise<{ issues: unknown[] }>((resolve) => {
             finish = resolve;
-          }),
+          });
+        },
+      },
+      homeService: {
+        getState: () => ({ developerApplications: [] }),
       },
       calendarCards: () => ({}),
       panel: {
@@ -415,9 +416,8 @@ void it("publishes only the newest Home snapshot when icon reads finish out of o
   ) as () => Promise<boolean>;
   const stale = send();
   await Promise.resolve();
-  applications = [];
   assert.equal(await send(), true);
-  finish("icon");
+  finish({ issues: [{ key: "OLD-1" }] });
   assert.equal(await stale, false);
   assert.equal(posts.length, 1);
 });

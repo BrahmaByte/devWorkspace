@@ -4,6 +4,7 @@
 .gitattributes
 .prettierignore
 artifacts/**
+assets/screenshots/**
 **/*.vsix
 enterprise-refactor-progress.md
 graphify-out/**

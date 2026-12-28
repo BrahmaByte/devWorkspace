@@ -299,3 +299,55 @@ void it("sorts PRs from most recent to least recent and excludes PRs older than 
   assert.equal(parsed.nextMap.has("BrahmaByte/devWorkspace#2"), false);
   assert.equal(parsed.moreReviews, false);
 });
+
+void it("derives PR merge readiness from reviewDecision, mergeable, draft, and checks", () => {
+  const now = Date.parse("2026-12-25T12:00:00Z");
+  const makeNode = (number: number, overrides: Record<string, unknown>) => ({
+    number,
+    headRefOid: "a".repeat(40),
+    changedFiles: 1,
+    title: `PR #${number}`,
+    url: `https://github.com/BrahmaByte/devWorkspace/pull/${number}`,
+    isDraft: false,
+    updatedAt: "2026-12-25T10:00:00Z",
+    author: { login: "alex" },
+    repository: { nameWithOwner: "BrahmaByte/devWorkspace" },
+    reviewRequests: { nodes: [] },
+    commits: {
+      nodes: [
+        {
+          commit: {
+            statusCheckRollup: { state: "SUCCESS", contexts: { nodes: [] } },
+          },
+        },
+      ],
+    },
+    ...overrides,
+  });
+  const parsed = parseInbox(
+    {
+      review: {
+        nodes: [
+          makeNode(1, { reviewDecision: "APPROVED", mergeable: "MERGEABLE" }),
+          makeNode(2, {
+            reviewDecision: "CHANGES_REQUESTED",
+            mergeable: "MERGEABLE",
+          }),
+          makeNode(3, { reviewDecision: "APPROVED", mergeable: "CONFLICTING" }),
+          makeNode(4, { reviewDecision: "APPROVED", isDraft: true }),
+        ],
+      },
+      authored: { nodes: [] },
+    },
+    now,
+  );
+  assert.deepEqual(
+    parsed.reviewRequested.map((pr) => [pr.number, pr.mergeReadiness]),
+    [
+      [1, "ready"],
+      [2, "changes_requested"],
+      [3, "conflicts"],
+      [4, undefined],
+    ],
+  );
+});
