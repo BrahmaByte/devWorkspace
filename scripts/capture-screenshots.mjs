@@ -138,6 +138,36 @@ const home = {
     quantity: 0,
   },
   nextMeetingLink: true,
+  meetings: [
+    {
+      id: "sample-calendar:0",
+      kind: "event",
+      sourceId: "sample-calendar",
+      sourceName: "Work calendar",
+      organizer: "Project lead",
+      attendees: ["Developer one", "Developer two"],
+      platform: "Microsoft Teams",
+      title: "Architecture review",
+      startDate: day,
+      endDate: day,
+      startTime: "10:30",
+      endTime: "11:00",
+      timeLabel: "10:30 – 11:00",
+      inProgress: false,
+      canJoin: true,
+      color: "#7457d9",
+      leaveTypeId: "",
+      quantity: 0,
+    },
+  ],
+  upcomingLeaves: [
+    {
+      id: "sample-leave:0",
+      title: "Annual leave",
+      startDate: daysFromNow(14),
+      endDate: daysFromNow(16),
+    },
+  ],
   todaySchedule: [
     {
       id: "sample-calendar:0",
@@ -447,5 +477,10 @@ try {
     }),
   );
 } finally {
-  await rm(temporary, { recursive: true, force: true });
+  await rm(temporary, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 200,
+  }).catch(() => undefined);
 }

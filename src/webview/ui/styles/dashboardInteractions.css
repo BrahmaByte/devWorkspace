@@ -49,7 +49,7 @@
 .app-header{min-height:3.75rem}
 .dashboard-card-header{margin-bottom:.35rem;padding:.7rem .9rem}
 .workspace-panel>h2,.jira-card>h2{padding:.72rem .9rem}
-.dashboard-grid>.dashboard-card{height:auto;min-height:var(--saved-card-height,20rem)}
+.dashboard-grid>.dashboard-card{height:auto;min-height:var(--saved-card-height,auto)}
 .notes-browser-title{justify-content:flex-end}
 .layout-card:has(#home-jira){overflow:hidden}
 #home-jira{gap:.35rem;max-width:100%;min-width:0;overflow:hidden;padding:0 .85rem .85rem}

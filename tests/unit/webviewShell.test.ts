@@ -150,7 +150,7 @@ void describe("Webview shell", () => {
     const html = createWebviewHtml("vscode-webview://test");
     assert.doesNotMatch(
       html,
-      /<h1(?: id="notes-heading")?>(?:Home|Global search|Jira|Workspace|Notes|Knowledge|Settings)<\/h1>/u,
+      /<h1(?: id="notes-heading")?>(?:Home|Global search|Jira|Workspace|Notes|Confluence|Settings)<\/h1>/u,
     );
     assert.doesNotMatch(html, /#notes-heading|home-heading/u);
     for (const name of [
@@ -158,7 +158,7 @@ void describe("Webview shell", () => {
       "Jira",
       "Workspace",
       "Notes",
-      "Knowledge",
+      "Confluence",
       "Settings",
       "Global search",
     ])
@@ -181,9 +181,22 @@ void describe("Webview shell", () => {
     );
     assert.doesNotMatch(
       html,
-      /\[aria-label="(?:Jira|Workspace|Notes|Knowledge)" data-page=/u,
+      /\[aria-label="(?:Jira|Workspace|Notes|Confluence)" data-page=/u,
     );
     assert.match(html, /<symbol id="i-help"/u);
+    assert.match(html, /id="app-status-bar"/u);
+    for (const symbol of [
+      "i-pr",
+      "i-checklist",
+      "i-leave",
+      "i-video",
+      "i-task",
+      "i-book",
+      "i-git-branch",
+    ]) {
+      assert.match(html, new RegExp(`<symbol id="${symbol}"`, "u"));
+      assert.match(html, new RegExp(`href="#${symbol}"`, "u"));
+    }
   });
   void it("debounces full-text wiki suggestions and ignores obsolete results while progressively updating focus media", () => {
     const html = createWebviewHtml("vscode-webview://test");
@@ -262,7 +275,7 @@ void describe("Webview shell", () => {
       "Jira",
       "Workspace",
       "Notes",
-      "Knowledge",
+      "Confluence",
       "Settings",
     ]) {
       assert.match(html, new RegExp(`>${area}<`));
@@ -308,7 +321,7 @@ void describe("Webview shell", () => {
     assert.match(html, /--saved-card-height/u);
     assert.match(
       html,
-      /height:auto;min-height:var\(--saved-card-height,20rem\)/u,
+      /height:auto;min-height:var\(--saved-card-height,auto\)/u,
     );
     assert.match(html, /vscode\.getState\(\)/);
     assert.match(html, /vscode\.setState/);
