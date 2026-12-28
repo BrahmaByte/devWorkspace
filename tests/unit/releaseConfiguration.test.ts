@@ -84,6 +84,8 @@ void describe("Release validation configuration", () => {
 
   void it("gates releases on all validation targets and verifies exact publication artifacts", () => {
     assert.match(releaseWorkflow, /uses: \.\/\.github\/workflows\/ci\.yml/u);
+    assert.match(releaseWorkflow, /run_platforms:\s*true/u);
+    assert.match(workflow, /if:\s*inputs\.run_platforms == true/u);
     assert.match(releaseWorkflow, /needs: validate/u);
     assert.match(releaseWorkflow, /--githubBranch/u);
     assert.match(releaseWorkflow, /--check-public-images/u);
