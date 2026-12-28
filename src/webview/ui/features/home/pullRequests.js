@@ -27,6 +27,22 @@ let prActiveTab = "review";
 let prDiffContext = null;
 let diffRequestId = 0;
 
+function prRowStatus(pr) {
+  if (pr.checkStatus === "failing" || pr.mergeReadiness === "conflicts") {
+    return "failing";
+  }
+  if (
+    pr.checkStatus === "pending" ||
+    pr.mergeReadiness === "changes_requested"
+  ) {
+    return "pending";
+  }
+  if (pr.checkStatus === "passing" || pr.mergeReadiness === "ready") {
+    return "passing";
+  }
+  return pr.draft ? "draft" : "neutral";
+}
+
 function formatCheckLabel(status) {
   if (status === "passing") return "Passing";
   if (status === "failing") return "Failing";
@@ -127,6 +143,7 @@ function renderPullRequests(state) {
   for (const pr of items) {
     const row = document.createElement("div");
     row.className = "pr-row";
+    row.dataset.status = prRowStatus(pr);
     row.tabIndex = 0;
     row.addEventListener("mouseenter", () => renderChecksPanel(pr, row));
     row.addEventListener("focusin", () => renderChecksPanel(pr, row));
@@ -148,7 +165,7 @@ function renderPullRequests(state) {
 
     if (pr.draft) {
       const draft = document.createElement("span");
-      draft.className = "pr-badge";
+      draft.className = "pr-badge pr-badge-draft";
       draft.textContent = "Draft";
       top.append(draft);
     }
@@ -177,12 +194,23 @@ function renderPullRequests(state) {
     }
 
     const meta = document.createElement("div");
-    meta.className = "pr-row-meta muted";
-    const authorLabel =
+    meta.className = "pr-row-meta";
+    const repoChip = document.createElement("span");
+    repoChip.className = "pr-meta-repo";
+    repoChip.textContent = `${pr.repository} #${pr.number}`;
+    const authorChip = document.createElement("span");
+    authorChip.className = "pr-meta-author";
+    authorChip.textContent =
       pr.authorName && pr.authorName !== pr.author
         ? `${pr.authorName} (@${pr.author})`
         : pr.author;
-    meta.textContent = `${pr.repository} #${pr.number} · ${authorLabel}${pr.team ? ` · team:${pr.team}` : ""}`;
+    meta.append(repoChip, authorChip);
+    if (pr.team) {
+      const teamChip = document.createElement("span");
+      teamChip.className = "pr-meta-team";
+      teamChip.textContent = `team:${pr.team}`;
+      meta.append(teamChip);
+    }
     main.append(top, meta);
 
     const actions = document.createElement("div");
