@@ -224,4 +224,210 @@ void describe("Host message routing", () => {
       send({ type });
     assert.deepEqual(calls, ["search.state", "search.note", "guide"]);
   });
+
+  void it("updates the fixed status bar, preserves counts on transient errors, and flushes notes on click", () => {
+    const elements = new Map<
+      string,
+      {
+        textContent: string;
+        title: string;
+        dataset: Record<string, string>;
+        attrs: Map<string, string>;
+        listeners: Map<string, (event: unknown) => void>;
+        setAttribute(name: string, value: string): void;
+        addEventListener(type: string, handler: (event: unknown) => void): void;
+      }
+    >();
+    const makeEl = () => ({
+      textContent: "",
+      title: "",
+      dataset: {} as Record<string, string>,
+      attrs: new Map<string, string>(),
+      listeners: new Map<string, (event: unknown) => void>(),
+      setAttribute(name: string, value: string) {
+        this.attrs.set(name, value);
+      },
+      addEventListener(type: string, handler: (event: unknown) => void) {
+        this.listeners.set(type, handler);
+      },
+    });
+    for (const id of [
+      "app-status-bar",
+      "sb-prs",
+      "sb-prs-label",
+      "sb-jira-tasks",
+      "sb-jira-tasks-label",
+      "sb-leaves",
+      "sb-leaves-label",
+      "sb-meeting",
+      "sb-meeting-label",
+      "sb-jira",
+      "sb-confluence",
+      "sb-github",
+    ])
+      elements.set("#" + id, makeEl());
+
+    let dispatch: ((event: { data: unknown }) => void) | undefined;
+    const posted: unknown[] = [];
+    let flushes = 0;
+    new Script(asset("features/hostMessages.js")).runInNewContext({
+      document: { querySelector: (sel: string) => elements.get(sel) ?? null },
+      window: {
+        addEventListener(
+          _type: string,
+          handler: (event: { data: unknown }) => void,
+        ) {
+          dispatch = handler;
+        },
+      },
+      vscode: { postMessage: (msg: unknown) => posted.push(msg) },
+      status: { textContent: "", dataset: { error: "" } },
+      selectPage: () => {
+        throw new Error("status-conn clicks must wait for host shell.state");
+      },
+      calendarController: { receive: () => {} },
+      jsonCalendarController: { receive: () => {} },
+      settingsController: { receive: () => {} },
+      githubController: { receive: () => {} },
+      searchController: { receive: () => {} },
+      walkthroughController: { receive: () => {} },
+      homeController: {
+        render: () => {},
+        clearRecentJira: () => {},
+        renderCalendarCards: () => {},
+        finishUrlGroupEdit: () => {},
+        renderPullRequests: () => {},
+      },
+      workspaceController: {
+        render: () => {},
+        selectCommandPath: () => {},
+        selectProjectPath: () => {},
+      },
+      knowledgeController: { receive: () => {} },
+      jiraBoardController: { receive: () => {} },
+      jiraReaderController: { receive: () => {} },
+      notesController: {
+        receive: () => {},
+        renderStickies: () => {},
+        expectBookmark: () => {},
+        flushAutosave: () => {
+          flushes++;
+        },
+      },
+      showError: () => {},
+    });
+    assert.ok(dispatch);
+    const send = (data: unknown) => dispatch!({ data });
+
+    // PR counts survive transient refresh errors and reset on disconnect.
+    send({
+      type: "github.pullRequests.state",
+      state: {
+        connected: true,
+        reviewRequested: [{ id: "1" }, { id: "2" }],
+        authored: [{ id: "3" }],
+      },
+    });
+    assert.equal(elements.get("#sb-prs-label")?.textContent, "3 open PRs");
+    send({
+      type: "github.pullRequests.state",
+      state: {
+        connected: true,
+        reviewRequested: [],
+        authored: [],
+        message: "Rate limited",
+      },
+    });
+    assert.equal(elements.get("#sb-prs-label")?.textContent, "3 open PRs");
+    send({
+      type: "github.state",
+      state: { connected: false },
+    });
+    assert.equal(elements.get("#sb-prs-label")?.textContent, "PRs —");
+    assert.equal(elements.get("#sb-github")?.dataset.state, "disconnected");
+
+    // Jira tasks count comes from home.state.recentJiraIssues, not filtered board issues.
+    send({
+      type: "home.state",
+      state: {
+        stickyNotes: [],
+        urlGroups: [],
+        developerApplications: [],
+        recentJiraIssues: [
+          { key: "A-1", statusCategory: "todo" },
+          { key: "A-2", statusCategory: "done" },
+        ],
+        meetings: [
+          {
+            id: "m1",
+            title: "Standup",
+            startTime: "10:00",
+            inProgress: true,
+            timeLabel: "10:00 – 10:15",
+          },
+        ],
+        upcomingLeaves: [
+          {
+            id: "l1",
+            title: "Annual leave",
+            startDate: "2099-01-12",
+            endDate: "2099-01-14",
+          },
+        ],
+      },
+    });
+    assert.equal(
+      elements.get("#sb-jira-tasks-label")?.textContent,
+      "1 Jira task",
+    );
+    assert.equal(
+      elements.get("#sb-meeting-label")?.textContent,
+      "In meeting: Standup",
+    );
+    assert.match(
+      elements.get("#sb-leaves-label")?.textContent ?? "",
+      /^Leave:/u,
+    );
+
+    // Filtered Jira board state must not hijack the status bar count.
+    send({
+      type: "jira.state",
+      state: {
+        connection: { baseUrl: "https://jira.example.com" },
+        issues: Array.from({ length: 12 }, (_, i) => ({
+          key: `T-${i}`,
+          statusCategory: "todo",
+        })),
+      },
+    });
+    assert.equal(
+      elements.get("#sb-jira-tasks-label")?.textContent,
+      "1 Jira task",
+    );
+    assert.equal(elements.get("#sb-jira")?.dataset.state, "connected");
+
+    // Browsing a past year on Calendar must not wipe upcoming leaves.
+    send({
+      type: "calendar.state",
+      state: { entries: [] },
+    });
+    assert.match(
+      elements.get("#sb-leaves-label")?.textContent ?? "",
+      /^Leave:/u,
+    );
+
+    // Clicking a connectivity button flushes note autosave and posts navigation.select.
+    const jiraBtn = elements.get("#sb-jira")!;
+    elements.get("#app-status-bar")?.listeners.get("click")?.({
+      target: { closest: () => jiraBtn },
+    });
+    assert.equal(flushes, 1);
+    assert.deepEqual(
+      { ...(posted.at(-1) as Record<string, unknown>) },
+      {
+        type: "navigation.select",
+        page: "jira",
+      },
+    );
+  });
 });

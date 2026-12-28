@@ -472,8 +472,17 @@ export async function activate(
         },
         Math.max(1, refreshAt - Date.now()),
       );
-      const upcomingLeaves = entries
-        .filter((entry) => entry.kind === "leave" && entry.endDate >= today)
+      const seenLeaves = new Set<string>();
+      const upcomingLeaves = [
+        ...entries,
+        ...calendarService.getState(now.getFullYear() + 1).entries,
+      ]
+        .filter((entry) => {
+          if (entry.kind !== "leave" || entry.endDate < today) return false;
+          if (seenLeaves.has(entry.id)) return false;
+          seenLeaves.add(entry.id);
+          return true;
+        })
         .sort((a, b) => a.startDate.localeCompare(b.startDate))
         .slice(0, 10)
         .map((entry) => ({

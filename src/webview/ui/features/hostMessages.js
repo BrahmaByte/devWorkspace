@@ -1,7 +1,9 @@
 // Route incoming host events here. Feature controllers own their UI state.
 let jiraDisconnected = false;
 let jiraConnected = false;
+let lastRecentJiraIssues = [];
 const statusBarUI = (() => {
+  let prLoaded = false;
   const byId = (id) =>
     typeof document === "undefined" ? null : document.querySelector("#" + id);
   const formatShortDate = (iso) => {
@@ -34,11 +36,15 @@ const statusBarUI = (() => {
       label = byId("sb-prs-label");
     if (!btn || !label) return;
     if (!state?.connected) {
+      prLoaded = false;
       btn.dataset.state = "disconnected";
       label.textContent = "PRs —";
       btn.title = "Connect GitHub in Settings to view open pull requests";
       return;
     }
+    // Preserve previous counts when a background poll fails transiently.
+    if (state.message && prLoaded) return;
+    prLoaded = true;
     const rev = Array.isArray(state.reviewRequested)
       ? state.reviewRequested.length
       : 0;
@@ -112,23 +118,12 @@ const statusBarUI = (() => {
       .map((l) => `${l.title} (${l.startDate} to ${l.endDate})`)
       .join("\n");
   };
-  const setLeavesFromEntries = (entries) => {
-    if (!Array.isArray(entries)) return;
-    const today = todayIso();
-    setLeaves(
-      entries
-        .filter((e) => e.kind === "leave" && e.endDate >= today)
-        .sort((a, b) => a.startDate.localeCompare(b.startDate))
-        .slice(0, 10),
-    );
-  };
   byId("app-status-bar")?.addEventListener("click", (event) => {
     const conn = event.target.closest?.(".status-conn");
     if (!conn) return;
     const page = conn.dataset.targetPage || "settings";
-    if (typeof selectPage === "function" && selectPage(page)) {
-      vscode?.postMessage?.({ type: "navigation.select", page });
-    }
+    notesController?.flushAutosave?.();
+    vscode?.postMessage?.({ type: "navigation.select", page });
   });
   return {
     setConn,
@@ -136,7 +131,6 @@ const statusBarUI = (() => {
     setJiraTasks,
     setMeeting,
     setLeaves,
-    setLeavesFromEntries,
   };
 })();
 function receiveHostMessage(message) {
@@ -153,7 +147,6 @@ function receiveHostMessage(message) {
       if (!message.state) return;
       calendarController.receive(message);
       jsonCalendarController.receive(message);
-      statusBarUI.setLeavesFromEntries(message.state.entries);
       break;
     case "calendar.sources":
       jsonCalendarController.receive(message);
@@ -189,12 +182,13 @@ function receiveHostMessage(message) {
       ) {
         notesController.renderStickies(message.state.stickyNotes);
         homeController.render(message.state);
+        if (Array.isArray(message.state.recentJiraIssues)) {
+          lastRecentJiraIssues = message.state.recentJiraIssues;
+        }
         statusBarUI.setJiraTasks(
-          message.state.recentJiraIssues,
+          lastRecentJiraIssues,
           !jiraDisconnected &&
-            (jiraConnected ||
-              (Array.isArray(message.state.recentJiraIssues) &&
-                message.state.recentJiraIssues.length > 0)),
+            (jiraConnected || lastRecentJiraIssues.length > 0),
         );
         statusBarUI.setMeeting(message.state.meetings);
         if (Array.isArray(message.state.upcomingLeaves))
@@ -267,12 +261,12 @@ function receiveHostMessage(message) {
         if (message.state && "connection" in message.state) {
           jiraConnected = Boolean(message.state.connection);
           statusBarUI.setConn("sb-jira", "Jira", jiraConnected, "jira");
-          if (!jiraConnected) statusBarUI.setJiraTasks([], false);
-          else if (
-            Array.isArray(message.state.issues) &&
-            message.state.issues.length > 0
-          )
-            statusBarUI.setJiraTasks(message.state.issues, true);
+          if (!jiraConnected) {
+            lastRecentJiraIssues = [];
+            statusBarUI.setJiraTasks([], false);
+          } else {
+            statusBarUI.setJiraTasks(lastRecentJiraIssues, true);
+          }
         }
         if (Array.isArray(message.state?.issues)) {
           jiraDisconnected = !message.state.connection;
