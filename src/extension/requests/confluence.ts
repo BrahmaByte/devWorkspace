@@ -1,4 +1,3 @@
-import { exportConfluencePage } from "../../infrastructure/confluence/exportPage";
 import * as vscode from "vscode";
 import { isAtlassianCloud } from "../../application/services/atlassianAuth";
 import type {
@@ -232,6 +231,8 @@ export function createConfluenceRequestHandler({
           return;
         }
         try {
+          const { exportConfluencePage } =
+            await import("../../infrastructure/confluence/exportPage.js");
           const bytes = await exportConfluencePage(
             page,
             selected === pdf ? "pdf" : "context",

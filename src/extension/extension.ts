@@ -288,10 +288,10 @@ export async function activate(
       vscode.ViewColumn.One,
       {
         enableScripts: true,
+        retainContextWhenHidden: true,
         localResourceRoots: [
           vscode.Uri.joinPath(context.extensionUri, "assets"),
         ],
-        retainContextWhenHidden: false,
       },
     );
 
@@ -1256,10 +1256,12 @@ export async function activate(
     });
     const viewStateSubscription = panel.onDidChangeViewState(() => {
       if (!panel.visible) {
-        webviewReady = false;
         webviewGeneration++;
         clearTimeout(nextMeetingTimer);
+        return;
       }
+      if (webviewReady)
+        void deliveryScope.run(webviewGeneration, refreshWindow);
     });
     panel.onDidDispose(() => {
       showExistingDashboard = undefined;
