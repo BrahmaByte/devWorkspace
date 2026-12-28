@@ -20,4 +20,10 @@ export interface HomeState {
     readonly conflict?: boolean;
     readonly duration: string;
   })[];
+  readonly upcomingLeaves?: readonly {
+    readonly id: string;
+    readonly title: string;
+    readonly startDate: string;
+    readonly endDate: string;
+  }[];
 }

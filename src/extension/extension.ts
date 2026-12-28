@@ -108,28 +108,6 @@ export async function activate(
     context.extension.packageJSON as { readonly version: string }
   ).version;
   let walkthroughShown = false;
-  const statusBar = vscode.window.createStatusBarItem(
-    vscode.StatusBarAlignment.Right,
-    100,
-  );
-  statusBar.name = "Work Deck";
-  statusBar.command = OPEN_COMMAND;
-  let statusBarPrCount = 0;
-  let statusBarJiraCount = 0;
-  const updateStatusBar = () => {
-    const parts: string[] = [];
-    if (statusBarPrCount > 0)
-      parts.push(`$(git-pull-request) ${statusBarPrCount}`);
-    if (statusBarJiraCount > 0)
-      parts.push(`$(checklist) ${statusBarJiraCount}`);
-    if (!parts.length) {
-      statusBar.hide();
-      return;
-    }
-    statusBar.text = parts.join(" · ");
-    statusBar.tooltip = "Open Work Deck";
-    statusBar.show();
-  };
   const databasePath = await prepareDatabasePath(
     context.globalStorageUri.fsPath,
   );
@@ -297,26 +275,10 @@ export async function activate(
 
     const isCurrentDelivery = (): boolean =>
       !panelDisposed && deliveryScope.getStore() === webviewGeneration;
-    const post = (response: ExtensionResponse): Thenable<boolean> => {
-      if (response.type === "github.pullRequests.state") {
-        if (!response.state.connected) {
-          statusBarPrCount = 0;
-          updateStatusBar();
-        } else if (
-          !response.state.message ||
-          response.state.reviewRequested.length > 0
-        ) {
-          statusBarPrCount = response.state.reviewRequested.length;
-          updateStatusBar();
-        }
-      } else if (response.type === "home.state") {
-        statusBarJiraCount = response.state.recentJiraIssues?.length ?? 0;
-        updateStatusBar();
-      }
-      return isCurrentDelivery()
+    const post = (response: ExtensionResponse): Thenable<boolean> =>
+      isCurrentDelivery()
         ? panel.webview.postMessage(response)
         : Promise.resolve(false);
-    };
 
     const restoreFocusPreferences = async (): Promise<void> => {
       if (!focusPreferences) return;
@@ -510,11 +472,22 @@ export async function activate(
         },
         Math.max(1, refreshAt - Date.now()),
       );
+      const upcomingLeaves = entries
+        .filter((entry) => entry.kind === "leave" && entry.endDate >= today)
+        .sort((a, b) => a.startDate.localeCompare(b.startDate))
+        .slice(0, 10)
+        .map((entry) => ({
+          id: entry.id,
+          title: entry.title,
+          startDate: entry.startDate,
+          endDate: entry.endDate,
+        }));
       const cards = {
         meetings: meetings.map((entry) => ({
           ...entry,
           canJoin: !!jsonCalendars.meetingLink(entry.id),
         })),
+        upcomingLeaves,
       };
       if (previousDay === today) return cards;
       const todayEntries = entries.filter(
@@ -1350,7 +1323,6 @@ export async function activate(
   );
 
   context.subscriptions.push(
-    statusBar,
     openDevDashboardV1,
     dockedDashboard,
     dockVisibility,

@@ -352,7 +352,10 @@ export type ExtensionResponse =
     }
   | {
       readonly type: "home.meetings";
-      readonly state: Pick<HomeState, "meetings" | "todaySchedule">;
+      readonly state: Pick<
+        HomeState,
+        "meetings" | "todaySchedule" | "upcomingLeaves"
+      >;
     }
   | { readonly type: "home.state"; readonly state: HomeState }
   | { readonly type: "jira.state"; readonly state: JiraState }
