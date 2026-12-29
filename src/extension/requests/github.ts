@@ -62,7 +62,7 @@ export function createGitHubRequestHandler({
           "is:open",
           request.tab === "review" ? "review-requested:@me" : "author:@me",
         ];
-        if (active?.org) parts.push("org:" + active.org);
+        if (active?.org) parts.push("user:" + active.org);
         if (request.tab === "review" && active?.author)
           parts.push("author:" + active.author);
         parts.push("sort:updated-desc");

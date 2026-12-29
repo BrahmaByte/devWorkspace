@@ -46,8 +46,6 @@ export const inboxQuery = `
     }
   }
 `;
-export const prMaxAgeMs = 30 * 24 * 60 * 60_000;
-
 export function normalizePullRequestFilters(
   filters?: GitHubPullRequestFilters,
 ): Required<GitHubPullRequestFilters> {
@@ -75,8 +73,8 @@ export function buildInboxQueries(filters?: GitHubPullRequestFilters): {
   const reviewParts = ["is:pr", "is:open", "review-requested:@me"];
   const authoredParts = ["is:pr", "is:open", "author:@me"];
   if (clean.org) {
-    reviewParts.push(`org:${clean.org}`);
-    authoredParts.push(`org:${clean.org}`);
+    reviewParts.push(`user:${clean.org}`);
+    authoredParts.push(`user:${clean.org}`);
   }
   if (clean.author) {
     reviewParts.push(`author:${clean.author}`);

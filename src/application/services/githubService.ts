@@ -129,6 +129,7 @@ export class GitHubService {
     this.repositories = [];
     this.nextPage = this.nextDiscoveryPage = this.loadedAt = 0;
     this.pullRequests.clear();
+    this.prDiffCache.clear();
     this.prLoadedAt = 0;
     this.prGeneration++;
     this.credentialHash = "";
@@ -240,6 +241,7 @@ export class GitHubService {
     this.clear();
   }
   public async disconnect(): Promise<void> {
+    this.prFilters = { author: "", org: "", maxAgeDays: 30 };
     this.clear();
     await this.secrets.delete(githubSecretKey);
   }
@@ -543,6 +545,7 @@ export class GitHubService {
       await this.checkHead(entry, token, entry.pr.headSha);
       return { pr: entry.pr, files: cached.files };
     }
+    const prGeneration = this.prGeneration;
     // Bound the webview payload to 300 patches (3 pages of 100 fetched in parallel with head verification).
     const pageCount = Math.min(
       3,
@@ -559,6 +562,11 @@ export class GitHubService {
       ),
       this.checkHead(entry, token, entry.pr.headSha),
     ]);
+    if (
+      prGeneration !== this.prGeneration ||
+      (await this.secrets.get(githubSecretKey)) !== token
+    )
+      throw new GitHubError("GitHub state changed while loading.");
     const files: GitHubPullRequestDiffFile[] = [];
     for (const list of pages) {
       if (!Array.isArray(list))

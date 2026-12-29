@@ -398,11 +398,11 @@ void it("builds filtered GraphQL queries and overrides the 30-day cutoff when re
   });
   assert.equal(
     queries.reviewQuery,
-    "is:pr is:open review-requested:@me org:acme author:sam-lee sort:updated-desc",
+    "is:pr is:open review-requested:@me user:acme author:sam-lee sort:updated-desc",
   );
   assert.equal(
     queries.authoredQuery,
-    "is:pr is:open author:@me org:acme sort:updated-desc",
+    "is:pr is:open author:@me user:acme sort:updated-desc",
   );
   // Invalid characters are safely stripped instead of injected.
   const sanitized = buildInboxQueries({
@@ -436,4 +436,98 @@ void it("builds filtered GraphQL queries and overrides the 30-day cutoff when re
   assert.equal(parseInbox(data, now, 30).reviewRequested.length, 0);
   assert.equal(parseInbox(data, now, 90).reviewRequested.length, 1);
   assert.equal(parseInbox(data, now, 0).reviewRequested.length, 1);
+});
+
+void it("persists PR filters across refreshes and clears diff cache and filters on disconnect", async () => {
+  const store = new Map<string, string>([[githubSecretKey, "ghp_fake_token"]]);
+  const headSha = "c".repeat(40);
+  const queriesSeen: string[] = [];
+  let fileFetches = 0;
+  const service = new GitHubService(
+    {
+      get: (key) => Promise.resolve(store.get(key)),
+      store: (key, val) => {
+        store.set(key, val);
+        return Promise.resolve();
+      },
+      delete: (key) => {
+        store.delete(key);
+        return Promise.resolve();
+      },
+    },
+    {
+      fetch: (url, init) => {
+        if (url === "https://api.github.com/graphql") {
+          const body = JSON.parse(
+            typeof init?.body === "string" ? init.body : "{}",
+          ) as {
+            variables?: { reviewQuery?: string };
+          };
+          queriesSeen.push(body.variables?.reviewQuery ?? "");
+          return Promise.resolve(
+            Response.json({
+              data: {
+                review: {
+                  pageInfo: { hasNextPage: false },
+                  nodes: [
+                    {
+                      number: 7,
+                      headRefOid: headSha,
+                      changedFiles: 1,
+                      title: "Filter test",
+                      url: "https://github.com/acme/api/pull/7",
+                      isDraft: false,
+                      updatedAt: new Date().toISOString(),
+                      author: { login: "sam-lee" },
+                      repository: { nameWithOwner: "acme/api" },
+                      reviewRequests: { nodes: [] },
+                      commits: { nodes: [] },
+                    },
+                  ],
+                },
+                authored: { pageInfo: { hasNextPage: false }, nodes: [] },
+              },
+            }),
+          );
+        }
+        if (url.endsWith("/pulls/7"))
+          return Promise.resolve(
+            Response.json({ head: { sha: headSha }, state: "open" }),
+          );
+        if (url.includes("/pulls/7/files")) {
+          fileFetches++;
+          return Promise.resolve(
+            Response.json([{ filename: "a.ts", patch: "+1" }]),
+          );
+        }
+        return Promise.resolve(new Response("not found", { status: 404 }));
+      },
+    },
+  );
+
+  await service.pullRequestsState({
+    author: "sam-lee",
+    org: "acme",
+    maxAgeDays: 0,
+  });
+  // Background poll without arguments must reuse active filters.
+  await service.pullRequestsState();
+  assert.equal(queriesSeen.length, 2);
+  assert.equal(queriesSeen[0], queriesSeen[1]);
+  assert.match(queriesSeen[1] ?? "", /user:acme author:sam-lee/u);
+
+  // Warm diff cache, then disconnect and reconnect; cache and filters must reset.
+  await service.pullRequestFiles("acme/api#7");
+  assert.equal(fileFetches, 1);
+  await service.disconnect();
+  assert.deepEqual(service.pullRequestsFilters(), {
+    author: "",
+    org: "",
+    maxAgeDays: 30,
+  });
+  store.set(githubSecretKey, "ghp_fake_token_2");
+  await service.pullRequestsState();
+  assert.doesNotMatch(queriesSeen.at(-1) ?? "", /user:acme/u);
+  await service.pullRequestFiles("acme/api#7");
+  assert.equal(fileFetches, 2);
 });
