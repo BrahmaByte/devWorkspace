@@ -174,10 +174,16 @@ function matchesPrFilters(pr, tab) {
   return true;
 }
 
+function setPrFilterBarOpen(open) {
+  if (prFilterBar) prFilterBar.hidden = !open;
+  if (prFilterToggle) prFilterToggle.setAttribute("aria-expanded", String(open));
+}
+
 function resetPrFilters() {
   prFilters = defaultPrFilters();
   savePrFilters();
   syncPrFilterInputs();
+  setPrFilterBarOpen(false);
   renderPullRequests();
   vscode.postMessage({
     type: "github.pullRequests.refresh",
@@ -533,9 +539,7 @@ if (prRefreshBtn)
   );
 if (prFilterToggle && prFilterBar)
   prFilterToggle.addEventListener("click", () => {
-    const nextHidden = !prFilterBar.hidden;
-    prFilterBar.hidden = nextHidden;
-    prFilterToggle.setAttribute("aria-expanded", String(!nextHidden));
+    setPrFilterBarOpen(prFilterBar.hidden);
   });
 if (prFilterBar)
   prFilterBar.addEventListener("submit", (event) => {
@@ -568,6 +572,7 @@ if (prFilterBar)
     };
     savePrFilters();
     syncPrFilterInputs();
+    setPrFilterBarOpen(false);
     renderPullRequests();
     vscode.postMessage({
       type: "github.pullRequests.refresh",
