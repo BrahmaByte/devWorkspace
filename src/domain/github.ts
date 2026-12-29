@@ -45,15 +45,26 @@ export interface GitHubPullRequestDiffFile {
   readonly patch: string;
   readonly truncated: boolean;
 }
+export type GitHubPullRequestAgeFilter = 0 | 7 | 14 | 30 | 90;
+export interface GitHubPullRequestFilters {
+  readonly author?: string;
+  readonly org?: string;
+  readonly maxAgeDays?: GitHubPullRequestAgeFilter;
+}
 export interface GitHubPullRequestsState {
   readonly moreReviews?: boolean;
   readonly moreAuthored?: boolean;
   readonly connected: boolean;
   readonly reviewRequested: readonly GitHubPullRequest[];
   readonly authored: readonly GitHubPullRequest[];
+  readonly filters?: GitHubPullRequestFilters;
   readonly message: string;
 }
 export type GitHubPullRequestReviewDecision = "approve" | "request_changes";
+export const validPullRequestAge = (
+  value: unknown,
+): value is GitHubPullRequestAgeFilter =>
+  value === 0 || value === 7 || value === 14 || value === 30 || value === 90;
 export const githubOwner = (value: unknown): value is string =>
   typeof value === "string" && /^[a-z0-9][a-z0-9_-]{0,38}$/iu.test(value);
 export const githubRepositoryId = (value: unknown): value is string =>

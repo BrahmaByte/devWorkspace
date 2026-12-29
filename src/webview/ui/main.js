@@ -24,6 +24,7 @@ const homeController = (() => {
     finishUrlGroupEdit,
     clearRecentJira,
     renderPullRequests,
+    getPullRequestFilters: hostPrFilters,
     renderPullRequestDiff,
     renderPullRequestDiffError,
   };

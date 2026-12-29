@@ -37,4 +37,5 @@
 <symbol id="i-git-branch" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-3 5-12 5"/></symbol>
 <symbol id="i-leave" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M4 12h16"/></symbol>
 <symbol id="i-checklist" viewBox="0 0 24 24"><path d="m4 7 2 2 4-4M4 15l2 2 4-4M13 7h7M13 15h7"/></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></symbol>
 </svg>

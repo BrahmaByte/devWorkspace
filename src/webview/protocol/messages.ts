@@ -26,6 +26,7 @@ import type { WorkspaceState } from "../../domain/workspace/models";
 import type {
   GitHubPullRequest,
   GitHubPullRequestDiffFile,
+  GitHubPullRequestFilters,
   GitHubPullRequestReviewDecision,
   GitHubPullRequestsState,
   GitHubState,
@@ -59,7 +60,10 @@ export type WebviewRequest =
       readonly more: boolean;
     }
   | { readonly type: "github.clone"; readonly id: string }
-  | { readonly type: "github.pullRequests.refresh" }
+  | {
+      readonly type: "github.pullRequests.refresh";
+      readonly filters?: GitHubPullRequestFilters;
+    }
   | {
       readonly type: "github.pullRequests.open";
       readonly id: string;

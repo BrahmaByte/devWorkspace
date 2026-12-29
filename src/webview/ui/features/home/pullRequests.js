@@ -7,6 +7,16 @@ const prChecksEl = prEl("home-pr-checks");
 const prTabReview = prEl("home-pr-tab-review");
 const prTabAuthored = prEl("home-pr-tab-authored");
 const prRefreshBtn = prEl("home-pr-refresh");
+const prFilterToggle = prEl("home-pr-filter-toggle");
+const prFilterBar = prEl("home-pr-filter-bar");
+const prFilterAuthor = prEl("home-pr-filter-author");
+const prFilterOrg = prEl("home-pr-filter-org");
+const prFilterAge = prEl("home-pr-filter-age");
+const prFilterStatus = prEl("home-pr-filter-status");
+const prFilterReset = prEl("home-pr-filter-reset");
+const prActiveFiltersEl = prEl("home-pr-active-filters");
+const prAuthorsList = prEl("home-pr-authors");
+const prOrgsList = prEl("home-pr-orgs");
 const prDiffDialog = prEl("home-pr-diff-dialog");
 const prDiffTitle = prEl("home-pr-diff-title");
 const prDiffStats = prEl("home-pr-diff-stats");
@@ -26,6 +36,154 @@ let prState = {
 let prActiveTab = "review";
 let prDiffContext = null;
 let diffRequestId = 0;
+const validPrOwner = (value) =>
+  typeof value === "string" && /^[a-z0-9][a-z0-9_-]{0,38}$/i.test(value);
+const validPrAge = (value) =>
+  value === 0 || value === 7 || value === 14 || value === 30 || value === 90;
+const validPrStatus = (value) =>
+  ["all", "passing", "failing", "pending", "ready", "draft"].includes(value);
+const defaultPrFilters = () => ({
+  author: "",
+  org: "",
+  maxAgeDays: 30,
+  status: "all",
+});
+let prFilters = (() => {
+  const saved = typeof savedState === "object" ? savedState?.prFilters : null;
+  if (!saved || typeof saved !== "object") return defaultPrFilters();
+  return {
+    author: validPrOwner(saved.author) ? saved.author : "",
+    org: validPrOwner(saved.org) ? saved.org : "",
+    maxAgeDays: validPrAge(saved.maxAgeDays) ? saved.maxAgeDays : 30,
+    status: validPrStatus(saved.status) ? saved.status : "all",
+  };
+})();
+
+function savePrFilters() {
+  if (typeof savedState === "object" && savedState) {
+    savedState.prFilters = { ...prFilters };
+    vscode?.setState?.(savedState);
+  }
+}
+
+function hostPrFilters() {
+  return {
+    author: prFilters.author,
+    org: prFilters.org,
+    maxAgeDays: prFilters.maxAgeDays,
+  };
+}
+
+function syncPrFilterInputs() {
+  if (prFilterAuthor) prFilterAuthor.value = prFilters.author;
+  if (prFilterOrg) prFilterOrg.value = prFilters.org;
+  if (prFilterAge) prFilterAge.value = String(prFilters.maxAgeDays);
+  if (prFilterStatus) prFilterStatus.value = prFilters.status;
+  const active =
+    Boolean(prFilters.author) ||
+    Boolean(prFilters.org) ||
+    prFilters.maxAgeDays !== 30 ||
+    prFilters.status !== "all";
+  if (prFilterToggle) prFilterToggle.dataset.active = String(active);
+  if (!prActiveFiltersEl) return;
+  prActiveFiltersEl.replaceChildren();
+  if (!active) {
+    prActiveFiltersEl.hidden = true;
+    return;
+  }
+  const chips = [];
+  if (prFilters.author) chips.push(`author:${prFilters.author}`);
+  if (prFilters.org) chips.push(`org:${prFilters.org}`);
+  if (prFilters.maxAgeDays !== 30)
+    chips.push(
+      prFilters.maxAgeDays === 0 ? "All time" : `Last ${prFilters.maxAgeDays}d`,
+    );
+  if (prFilters.status !== "all") chips.push(`status:${prFilters.status}`);
+  for (const label of chips) {
+    const chip = document.createElement("span");
+    chip.className = "pr-filter-chip";
+    chip.textContent = label;
+    prActiveFiltersEl.append(chip);
+  }
+  const clear = document.createElement("button");
+  clear.type = "button";
+  clear.className = "pr-filter-clear";
+  clear.textContent = "Clear";
+  clear.title = "Clear all pull request filters";
+  clear.addEventListener("click", () => resetPrFilters());
+  prActiveFiltersEl.append(clear);
+  prActiveFiltersEl.hidden = false;
+}
+
+function populatePrFilterSuggestions(reviewList, authoredList) {
+  const all = [...reviewList, ...authoredList];
+  if (prAuthorsList) {
+    const authors = [...new Set(all.map((p) => p.author).filter(Boolean))].sort();
+    prAuthorsList.replaceChildren(
+      ...authors.map((a) => {
+        const opt = document.createElement("option");
+        opt.value = a;
+        return opt;
+      }),
+    );
+  }
+  if (prOrgsList) {
+    const orgs = [
+      ...new Set(
+        all
+          .map((p) =>
+            typeof p.repository === "string" ? p.repository.split("/")[0] : "",
+          )
+          .filter(Boolean),
+      ),
+    ].sort();
+    prOrgsList.replaceChildren(
+      ...orgs.map((o) => {
+        const opt = document.createElement("option");
+        opt.value = o;
+        return opt;
+      }),
+    );
+  }
+}
+
+function matchesPrFilters(pr, tab) {
+  if (
+    prFilters.org &&
+    typeof pr.repository === "string" &&
+    pr.repository.split("/")[0].toLowerCase() !== prFilters.org.toLowerCase()
+  )
+    return false;
+  if (
+    tab === "review" &&
+    prFilters.author &&
+    typeof pr.author === "string" &&
+    pr.author.toLowerCase() !== prFilters.author.toLowerCase()
+  )
+    return false;
+  if (prFilters.status === "passing") return pr.checkStatus === "passing";
+  if (prFilters.status === "failing")
+    return pr.checkStatus === "failing" || pr.mergeReadiness === "conflicts";
+  if (prFilters.status === "pending")
+    return (
+      pr.checkStatus === "pending" ||
+      pr.mergeReadiness === "changes_requested"
+    );
+  if (prFilters.status === "ready") return pr.mergeReadiness === "ready";
+  if (prFilters.status === "draft") return pr.draft === true;
+  return true;
+}
+
+function resetPrFilters() {
+  prFilters = defaultPrFilters();
+  savePrFilters();
+  syncPrFilterInputs();
+  renderPullRequests();
+  vscode.postMessage({
+    type: "github.pullRequests.refresh",
+    filters: hostPrFilters(),
+  });
+}
 
 function prRowStatus(pr) {
   if (pr.checkStatus === "failing" || pr.mergeReadiness === "conflicts") {
@@ -104,16 +262,24 @@ function renderPullRequests(state) {
     ? prState.reviewRequested
     : [];
   const authoredList = Array.isArray(prState.authored) ? prState.authored : [];
+  populatePrFilterSuggestions(reviewList, authoredList);
+  syncPrFilterInputs();
+  const visibleReview = reviewList.filter((pr) =>
+    matchesPrFilters(pr, "review"),
+  );
+  const visibleAuthored = authoredList.filter((pr) =>
+    matchesPrFilters(pr, "authored"),
+  );
   if (prTabReview) {
     prTabReview.setAttribute("aria-selected", String(prActiveTab === "review"));
-    prTabReview.textContent = `Review requested (${reviewList.length}${prState.moreReviews ? "+" : ""})`;
+    prTabReview.textContent = `Review requested (${visibleReview.length}${prState.moreReviews ? "+" : ""})`;
   }
   if (prTabAuthored) {
     prTabAuthored.setAttribute(
       "aria-selected",
       String(prActiveTab === "authored"),
     );
-    prTabAuthored.textContent = `Authored (${authoredList.length}${prState.moreAuthored ? "+" : ""})`;
+    prTabAuthored.textContent = `Authored (${visibleAuthored.length}${prState.moreAuthored ? "+" : ""})`;
   }
   if (prChecksEl) prChecksEl.hidden = true;
   prListEl.replaceChildren();
@@ -127,13 +293,19 @@ function renderPullRequests(state) {
     if (!prState.connected) return;
   }
 
-  const items = prActiveTab === "review" ? reviewList : authoredList;
+  const items = prActiveTab === "review" ? visibleReview : visibleAuthored;
   if (!items.length) {
     if (prState.message) return;
+    const hasFilter =
+      Boolean(prFilters.author) ||
+      Boolean(prFilters.org) ||
+      prFilters.maxAgeDays !== 30 ||
+      prFilters.status !== "all";
     const empty = document.createElement("p");
     empty.className = "muted";
-    empty.textContent =
-      prActiveTab === "review"
+    empty.textContent = hasFilter
+      ? "No open pull requests match the current filters."
+      : prActiveTab === "review"
         ? "No open pull requests awaiting your review."
         : "No open pull requests authored by you.";
     prListEl.append(empty);
@@ -354,8 +526,67 @@ if (prTabAuthored)
   });
 if (prRefreshBtn)
   prRefreshBtn.addEventListener("click", () =>
-    vscode.postMessage({ type: "github.pullRequests.refresh" }),
+    vscode.postMessage({
+      type: "github.pullRequests.refresh",
+      filters: hostPrFilters(),
+    }),
   );
+if (prFilterToggle && prFilterBar)
+  prFilterToggle.addEventListener("click", () => {
+    const nextHidden = !prFilterBar.hidden;
+    prFilterBar.hidden = nextHidden;
+    prFilterToggle.setAttribute("aria-expanded", String(!nextHidden));
+  });
+if (prFilterBar)
+  prFilterBar.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const author = (prFilterAuthor?.value || "").trim();
+    const org = (prFilterOrg?.value || "").trim();
+    if (author && !validPrOwner(author)) {
+      prFilterAuthor?.setCustomValidity?.(
+        "Use a valid GitHub login (letters, numbers, - or _).",
+      );
+      prFilterAuthor?.reportValidity?.();
+      return;
+    }
+    prFilterAuthor?.setCustomValidity?.("");
+    if (org && !validPrOwner(org)) {
+      prFilterOrg?.setCustomValidity?.(
+        "Use a valid GitHub organization or owner name.",
+      );
+      prFilterOrg?.reportValidity?.();
+      return;
+    }
+    prFilterOrg?.setCustomValidity?.("");
+    const ageNum = Number(prFilterAge?.value ?? 30);
+    const statusVal = prFilterStatus?.value || "all";
+    prFilters = {
+      author,
+      org,
+      maxAgeDays: validPrAge(ageNum) ? ageNum : 30,
+      status: validPrStatus(statusVal) ? statusVal : "all",
+    };
+    savePrFilters();
+    syncPrFilterInputs();
+    renderPullRequests();
+    vscode.postMessage({
+      type: "github.pullRequests.refresh",
+      filters: hostPrFilters(),
+    });
+  });
+if (prFilterStatus)
+  prFilterStatus.addEventListener("change", () => {
+    const statusVal = prFilterStatus.value || "all";
+    prFilters = {
+      ...prFilters,
+      status: validPrStatus(statusVal) ? statusVal : "all",
+    };
+    savePrFilters();
+    syncPrFilterInputs();
+    renderPullRequests();
+  });
+if (prFilterReset) prFilterReset.addEventListener("click", resetPrFilters);
+syncPrFilterInputs();
 if (prDiffOpen)
   prDiffOpen.addEventListener("click", () => {
     if (!prDiffContext) return;

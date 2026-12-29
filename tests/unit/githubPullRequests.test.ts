@@ -4,13 +4,44 @@ import {
   GitHubService,
   githubSecretKey,
 } from "../../src/application/services/githubService";
-import { parseInbox } from "../../src/application/services/githubPullRequests";
+import {
+  buildInboxQueries,
+  parseInbox,
+} from "../../src/application/services/githubPullRequests";
 import { parseWebviewRequest } from "../../src/webview/protocol/validation";
 
 void it("validates GitHub pull request protocol actions and rejects unsafe fields", () => {
   assert.equal(
     parseWebviewRequest({ type: "github.pullRequests.refresh" }).ok,
     true,
+  );
+  assert.equal(
+    parseWebviewRequest({
+      type: "github.pullRequests.refresh",
+      filters: { author: "sam-lee", org: "acme", maxAgeDays: 0 },
+    }).ok,
+    true,
+  );
+  assert.equal(
+    parseWebviewRequest({
+      type: "github.pullRequests.refresh",
+      filters: { author: "sam-lee is:closed", org: "", maxAgeDays: 30 },
+    }).ok,
+    false,
+  );
+  assert.equal(
+    parseWebviewRequest({
+      type: "github.pullRequests.refresh",
+      filters: { author: "", org: "acme", maxAgeDays: 365 },
+    }).ok,
+    false,
+  );
+  assert.equal(
+    parseWebviewRequest({
+      type: "github.pullRequests.refresh",
+      filters: { author: "", org: "", maxAgeDays: 30, extra: "bad" },
+    }).ok,
+    false,
   );
   assert.equal(
     parseWebviewRequest({
@@ -350,4 +381,52 @@ void it("derives PR merge readiness from reviewDecision, mergeable, draft, and c
       [4, undefined],
     ],
   );
+});
+
+void it("builds filtered GraphQL queries and overrides the 30-day cutoff when requested", () => {
+  const queries = buildInboxQueries({
+    author: "sam-lee",
+    org: "acme",
+    maxAgeDays: 0,
+  });
+  assert.equal(
+    queries.reviewQuery,
+    "is:pr is:open review-requested:@me org:acme author:sam-lee sort:updated-desc",
+  );
+  assert.equal(
+    queries.authoredQuery,
+    "is:pr is:open author:@me org:acme sort:updated-desc",
+  );
+  // Invalid characters are safely stripped instead of injected.
+  const sanitized = buildInboxQueries({
+    author: "sam is:closed",
+    org: "acme/evil",
+    maxAgeDays: 30,
+  });
+  assert.equal(
+    sanitized.reviewQuery,
+    "is:pr is:open review-requested:@me sort:updated-desc",
+  );
+
+  const now = Date.parse("2026-12-29T12:00:00Z");
+  const oldNode = {
+    number: 99,
+    headRefOid: "b".repeat(40),
+    changedFiles: 1,
+    title: "Long-lived refactor",
+    url: "https://github.com/acme/api/pull/99",
+    isDraft: false,
+    updatedAt: new Date(now - 60 * 86_400_000).toISOString(),
+    author: { login: "sam-lee" },
+    repository: { nameWithOwner: "acme/api" },
+    reviewRequests: { nodes: [] },
+    commits: { nodes: [] },
+  };
+  const data = {
+    review: { pageInfo: { hasNextPage: false }, nodes: [oldNode] },
+    authored: { pageInfo: { hasNextPage: false }, nodes: [] },
+  };
+  assert.equal(parseInbox(data, now, 30).reviewRequested.length, 0);
+  assert.equal(parseInbox(data, now, 90).reviewRequested.length, 1);
+  assert.equal(parseInbox(data, now, 0).reviewRequested.length, 1);
 });

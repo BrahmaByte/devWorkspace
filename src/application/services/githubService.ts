@@ -1,6 +1,11 @@
 import { record, GitHubError } from "./githubCommon";
 export { GitHubError } from "./githubCommon";
-import { parseInbox, inboxQuery } from "./githubPullRequests";
+import {
+  buildInboxQueries,
+  inboxQuery,
+  normalizePullRequestFilters,
+  parseInbox,
+} from "./githubPullRequests";
 import { createHash } from "node:crypto";
 import {
   githubOwner,
@@ -8,6 +13,7 @@ import {
   githubRepositoryId,
   type GitHubPullRequest,
   type GitHubPullRequestDiffFile,
+  type GitHubPullRequestFilters,
   type GitHubPullRequestReviewDecision,
   type GitHubPullRequestsState,
   type GitHubRepository,
@@ -96,6 +102,11 @@ export class GitHubService {
   >();
   private prLoadedAt = 0;
   private prGeneration = 0;
+  private prFilters: Required<GitHubPullRequestFilters> = {
+    author: "",
+    org: "",
+    maxAgeDays: 30,
+  };
   private nextDiscoveryPage = 0;
   private notice = "";
   private loadedAt = 0;
@@ -416,24 +427,38 @@ export class GitHubService {
     if (!response.ok) throw githubResponseError(response);
     return response.json();
   }
-  public async pullRequestsState(): Promise<GitHubPullRequestsState> {
+  public pullRequestsFilters(): Required<GitHubPullRequestFilters> {
+    return this.prFilters;
+  }
+  public async pullRequestsState(
+    filters?: GitHubPullRequestFilters,
+  ): Promise<GitHubPullRequestsState> {
+    if (filters !== undefined) {
+      this.prFilters = normalizePullRequestFilters(filters);
+    }
     const token = await this.secrets.get(githubSecretKey);
     if (!token) {
       this.pullRequests.clear();
       this.prLoadedAt = 0;
+      this.prFilters = { author: "", org: "", maxAgeDays: 30 };
       return {
         connected: false,
         reviewRequested: [],
         authored: [],
+        filters: this.prFilters,
         message: "Connect GitHub in Settings to view pull requests.",
       };
     }
+    const activeFilters = this.prFilters;
     const prGeneration = ++this.prGeneration;
     const payload = record(
       await this.requestJson("https://api.github.com/graphql", token, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: inboxQuery }),
+        body: JSON.stringify({
+          query: inboxQuery,
+          variables: buildInboxQueries(activeFilters),
+        }),
       }),
     );
     if (
@@ -445,10 +470,19 @@ export class GitHubService {
       throw new GitHubError(
         "GitHub could not load pull requests. Check PAT permissions and organization SSO authorization.",
       );
-    const { nextMap, ...inbox } = parseInbox(record(payload.data));
+    const { nextMap, ...inbox } = parseInbox(
+      record(payload.data),
+      Date.now(),
+      activeFilters.maxAgeDays,
+    );
     this.pullRequests = nextMap;
     this.prLoadedAt = Date.now();
-    return { connected: true, ...inbox, message: "" };
+    return {
+      connected: true,
+      ...inbox,
+      filters: activeFilters,
+      message: "",
+    };
   }
   private async resolvePullRequest(id: string) {
     if (!githubPullRequestId(id))

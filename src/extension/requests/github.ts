@@ -35,7 +35,8 @@ export function createGitHubRequestHandler({
     | "pullRequestUrl"
     | "pullRequestFiles"
     | "reviewPullRequest"
-  >;
+  > &
+    Partial<Pick<GitHubService, "pullRequestsFilters">>;
   githubClone: Pick<VscodeGitHubClone, "clone">;
   hasProject: (path: string) => boolean;
   createProject: (name: string, path: string) => Promise<unknown>;
@@ -55,13 +56,19 @@ export function createGitHubRequestHandler({
         });
         return;
       case "github.pullRequests.more": {
-        const filter = request.tab === "review" ? "review-requested" : "author";
+        const active = githubService.pullRequestsFilters?.();
+        const parts = [
+          "is:pr",
+          "is:open",
+          request.tab === "review" ? "review-requested:@me" : "author:@me",
+        ];
+        if (active?.org) parts.push("org:" + active.org);
+        if (request.tab === "review" && active?.author)
+          parts.push("author:" + active.author);
+        parts.push("sort:updated-desc");
         await vscode.env.openExternal(
           vscode.Uri.parse(
-            "https://github.com/pulls?q=" +
-              encodeURIComponent(
-                "is:pr is:open " + filter + ":@me sort:updated-desc",
-              ),
+            "https://github.com/pulls?q=" + encodeURIComponent(parts.join(" ")),
           ),
         );
         return;
@@ -70,7 +77,7 @@ export function createGitHubRequestHandler({
         try {
           await post({
             type: "github.pullRequests.state",
-            state: await githubService.pullRequestsState(),
+            state: await githubService.pullRequestsState(request.filters),
           });
         } catch (error) {
           await post({

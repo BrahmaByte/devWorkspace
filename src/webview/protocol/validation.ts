@@ -9,6 +9,8 @@ import {
   githubOwner,
   githubPullRequestId,
   githubRepositoryId,
+  validPullRequestAge,
+  type GitHubPullRequestFilters,
 } from "../../domain/github";
 import {
   calendarYear,
@@ -159,9 +161,41 @@ function parsePayload(value: unknown): ParseResult {
       return { ok: true, value: { type: value.type, id: value.id } };
     if (
       value.type === "github.pullRequests.refresh" &&
-      hasOnlyKeys(value, ["type"])
-    )
-      return { ok: true, value: { type: value.type } };
+      hasOnlyKeys(value, ["type", "filters"])
+    ) {
+      if (value.filters === undefined)
+        return { ok: true, value: { type: value.type } };
+      if (
+        !isRecord(value.filters) ||
+        !hasOnlyKeys(value.filters, ["author", "org", "maxAgeDays"])
+      )
+        return { ok: false, error: "Invalid pull request filters." };
+      const rawAuthor = value.filters.author;
+      const rawOrg = value.filters.org;
+      const rawAge = value.filters.maxAgeDays;
+      const author =
+        rawAuthor === undefined || rawAuthor === ""
+          ? ""
+          : githubOwner(rawAuthor)
+            ? rawAuthor
+            : undefined;
+      const org =
+        rawOrg === undefined || rawOrg === ""
+          ? ""
+          : githubOwner(rawOrg)
+            ? rawOrg
+            : undefined;
+      const maxAgeDays =
+        rawAge === undefined
+          ? 30
+          : validPullRequestAge(rawAge)
+            ? rawAge
+            : undefined;
+      if (author === undefined || org === undefined || maxAgeDays === undefined)
+        return { ok: false, error: "Invalid pull request filters." };
+      const filters: GitHubPullRequestFilters = { author, org, maxAgeDays };
+      return { ok: true, value: { type: value.type, filters } };
+    }
     if (
       value.type === "github.pullRequests.more" &&
       hasOnlyKeys(value, ["type", "tab"]) &&
