@@ -31,7 +31,9 @@ def check_inbox(page, html, output):
     assert page.locator(".pr-row").count() == 1
     view = page.locator(".pr-row").get_by_title("View changed files and diff")
     view.click()
+    assert page.locator("#home-pr-diff-dialog").is_visible()
     old = page.evaluate("requests.at(-1).requestId")
+    page.locator("#home-pr-diff-close").click()
     view.click()
     current = page.evaluate("requests.at(-1).requestId")
     assert old != current

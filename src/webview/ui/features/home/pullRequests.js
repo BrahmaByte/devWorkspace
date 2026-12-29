@@ -394,7 +394,9 @@ function renderPullRequests(state) {
     const actions = document.createElement("div");
     actions.className = "pr-row-actions";
     const diffBtn = iconButton("diff", "View changed files and diff", () => {
-      vscode.postMessage({ type: "github.pullRequests.diff", id: pr.id, requestId: ++diffRequestId });
+      const requestId = ++diffRequestId;
+      openPullRequestDiffLoading(pr);
+      vscode.postMessage({ type: "github.pullRequests.diff", id: pr.id, requestId });
     });
     actions.append(diffBtn);
 
@@ -476,6 +478,20 @@ function renderDiffFile(index) {
     note.textContent = "… diff incomplete or unavailable. Open the PR on GitHub for full diff.";
     prDiffPatch.append(note);
   }
+}
+
+function openPullRequestDiffLoading(pr) {
+  if (!prDiffDialog || !pr) return;
+  prDiffContext = { pr, files: [] };
+  if (prDiffTitle)
+    prDiffTitle.textContent = `${pr.repository} #${pr.number} · ${pr.title}`;
+  if (prDiffStats) prDiffStats.textContent = "Loading changed files…";
+  if (prDiffFiles) prDiffFiles.replaceChildren();
+  if (prDiffPatch) prDiffPatch.textContent = "Loading diff from GitHub…";
+  if (prDiffApprove) prDiffApprove.hidden = true;
+  if (prDiffChanges) prDiffChanges.hidden = true;
+  if (!prDiffDialog.open && typeof prDiffDialog.showModal === "function")
+    prDiffDialog.showModal();
 }
 
 function renderPullRequestDiff(message) {

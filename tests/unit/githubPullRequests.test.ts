@@ -125,7 +125,7 @@ void it("loads PRs with team reviews and CI checks via GraphQL, fetches diffs, a
                       {
                         number: 42,
                         headRefOid: headSha,
-                        changedFiles: 51,
+                        changedFiles: 101,
                         title: "Use Helvetica",
                         url: "https://github.com/BrahmaByte/devWorkspace/pull/42",
                         isDraft: false,
@@ -178,16 +178,16 @@ void it("loads PRs with team reviews and CI checks via GraphQL, fetches diffs, a
           return Promise.resolve(
             Response.json({ head: { sha: currentHead }, state: "open" }),
           );
-        if (url.endsWith("/pulls/42/files?per_page=50&page=1"))
+        if (url.endsWith("/pulls/42/files?per_page=100&page=1"))
           return Promise.resolve(
             Response.json(
-              Array.from({ length: 50 }, (_, i) => ({
+              Array.from({ length: 100 }, (_, i) => ({
                 filename: "file" + i,
                 patch: "+",
               })),
             ),
           );
-        if (url.endsWith("/pulls/42/files?per_page=50&page=2")) {
+        if (url.endsWith("/pulls/42/files?per_page=100&page=2")) {
           return Promise.resolve(
             new Response(
               JSON.stringify([
@@ -240,8 +240,15 @@ void it("loads PRs with team reviews and CI checks via GraphQL, fetches diffs, a
   );
 
   const diff = await service.pullRequestFiles(pr.id);
-  assert.equal(diff.files.length, 51);
-  assert.equal(diff.files[50]?.filename, "src/app.ts");
+  assert.equal(diff.files.length, 101);
+  assert.equal(diff.files[100]?.filename, "src/app.ts");
+  const fileCallsBefore = calls.filter((c) => c.includes("/files")).length;
+  const cachedDiff = await service.pullRequestFiles(pr.id);
+  assert.equal(cachedDiff.files.length, 101);
+  assert.equal(
+    calls.filter((c) => c.includes("/files")).length,
+    fileCallsBefore,
+  );
 
   await assert.rejects(
     () => service.reviewPullRequest(pr.id, "request_changes", "   ", headSha),

@@ -330,10 +330,14 @@
 .pr-diff-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.75rem;
   padding-bottom: 0.6rem;
   border-bottom: 1px solid var(--border);
+}
+.pr-diff-heading {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .pr-diff-heading h3 {
   margin: 0;
@@ -342,6 +346,8 @@
 .pr-diff-controls {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
+  margin-left: auto;
   gap: 0.4rem;
 }
 .pr-diff-body {
@@ -398,7 +404,7 @@
   color: var(--muted);
 }
 
-.pr-diff-header, .pr-diff-controls, .home-pr-card .dashboard-card-header {
+.pr-diff-controls, .home-pr-card .dashboard-card-header {
   flex-wrap: wrap;
 }
 .pr-diff-heading, .pr-diff-file span:first-child {
