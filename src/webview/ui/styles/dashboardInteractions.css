@@ -45,7 +45,7 @@
 .settings-category-body .workspace-list,.settings-category-body .ide-settings-list{min-width:0;padding:0;margin:0 0 .6rem}
 .settings-category-body .ide-settings-list{display:grid;gap:.45rem}
 @container settings (max-width:420px){.settings-category{--settings-inset:.7rem}}
-.app{grid-template-rows:3.75rem minmax(0,1fr)}
+.app{grid-template-rows:3.75rem minmax(0,1fr) auto}
 .app-header{min-height:3.75rem}
 .dashboard-card-header{margin-bottom:.35rem;padding:.7rem .9rem}
 .workspace-panel>h2,.jira-card>h2{padding:.72rem .9rem}
@@ -93,7 +93,7 @@
 .jira-workflow select{background:var(--panel);border:1px solid var(--border);border-radius:.45rem;color:var(--text);min-width:0;padding:.6rem}
 .jira-workflow-message{color:var(--muted);font-size:var(--type-caption);grid-column:1/-1;margin:0}
 @media(max-width:800px){.jira-workflow{grid-template-columns:1fr auto}}
-@media(max-width:720px){.app{display:grid;grid-template-columns:3.5rem minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+@media(max-width:720px){.app{display:grid;grid-template-columns:3.5rem minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
 .app>aside{height:calc(100vh / var(--dashboard-zoom,1));top:0}
 .app>aside nav{grid-template-columns:1fr}
 .nav-label{display:none}
