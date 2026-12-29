@@ -393,16 +393,10 @@ function renderPullRequests(state) {
 
     const actions = document.createElement("div");
     actions.className = "pr-row-actions";
-    const openExternalBtn = iconButton(
-      "external",
-      "Open pull request in browser",
-      () =>
-        vscode.postMessage({ type: "github.pullRequests.open", id: pr.id }),
-    );
     const diffBtn = iconButton("diff", "View changed files and diff", () => {
       vscode.postMessage({ type: "github.pullRequests.diff", id: pr.id, requestId: ++diffRequestId });
     });
-    actions.append(openExternalBtn, diffBtn);
+    actions.append(diffBtn);
 
     if (prActiveTab === "review") {
       const approveBtn = iconButton("check", "Approve pull request", () =>
