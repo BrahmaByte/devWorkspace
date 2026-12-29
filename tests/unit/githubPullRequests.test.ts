@@ -4,13 +4,44 @@ import {
   GitHubService,
   githubSecretKey,
 } from "../../src/application/services/githubService";
-import { parseInbox } from "../../src/application/services/githubPullRequests";
+import {
+  buildInboxQueries,
+  parseInbox,
+} from "../../src/application/services/githubPullRequests";
 import { parseWebviewRequest } from "../../src/webview/protocol/validation";
 
 void it("validates GitHub pull request protocol actions and rejects unsafe fields", () => {
   assert.equal(
     parseWebviewRequest({ type: "github.pullRequests.refresh" }).ok,
     true,
+  );
+  assert.equal(
+    parseWebviewRequest({
+      type: "github.pullRequests.refresh",
+      filters: { author: "sam-lee", org: "acme", maxAgeDays: 0 },
+    }).ok,
+    true,
+  );
+  assert.equal(
+    parseWebviewRequest({
+      type: "github.pullRequests.refresh",
+      filters: { author: "sam-lee is:closed", org: "", maxAgeDays: 30 },
+    }).ok,
+    false,
+  );
+  assert.equal(
+    parseWebviewRequest({
+      type: "github.pullRequests.refresh",
+      filters: { author: "", org: "acme", maxAgeDays: 365 },
+    }).ok,
+    false,
+  );
+  assert.equal(
+    parseWebviewRequest({
+      type: "github.pullRequests.refresh",
+      filters: { author: "", org: "", maxAgeDays: 30, extra: "bad" },
+    }).ok,
+    false,
   );
   assert.equal(
     parseWebviewRequest({
@@ -94,7 +125,7 @@ void it("loads PRs with team reviews and CI checks via GraphQL, fetches diffs, a
                       {
                         number: 42,
                         headRefOid: headSha,
-                        changedFiles: 51,
+                        changedFiles: 101,
                         title: "Use Helvetica",
                         url: "https://github.com/BrahmaByte/devWorkspace/pull/42",
                         isDraft: false,
@@ -147,16 +178,16 @@ void it("loads PRs with team reviews and CI checks via GraphQL, fetches diffs, a
           return Promise.resolve(
             Response.json({ head: { sha: currentHead }, state: "open" }),
           );
-        if (url.endsWith("/pulls/42/files?per_page=50&page=1"))
+        if (url.endsWith("/pulls/42/files?per_page=100&page=1"))
           return Promise.resolve(
             Response.json(
-              Array.from({ length: 50 }, (_, i) => ({
+              Array.from({ length: 100 }, (_, i) => ({
                 filename: "file" + i,
                 patch: "+",
               })),
             ),
           );
-        if (url.endsWith("/pulls/42/files?per_page=50&page=2")) {
+        if (url.endsWith("/pulls/42/files?per_page=100&page=2")) {
           return Promise.resolve(
             new Response(
               JSON.stringify([
@@ -209,8 +240,15 @@ void it("loads PRs with team reviews and CI checks via GraphQL, fetches diffs, a
   );
 
   const diff = await service.pullRequestFiles(pr.id);
-  assert.equal(diff.files.length, 51);
-  assert.equal(diff.files[50]?.filename, "src/app.ts");
+  assert.equal(diff.files.length, 101);
+  assert.equal(diff.files[100]?.filename, "src/app.ts");
+  const fileCallsBefore = calls.filter((c) => c.includes("/files")).length;
+  const cachedDiff = await service.pullRequestFiles(pr.id);
+  assert.equal(cachedDiff.files.length, 101);
+  assert.equal(
+    calls.filter((c) => c.includes("/files")).length,
+    fileCallsBefore,
+  );
 
   await assert.rejects(
     () => service.reviewPullRequest(pr.id, "request_changes", "   ", headSha),
@@ -350,4 +388,146 @@ void it("derives PR merge readiness from reviewDecision, mergeable, draft, and c
       [4, undefined],
     ],
   );
+});
+
+void it("builds filtered GraphQL queries and overrides the 30-day cutoff when requested", () => {
+  const queries = buildInboxQueries({
+    author: "sam-lee",
+    org: "acme",
+    maxAgeDays: 0,
+  });
+  assert.equal(
+    queries.reviewQuery,
+    "is:pr is:open review-requested:@me user:acme author:sam-lee sort:updated-desc",
+  );
+  assert.equal(
+    queries.authoredQuery,
+    "is:pr is:open author:@me user:acme sort:updated-desc",
+  );
+  // Invalid characters are safely stripped instead of injected.
+  const sanitized = buildInboxQueries({
+    author: "sam is:closed",
+    org: "acme/evil",
+    maxAgeDays: 30,
+  });
+  assert.equal(
+    sanitized.reviewQuery,
+    "is:pr is:open review-requested:@me sort:updated-desc",
+  );
+
+  const now = Date.parse("2026-12-29T12:00:00Z");
+  const oldNode = {
+    number: 99,
+    headRefOid: "b".repeat(40),
+    changedFiles: 1,
+    title: "Long-lived refactor",
+    url: "https://github.com/acme/api/pull/99",
+    isDraft: false,
+    updatedAt: new Date(now - 60 * 86_400_000).toISOString(),
+    author: { login: "sam-lee" },
+    repository: { nameWithOwner: "acme/api" },
+    reviewRequests: { nodes: [] },
+    commits: { nodes: [] },
+  };
+  const data = {
+    review: { pageInfo: { hasNextPage: false }, nodes: [oldNode] },
+    authored: { pageInfo: { hasNextPage: false }, nodes: [] },
+  };
+  assert.equal(parseInbox(data, now, 30).reviewRequested.length, 0);
+  assert.equal(parseInbox(data, now, 90).reviewRequested.length, 1);
+  assert.equal(parseInbox(data, now, 0).reviewRequested.length, 1);
+});
+
+void it("persists PR filters across refreshes and clears diff cache and filters on disconnect", async () => {
+  const store = new Map<string, string>([[githubSecretKey, "ghp_fake_token"]]);
+  const headSha = "c".repeat(40);
+  const queriesSeen: string[] = [];
+  let fileFetches = 0;
+  const service = new GitHubService(
+    {
+      get: (key) => Promise.resolve(store.get(key)),
+      store: (key, val) => {
+        store.set(key, val);
+        return Promise.resolve();
+      },
+      delete: (key) => {
+        store.delete(key);
+        return Promise.resolve();
+      },
+    },
+    {
+      fetch: (url, init) => {
+        if (url === "https://api.github.com/graphql") {
+          const body = JSON.parse(
+            typeof init?.body === "string" ? init.body : "{}",
+          ) as {
+            variables?: { reviewQuery?: string };
+          };
+          queriesSeen.push(body.variables?.reviewQuery ?? "");
+          return Promise.resolve(
+            Response.json({
+              data: {
+                review: {
+                  pageInfo: { hasNextPage: false },
+                  nodes: [
+                    {
+                      number: 7,
+                      headRefOid: headSha,
+                      changedFiles: 1,
+                      title: "Filter test",
+                      url: "https://github.com/acme/api/pull/7",
+                      isDraft: false,
+                      updatedAt: new Date().toISOString(),
+                      author: { login: "sam-lee" },
+                      repository: { nameWithOwner: "acme/api" },
+                      reviewRequests: { nodes: [] },
+                      commits: { nodes: [] },
+                    },
+                  ],
+                },
+                authored: { pageInfo: { hasNextPage: false }, nodes: [] },
+              },
+            }),
+          );
+        }
+        if (url.endsWith("/pulls/7"))
+          return Promise.resolve(
+            Response.json({ head: { sha: headSha }, state: "open" }),
+          );
+        if (url.includes("/pulls/7/files")) {
+          fileFetches++;
+          return Promise.resolve(
+            Response.json([{ filename: "a.ts", patch: "+1" }]),
+          );
+        }
+        return Promise.resolve(new Response("not found", { status: 404 }));
+      },
+    },
+  );
+
+  await service.pullRequestsState({
+    author: "sam-lee",
+    org: "acme",
+    maxAgeDays: 0,
+  });
+  // Background poll without arguments must reuse active filters.
+  await service.pullRequestsState();
+  assert.equal(queriesSeen.length, 2);
+  assert.equal(queriesSeen[0], queriesSeen[1]);
+  assert.match(queriesSeen[1] ?? "", /user:acme author:sam-lee/u);
+
+  // Warm diff cache, then disconnect and reconnect; cache and filters must reset.
+  await service.pullRequestFiles("acme/api#7");
+  assert.equal(fileFetches, 1);
+  await service.disconnect();
+  assert.deepEqual(service.pullRequestsFilters(), {
+    author: "",
+    org: "",
+    maxAgeDays: 30,
+  });
+  store.set(githubSecretKey, "ghp_fake_token_2");
+  await service.pullRequestsState();
+  assert.doesNotMatch(queriesSeen.at(-1) ?? "", /user:acme/u);
+  await service.pullRequestFiles("acme/api#7");
+  assert.equal(fileFetches, 2);
 });

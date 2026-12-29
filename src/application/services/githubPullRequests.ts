@@ -1,12 +1,16 @@
 import {
+  githubOwner,
   githubPullRequestId,
+  validPullRequestAge,
   type GitHubPullRequest,
+  type GitHubPullRequestAgeFilter,
   type GitHubPullRequestCheck,
+  type GitHubPullRequestFilters,
 } from "../../domain/github";
 import { record, GitHubError } from "./githubCommon";
 export const inboxQuery = `
-  query {
-    review: search(query: "is:pr is:open review-requested:@me sort:updated-desc", type: ISSUE, first: 10) {
+  query($reviewQuery: String!, $authoredQuery: String!) {
+    review: search(query: $reviewQuery, type: ISSUE, first: 10) {
       pageInfo { hasNextPage }
       nodes {
         ...InboxPullRequest
@@ -15,7 +19,7 @@ export const inboxQuery = `
         }
       }
     }
-    authored: search(query: "is:pr is:open author:@me sort:updated-desc", type: ISSUE, first: 10) {
+    authored: search(query: $authoredQuery, type: ISSUE, first: 10) {
       pageInfo { hasNextPage }
       nodes { ...InboxPullRequest }
     }
@@ -42,10 +46,54 @@ export const inboxQuery = `
     }
   }
 `;
-export const prMaxAgeMs = 30 * 24 * 60 * 60_000;
+export function normalizePullRequestFilters(
+  filters?: GitHubPullRequestFilters,
+): Required<GitHubPullRequestFilters> {
+  const author =
+    typeof filters?.author === "string" && githubOwner(filters.author.trim())
+      ? filters.author.trim()
+      : "";
+  const org =
+    typeof filters?.org === "string" && githubOwner(filters.org.trim())
+      ? filters.org.trim()
+      : "";
+  const maxAgeDays: GitHubPullRequestAgeFilter = validPullRequestAge(
+    filters?.maxAgeDays,
+  )
+    ? filters.maxAgeDays
+    : 30;
+  return { author, org, maxAgeDays };
+}
 
-export function parseInbox(data: Record<string, unknown>, now = Date.now()) {
-  const cutoffMs = now - prMaxAgeMs;
+export function buildInboxQueries(filters?: GitHubPullRequestFilters): {
+  readonly reviewQuery: string;
+  readonly authoredQuery: string;
+} {
+  const clean = normalizePullRequestFilters(filters);
+  const reviewParts = ["is:pr", "is:open", "review-requested:@me"];
+  const authoredParts = ["is:pr", "is:open", "author:@me"];
+  if (clean.org) {
+    reviewParts.push(`user:${clean.org}`);
+    authoredParts.push(`user:${clean.org}`);
+  }
+  if (clean.author) {
+    reviewParts.push(`author:${clean.author}`);
+  }
+  reviewParts.push("sort:updated-desc");
+  authoredParts.push("sort:updated-desc");
+  return {
+    reviewQuery: reviewParts.join(" "),
+    authoredQuery: authoredParts.join(" "),
+  };
+}
+
+export function parseInbox(
+  data: Record<string, unknown>,
+  now = Date.now(),
+  maxAgeDays: GitHubPullRequestAgeFilter = 30,
+) {
+  const cutoffMs =
+    maxAgeDays === 0 ? -Infinity : now - maxAgeDays * 24 * 60 * 60_000;
   const nextMap = new Map<
     string,
     {

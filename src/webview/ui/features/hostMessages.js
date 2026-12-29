@@ -208,9 +208,14 @@ function receiveHostMessage(message) {
         Boolean(message.state?.connected),
         "workspace",
       );
-      if (message.state?.connected)
-        vscode?.postMessage?.({ type: "github.pullRequests.refresh" });
-      else {
+      if (message.state?.connected) {
+        const filters = homeController.getPullRequestFilters?.();
+        vscode?.postMessage?.(
+          filters
+            ? { type: "github.pullRequests.refresh", filters }
+            : { type: "github.pullRequests.refresh" },
+        );
+      } else {
         const disconnectedPrs = {
           connected: false,
           reviewRequested: [],

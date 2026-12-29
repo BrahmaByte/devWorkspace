@@ -1,6 +1,11 @@
 import { record, GitHubError } from "./githubCommon";
 export { GitHubError } from "./githubCommon";
-import { parseInbox, inboxQuery } from "./githubPullRequests";
+import {
+  buildInboxQueries,
+  inboxQuery,
+  normalizePullRequestFilters,
+  parseInbox,
+} from "./githubPullRequests";
 import { createHash } from "node:crypto";
 import {
   githubOwner,
@@ -8,6 +13,7 @@ import {
   githubRepositoryId,
   type GitHubPullRequest,
   type GitHubPullRequestDiffFile,
+  type GitHubPullRequestFilters,
   type GitHubPullRequestReviewDecision,
   type GitHubPullRequestsState,
   type GitHubRepository,
@@ -96,6 +102,18 @@ export class GitHubService {
   >();
   private prLoadedAt = 0;
   private prGeneration = 0;
+  private prDiffCache = new Map<
+    string,
+    {
+      readonly files: readonly GitHubPullRequestDiffFile[];
+      readonly cachedAt: number;
+    }
+  >();
+  private prFilters: Required<GitHubPullRequestFilters> = {
+    author: "",
+    org: "",
+    maxAgeDays: 30,
+  };
   private nextDiscoveryPage = 0;
   private notice = "";
   private loadedAt = 0;
@@ -111,6 +129,7 @@ export class GitHubService {
     this.repositories = [];
     this.nextPage = this.nextDiscoveryPage = this.loadedAt = 0;
     this.pullRequests.clear();
+    this.prDiffCache.clear();
     this.prLoadedAt = 0;
     this.prGeneration++;
     this.credentialHash = "";
@@ -222,6 +241,7 @@ export class GitHubService {
     this.clear();
   }
   public async disconnect(): Promise<void> {
+    this.prFilters = { author: "", org: "", maxAgeDays: 30 };
     this.clear();
     await this.secrets.delete(githubSecretKey);
   }
@@ -416,24 +436,39 @@ export class GitHubService {
     if (!response.ok) throw githubResponseError(response);
     return response.json();
   }
-  public async pullRequestsState(): Promise<GitHubPullRequestsState> {
+  public pullRequestsFilters(): Required<GitHubPullRequestFilters> {
+    return this.prFilters;
+  }
+  public async pullRequestsState(
+    filters?: GitHubPullRequestFilters,
+  ): Promise<GitHubPullRequestsState> {
+    if (filters !== undefined) {
+      this.prFilters = normalizePullRequestFilters(filters);
+    }
     const token = await this.secrets.get(githubSecretKey);
     if (!token) {
       this.pullRequests.clear();
+      this.prDiffCache.clear();
       this.prLoadedAt = 0;
+      this.prFilters = { author: "", org: "", maxAgeDays: 30 };
       return {
         connected: false,
         reviewRequested: [],
         authored: [],
+        filters: this.prFilters,
         message: "Connect GitHub in Settings to view pull requests.",
       };
     }
+    const activeFilters = this.prFilters;
     const prGeneration = ++this.prGeneration;
     const payload = record(
       await this.requestJson("https://api.github.com/graphql", token, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: inboxQuery }),
+        body: JSON.stringify({
+          query: inboxQuery,
+          variables: buildInboxQueries(activeFilters),
+        }),
       }),
     );
     if (
@@ -445,10 +480,19 @@ export class GitHubService {
       throw new GitHubError(
         "GitHub could not load pull requests. Check PAT permissions and organization SSO authorization.",
       );
-    const { nextMap, ...inbox } = parseInbox(record(payload.data));
+    const { nextMap, ...inbox } = parseInbox(
+      record(payload.data),
+      Date.now(),
+      activeFilters.maxAgeDays,
+    );
     this.pullRequests = nextMap;
     this.prLoadedAt = Date.now();
-    return { connected: true, ...inbox, message: "" };
+    return {
+      connected: true,
+      ...inbox,
+      filters: activeFilters,
+      message: "",
+    };
   }
   private async resolvePullRequest(id: string) {
     if (!githubPullRequestId(id))
@@ -495,20 +539,39 @@ export class GitHubService {
     files: readonly GitHubPullRequestDiffFile[];
   }> {
     const { token, entry } = await this.resolvePullRequest(id);
+    const cacheKey = `${entry.pr.id}@${entry.pr.headSha}`;
+    const cached = this.prDiffCache.get(cacheKey);
+    if (cached && Date.now() - cached.cachedAt < 5 * 60_000) {
+      await this.checkHead(entry, token, entry.pr.headSha);
+      return { pr: entry.pr, files: cached.files };
+    }
+    const prGeneration = this.prGeneration;
+    // Bound the webview payload to 300 patches (3 pages of 100 fetched in parallel with head verification).
+    const pageCount = Math.min(
+      3,
+      Math.max(1, Math.ceil(entry.pr.changedFiles / 100)),
+    );
+    const [pages] = await Promise.all([
+      Promise.all(
+        Array.from({ length: pageCount }, (_, index) =>
+          this.requestJson(
+            this.pullUrl(entry) + `/files?per_page=100&page=${index + 1}`,
+            token,
+          ),
+        ),
+      ),
+      this.checkHead(entry, token, entry.pr.headSha),
+    ]);
+    if (
+      prGeneration !== this.prGeneration ||
+      (await this.secrets.get(githubSecretKey)) !== token
+    )
+      throw new GitHubError("GitHub state changed while loading.");
     const files: GitHubPullRequestDiffFile[] = [];
-    // Bound the webview payload to 300 patches. The dialog reports the full count.
-    for (
-      let page = 1;
-      page <= 6 && files.length < entry.pr.changedFiles;
-      page++
-    ) {
-      const list = await this.requestJson(
-        this.pullUrl(entry) + "/files?per_page=50&page=" + page,
-        token,
-      );
+    for (const list of pages) {
       if (!Array.isArray(list))
         throw new GitHubError("GitHub returned invalid pull request files.");
-      for (const raw of list.slice(0, 50)) {
+      for (const raw of list.slice(0, 100)) {
         const item = record(raw);
         const rawPatch = typeof item.patch === "string" ? item.patch : "";
         const truncated = rawPatch.length > 12_000;
@@ -527,9 +590,13 @@ export class GitHubService {
           truncated: truncated || !rawPatch,
         });
       }
-      if (list.length < 50) break;
+      if (list.length < 100) break;
     }
-    await this.checkHead(entry, token, entry.pr.headSha);
+    if (this.prDiffCache.size >= 5) {
+      const oldest = this.prDiffCache.keys().next().value;
+      if (oldest !== undefined) this.prDiffCache.delete(oldest);
+    }
+    this.prDiffCache.set(cacheKey, { files, cachedAt: Date.now() });
     return { pr: entry.pr, files };
   }
   public async reviewPullRequest(
